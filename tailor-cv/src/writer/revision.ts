@@ -12,6 +12,8 @@ export interface Finding {
   quote: string | null;
   /** What is wrong, in a sentence. */
   reason: string;
+  /** Other places where the same thing can be fixed instead: a missing term fits in the skills or in a bullet. */
+  or_at?: string[];
 }
 
 export interface Revision {
@@ -27,7 +29,7 @@ const FINDINGS_SCHEMA = {
   minItems: 1,
   items: {
     type: "object",
-    properties: { rule: { type: ["string", "null"], pattern: "\\S" }, place: PLACE, quote: { type: ["string", "null"], pattern: "\\S" }, reason: TEXT },
+    properties: { rule: { type: ["string", "null"], pattern: "\\S" }, place: PLACE, quote: { type: ["string", "null"], pattern: "\\S" }, reason: TEXT, or_at: { type: "array", minItems: 1, items: PLACE } },
     required: ["rule", "place", "quote", "reason"],
     additionalProperties: false,
   },
@@ -89,25 +91,26 @@ export function checkFindings(value: unknown, cv: TailoredCv): Finding[] {
   if (wrong.length > 0) throw new ContractError(contract, wrong);
   const findings = value as Finding[];
   const draft = cvDraft(cv);
-  const unknown = findings.flatMap(({ place }, i) => (valueAt(draft, place) ? [] : [`/${i}/place: cv.json has no "${place}"`]));
+  const unknown = findings.flatMap(({ place, or_at = [] }, i) => [place, ...or_at].flatMap((at) => (valueAt(draft, at) ? [] : [`/${i}/place: cv.json has no "${at}"`])));
   if (unknown.length > 0) throw new ContractError(contract, unknown);
   return findings;
 }
 
 /** The CV with the changes made. Only the named places can change. Throws ContractError with every violation. */
-export function applyRevision(cv: TailoredCv, findings: Pick<Finding, "place">[], { changes, unchanged }: Revision): CvDraft {
+export function applyRevision(cv: TailoredCv, findings: Pick<Finding, "place" | "or_at">[], { changes, unchanged }: Revision): CvDraft {
   const draft = structuredClone(cvDraft(cv));
   const violations: string[] = [];
   changes.forEach(({ place }, i) => {
     const at = `/changes/${i}/place`;
-    if (!findings.some((finding) => isUnder(place, finding.place))) violations.push(`${at}: "${place}" is in no finding`);
+    if (!findings.some((finding) => [finding.place, ...(finding.or_at ?? [])].some((parent) => isUnder(place, parent)))) violations.push(`${at}: "${place}" is in no finding`);
     else if (!valueAt(draft, place)) violations.push(`${at}: cv.json has no "${place}"; to add an entry, give the whole list`);
     if (changes.some((other, j) => j !== i && isUnder(place, other.place) && (place !== other.place || j < i))) {
       violations.push(`${at}: "${place}" is changed twice`);
     }
   });
-  for (const { place } of findings) {
-    const answered = changes.some((change) => isUnder(change.place, place) || isUnder(place, change.place)) || unchanged?.some((entry) => entry.place === place);
+  for (const { place, or_at } of findings) {
+    const places = [place, ...(or_at ?? [])];
+    const answered = places.some((at) => changes.some((change) => isUnder(change.place, at) || isUnder(at, change.place)) || unchanged?.some((entry) => entry.place === at));
     if (!answered) violations.push(`/changes: nothing is said about "${place}": change it or put it in unchanged`);
   }
   if (violations.length > 0) throw new ContractError("Revision of cv.json", violations);

@@ -1,6 +1,8 @@
 // `step:accept`: check what the agent gave in a work folder of the writer and save it.
 import { isAbsolute } from "node:path";
 import { acceptAnalysis, acceptCv, acceptCvRevision, acceptMatch, acceptRequirements, writerStepOf } from "../writer/index.ts";
+import { acceptCheck, acceptHumanize } from "../validator/index.ts";
+import { printReport } from "./cv-report.ts";
 import { UsageError } from "./command.ts";
 import { printChanges, printMatch, printNext, printRequirements, printUnplacedProblems, storageCommand } from "./storage-command.ts";
 
@@ -31,6 +33,16 @@ export const stepAccept = storageCommand({
       const { group_id } = await acceptCv(root, dir);
       console.log(`CV saved for ${group_id}`);
       printNext(root, group_id);
+    } else if (step === "cv-check") {
+      const { group_id } = await acceptCheck(root, dir);
+      printReport(root, group_id);
+      printNext(root, group_id);
+    } else if (step === "cv-humanize") {
+      const { groupId, edited, refused, flagged } = await acceptHumanize(root, dir);
+      console.log(`${edited.length} texts edited for ${groupId}`);
+      for (const { place, reason } of refused) console.log(`refused: ${place}: ${reason}`);
+      for (const { place, reason } of flagged) console.log(`to ask the candidate: ${place}: ${reason}`);
+      printNext(root, groupId);
     } else {
       const { cv, unchanged } = await acceptCvRevision(root, dir);
       console.log(`CV revised for ${cv.group_id}`);

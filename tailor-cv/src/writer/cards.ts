@@ -29,6 +29,8 @@ export interface Thresholds {
   list_items_with_one_opening: number;
   /** Characters that fit on one line of the printed CV. */
   line_characters: number;
+  /** Text under this size counts as hidden (GEN-11). */
+  smallest_font_pt: number;
 }
 
 function markdownFiles(root: string, folder: string): string[] {

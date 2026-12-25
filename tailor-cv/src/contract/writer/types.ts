@@ -308,6 +308,82 @@ export interface TailoredCv {
   hobbies: CvLine[] | null;
 }
 
+/** The result of one check (ADR 43). */
+export type CheckResult = "pass" | "fail" | "missing_fact" | "not_asked" | "not_applicable" | "overridden" | "pending";
+
+export interface ReportPlace {
+  /** A JSON pointer into cv.json, or a name such as "keyword:TypeScript". */
+  place: string;
+  /** Where in cv.json a repair would go. */
+  at: string[] | null;
+  /** A test of the whole CV or of a section: when it fails, the rule fails. */
+  whole: boolean;
+  result: CheckResult;
+  checked_by: "code" | "agent" | "pdf";
+  quote: string | null;
+  reason: string | null;
+}
+
+export interface ReportRule {
+  rule: string;
+  title: string;
+  set: "cv" | "style" | "layout";
+  weight: number;
+  result: CheckResult | "partial";
+  value: number | null;
+  places: ReportPlace[] | null;
+}
+
+/** A text that says more than its units do. */
+export interface Unbacked {
+  place: string;
+  quote: string | null;
+  reason: string;
+  checked_by: "code" | "agent" | "pdf";
+}
+
+/** A finding the writer or the humanizer could not fix. */
+export interface Declined {
+  by: "writer" | "humanizer";
+  rule: string | null;
+  place: string;
+  /** Hash of what stood at the place. */
+  sha256: string;
+  reason: string;
+}
+
+/** One judgement of the agent, kept to be used again. */
+export interface Verdict {
+  key: string;
+  sha256: string;
+  result: CheckResult;
+  quote: string | null;
+  reason: string;
+}
+
+/** `report.json`: the check of a tailored CV. */
+export interface CvReport {
+  schema_version: typeof WRITER_VERSION;
+  group_id: string;
+  created_at: string;
+  usage: Usage | null;
+  cv_sha256: string;
+  questions_sha256: string;
+  pdf_sha256: string | null;
+  verdict: "blocked" | "failed" | "passed";
+  preliminary: boolean;
+  scores: { cv: number | null; style: number | null };
+  warnings: string[] | null;
+  unbacked: Unbacked[] | null;
+  rules: ReportRule[];
+  page_excess: { pages: number; lines: number; height_mm: number } | null;
+  rounds: { writer: number; humanizer: number; after_pdf: number };
+  edits: { place: string; before: string; after: string }[] | null;
+  reverted: { place: string; text: string; reason: string }[] | null;
+  declined: Declined[] | null;
+  verdicts: Verdict[] | null;
+}
+
 type Service = "schema_version" | "created_at" | "usage" | "inputs";
 
 /** What a step gives for `analysis.json`; code adds the rest. */

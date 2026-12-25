@@ -9,6 +9,7 @@ export {
   readGroup,
   readMatch,
   readProfile,
+  readReport,
   readRequirements,
   readVacancy,
 } from "./read.ts";
@@ -27,3 +28,5 @@ export { analysisStatus, groupStatus, hasCv, openItems } from "./status.ts";
 export type { GroupStatus, OpenItems, StepStatus } from "./status.ts";
 export { archiveCv, confirmGroup, listHistory, recordProfileQuestions, refreshRequirements, saveCv, saveMatch, saveRequirements, unplacedProblems } from "./steps.ts";
 export type { AskedProfileQuestion, GroupAnswer, SaveCvOptions, SaveMatchOptions } from "./steps.ts";
+export { cvFileHash, questionsHash, readPdfReport, saveReport } from "./report.ts";
+export type { PdfReport } from "./report.ts";

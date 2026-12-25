@@ -1,5 +1,6 @@
 // The writer's steps run by the connected agent: prepare a work folder, accept the result; and the one confirmation.
 import { stepName } from "../agent-step/index.ts";
+import { CV_CHECK, CV_HUMANIZE } from "../validator/steps.ts";
 import { ANALYSIS } from "./analysis.ts";
 import { CV, CV_REVISION } from "./cv.ts";
 import { MATCH } from "./match.ts";
@@ -22,7 +23,7 @@ export type { RuleCard, Thresholds } from "./cards.ts";
 export { buildInstructions } from "./prompt.ts";
 export type { ByCode, Prepared } from "./step.ts";
 
-const STEPS = { [ANALYSIS]: "analysis", [REQUIREMENTS]: "requirements", [MATCH]: "match", [CV]: "cv", [CV_REVISION]: "cv-revision" } as const;
+const STEPS = { [ANALYSIS]: "analysis", [REQUIREMENTS]: "requirements", [MATCH]: "match", [CV]: "cv", [CV_REVISION]: "cv-revision", [CV_CHECK]: "cv-check", [CV_HUMANIZE]: "cv-humanize" } as const;
 
 /** Which step of the writer a work folder was prepared for. */
 export async function writerStepOf(dir: string): Promise<(typeof STEPS)[keyof typeof STEPS]> {

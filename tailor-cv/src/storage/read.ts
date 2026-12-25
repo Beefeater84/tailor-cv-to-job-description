@@ -8,11 +8,13 @@ import {
   validateGroup,
   validateMatch,
   validateProfile,
+  validateReport,
   validateRequirements,
   validateVacancy,
 } from "../contract/index.ts";
 import type {
   CandidateProfile,
+  CvReport,
   GroupConfirmation,
   GroupMatch,
   GroupRequirements,
@@ -53,6 +55,10 @@ export function readConfirmation(root: string, groupId: string): GroupConfirmati
 
 export function readCv(root: string, groupId: string): TailoredCv | null {
   return readJson(join(groupDir(root, groupId), "cv.json"), validateCv.consumer);
+}
+
+export function readReport(root: string, groupId: string): CvReport | null {
+  return readJson(join(groupDir(root, groupId), "report.json"), validateReport.consumer);
 }
 
 export function requireVacancy(root: string, vacancyId: string): Vacancy {

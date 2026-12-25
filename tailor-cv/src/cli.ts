@@ -27,6 +27,9 @@ import { analysisPrepare } from "./commands/analysis-prepare.ts";
 import { requirementsPrepare } from "./commands/requirements-prepare.ts";
 import { matchPrepare } from "./commands/match-prepare.ts";
 import { cvPrepare } from "./commands/cv-prepare.ts";
+import { cvCheck } from "./commands/cv-check.ts";
+import { cvHumanize } from "./commands/cv-humanize.ts";
+import { cvReport } from "./commands/cv-report.ts";
 import { stepAccept } from "./commands/step-accept.ts";
 import { groupOverviewCommand } from "./commands/group-overview.ts";
 import { groupAnswer } from "./commands/group-answer.ts";
@@ -61,6 +64,9 @@ const COMMANDS: Command[] = [
   requirementsPrepare,
   matchPrepare,
   cvPrepare,
+  cvCheck,
+  cvHumanize,
+  cvReport,
   stepAccept,
   groupOverviewCommand,
   groupAnswer,
