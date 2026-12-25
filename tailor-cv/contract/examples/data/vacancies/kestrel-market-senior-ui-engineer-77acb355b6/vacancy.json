@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0",
+  "source_url": "https://jobs.example.com/kestrel/5",
+  "site": "jobs.example.com",
+  "extracted_by": "rule",
+  "fetched_at": "2026-10-23T08:00:00.000Z",
+  "title": "Senior UI Engineer",
+  "company": "Kestrel Market",
+  "hiring_manager": null,
+  "company_description": null,
+  "tags": null,
+  "description": "Kestrel Market is an online marketplace for used bikes.\n\nRequirements:\n\n- TypeScript\n- Web accessibility (WCAG)\n\nNice to have: Playwright."
+}

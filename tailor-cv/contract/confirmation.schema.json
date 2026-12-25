@@ -1,0 +1,387 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/Beefeater84/tailor-cv-to-job-description/tailor-cv/contract/confirmation.schema.json",
+  "title": "Group confirmation contract",
+  "description": "The candidate's answers about a group: the merge, the match and its gaps. File: data/groups/<group-id>/confirmation.json. Answers about one vacancy are in its analysis.json, facts about the candidate in profile.json. Written by code only.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "description": "Contract version, \"<major>.<minor>\". A consumer checks the major version only."
+    },
+    "group_id": {
+      "$ref": "#/definitions/folder_id",
+      "description": "The group this file belongs to."
+    },
+    "confirmed_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the candidate last answered."
+    },
+    "inputs": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/input"
+      },
+      "description": "What the file was built from, with hashes. Written by code."
+    },
+    "items": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/item"
+      },
+      "description": "One entry per answered item; null before the first answer about the merge and the match."
+    },
+    "profile_questions": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/profile_question"
+      },
+      "description": "The questions about the profile the candidate was asked, also the skipped ones. A record for the validator (ADR 43): the facts themselves are in profile.json, and a skipped question never blocks the CV."
+    },
+    "rerun_allowed": {
+      "type": "boolean",
+      "description": "true from the moment every item is answered until the next match is saved: the one merge and match that follow the answers need no second confirmation."
+    }
+  },
+  "required": [
+    "schema_version",
+    "group_id",
+    "confirmed_at",
+    "inputs",
+    "items",
+    "profile_questions",
+    "rerun_allowed"
+  ],
+  "additionalProperties": false,
+  "definitions": {
+    "text": {
+      "type": "string",
+      "pattern": "\\S",
+      "description": "Plain text, not empty and not only spaces."
+    },
+    "nullable_text": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "\\S",
+      "description": "Plain text, not empty; null when there is no value."
+    },
+    "folder_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "maxLength": 80,
+      "description": "Id of a vacancy or a group: the name of its folder in data/."
+    },
+    "hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256, lowercase hex."
+    },
+    "day": {
+      "type": "string",
+      "format": "date",
+      "description": "\"YYYY-MM-DD\"."
+    },
+    "input": {
+      "type": "object",
+      "description": "One input the file was built from. The file is stale when the hash of the input is no longer the same.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "group",
+            "vacancy",
+            "analysis",
+            "requirements",
+            "match",
+            "profile"
+          ],
+          "description": "What the input is. group covers the vacancy ids, not the name."
+        },
+        "vacancy_id": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/folder_id"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The vacancy, for the kinds vacancy and analysis; otherwise null."
+        },
+        "sha256": {
+          "$ref": "#/definitions/hash",
+          "description": "Hash of the part of the input this file depends on."
+        }
+      },
+      "required": [
+        "kind",
+        "vacancy_id",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "item": {
+      "type": "object",
+      "description": "One answered item.",
+      "properties": {
+        "item": {
+          "type": "string",
+          "pattern": "^(target_title|seniority|requirements/mreq-[a-z0-9]+(-[a-z0-9]+)*|problems/mprob-[a-z0-9]+(-[a-z0-9]+)*)$",
+          "description": "What was answered. requirements/<id> covers the merged requirement and its match."
+        },
+        "decision": {
+          "enum": [
+            "confirmed",
+            "corrected",
+            "skipped"
+          ],
+          "description": "confirmed: right as shown. corrected: the candidate's answer applies instead. skipped: no answer; the title is never skipped, a skipped seniority or problem is not used."
+        },
+        "answer": {
+          "$ref": "#/definitions/nullable_text",
+          "description": "For corrected: the new title, seniority or problem text, or what is wrong with the merge or the match; otherwise null."
+        },
+        "proposed": {
+          "$ref": "#/definitions/nullable_text",
+          "description": "The text shown when the candidate answered; null when there was none. A skipped item can be answered later from it."
+        },
+        "members": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/problem_member"
+          },
+          "description": "Only for a skipped problem: the problems of the vacancies it was made of; otherwise null."
+        },
+        "sha256": {
+          "$ref": "#/definitions/hash",
+          "description": "Hash of what was confirmed. The item is asked again when it changes."
+        },
+        "date": {
+          "$ref": "#/definitions/day",
+          "description": "The day of the answer."
+        },
+        "via": {
+          "enum": [
+            "candidate",
+            "rerun"
+          ],
+          "description": "candidate: the candidate saw exactly this content. rerun: the content changed when merge and match ran again with the candidate's answers."
+        }
+      },
+      "required": [
+        "item",
+        "decision",
+        "answer",
+        "proposed",
+        "members",
+        "sha256",
+        "date",
+        "via"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "decision": {
+                "const": "corrected"
+              }
+            },
+            "required": [
+              "decision"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "answer": {
+                "type": "string"
+              }
+            }
+          },
+          "else": {
+            "type": "object",
+            "properties": {
+              "answer": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "problem_id": {
+      "type": "string",
+      "pattern": "^prob-[a-z0-9]+(-[a-z0-9]+)*$",
+      "description": "Id of a problem of one vacancy, prefix \"prob-\"."
+    },
+    "problem_member": {
+      "type": "object",
+      "description": "A problem of one vacancy.",
+      "properties": {
+        "vacancy_id": {
+          "$ref": "#/definitions/folder_id",
+          "description": "The vacancy."
+        },
+        "problem_id": {
+          "$ref": "#/definitions/problem_id",
+          "description": "The problem in the analysis of the vacancy."
+        }
+      },
+      "required": [
+        "vacancy_id",
+        "problem_id"
+      ],
+      "additionalProperties": false
+    },
+    "merged_id": {
+      "type": "string",
+      "pattern": "^mreq-[a-z0-9]+(-[a-z0-9]+)*$",
+      "description": "Id of a merged requirement in requirements.json."
+    },
+    "asked_period": {
+      "type": "object",
+      "description": "A period.",
+      "properties": {
+        "start": {
+          "type": "string",
+          "pattern": "^[0-9]{4}(-(0[1-9]|1[0-2]))?$",
+          "description": "\"YYYY\" or \"YYYY-MM\"."
+        },
+        "end": {
+          "type": "string",
+          "pattern": "^([0-9]{4}(-(0[1-9]|1[0-2]))?|present)$",
+          "description": "\"YYYY\", \"YYYY-MM\" or \"present\"."
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ],
+      "additionalProperties": false
+    },
+    "profile_question": {
+      "type": "object",
+      "description": "One question about the candidate profile.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^pq-[a-z0-9]+(-[a-z0-9]+)*$",
+          "description": "Id, unique in the file. The same id asked again replaces the record."
+        },
+        "unit": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^((job|prj|ach|skill|note)-[a-z0-9]+(-[a-z0-9]+)*|person|search|contacts)$",
+          "description": "The profile unit asked about; null for something the profile does not have yet."
+        },
+        "field": {
+          "$ref": "#/definitions/text",
+          "description": "The field of the unit, for example number_context or phone. With unit null, the block of the profile, for example skills or projects."
+        },
+        "requirement_id": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/merged_id"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The merged requirement that made the agent ask; null when it was a writing rule."
+        },
+        "period": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/asked_period"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The period asked about, for example a gap between jobs (GAP-01); otherwise null."
+        },
+        "question": {
+          "$ref": "#/definitions/text",
+          "description": "The question as asked."
+        },
+        "decision": {
+          "enum": [
+            "answered",
+            "skipped"
+          ],
+          "description": "Whether the candidate answered."
+        },
+        "answer": {
+          "$ref": "#/definitions/nullable_text",
+          "description": "The answer in the candidate's words; null when skipped."
+        },
+        "date": {
+          "$ref": "#/definitions/day",
+          "description": "The day the question was asked."
+        }
+      },
+      "required": [
+        "id",
+        "unit",
+        "field",
+        "requirement_id",
+        "period",
+        "question",
+        "decision",
+        "answer",
+        "date"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "decision": {
+                "const": "answered"
+              }
+            },
+            "required": [
+              "decision"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "answer": {
+                "type": "string"
+              }
+            }
+          },
+          "else": {
+            "type": "object",
+            "properties": {
+              "answer": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

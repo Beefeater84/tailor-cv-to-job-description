@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0",
+  "source_url": "https://jobs.example.com/paperlane/7",
+  "site": "jobs.example.com",
+  "extracted_by": "llm",
+  "fetched_at": "2026-10-23T08:00:00.000Z",
+  "title": "Frontend Engineer, Checkout",
+  "company": "Paperlane",
+  "hiring_manager": null,
+  "company_description": null,
+  "tags": null,
+  "description": "Paperlane sells stationery online in twelve countries. Our shop is moving from\nserver-rendered pages to a new frontend, and we look for a Frontend Engineer.\n\nYou bring:\n\n- TypeScript in production\n- Work on a shared component library used by several teams\n- Automated browser tests with Playwright\n\nGraphQL is a plus."
+}

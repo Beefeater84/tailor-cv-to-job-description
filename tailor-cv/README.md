@@ -7,11 +7,61 @@ The writer stage of the pipeline (epic "Tailored CV and cover letter writer" (#4
 - **Vacancy data** (available now): what the writing rules need from the vacancy and what the vacancy analysis derives. See [`vacancy-data.md`](vacancy-data.md).
 - **Profile data** (available now): what the writing rules need from the candidate profile, block by block, and what is computed from it. See [`profile-data.md`](profile-data.md).
 - **Profile contract** (available now): the candidate profile as one versioned JSON file, with its schema, an invented example and the validator (`validateProfile`). See [`contract/README.md`](contract/README.md).
+- **Writer contracts** (available now): the files between the steps of the writer: vacancy analysis, group, merged requirements, match, confirmation and the tailored CV, each with a schema and a validator, and an invented group as an example. See [`contract/writer.md`](contract/writer.md).
+- **Storage** (available now): vacancies, groups and results in `data/`, see [Vacancy groups](#vacancy-groups).
 - **CV reader** (available now for the index CV and a PDF): reads a source CV into the candidate profile and a coverage report. See [CV reader](#cv-reader).
 - **Agent step** (available now): the way the code hands a task to the connected agent and checks the result, for the PDF reader and the later writer steps. See [`src/agent-step/README.md`](src/agent-step/README.md).
 - **Style** (in progress): rules for how a text sounds, used by the humanizer to remove the signs of AI writing. Independent of the CV, to be moved out and reused in other projects. See [`style/README.md`](style/README.md). Research: "best practices for a tailored CV and cover letter, and the data they need" (#29).
 
-The module has TypeScript code for the profile contract (`src/contract/`), the CV reader (`src/cv-reader/`), the agent step (`src/agent-step/`) and the command line (`src/cli.ts`, one file per command in `src/commands/`); its checks are listed in `specs/tech-stack.md`. The module name `tailor-cv/` answers the module name question of the writer design (#34).
+The module name `tailor-cv/` answers the module name question of the writer design (#34).
+
+## Code
+
+| Folder | Holds |
+|---|---|
+| `src/contract/` | The profile contract; `writer/` has the contracts of the writer's files. No file access. |
+| `src/storage/` | `data/`: ids, atomic writes, hashes and staleness, vacancies, groups, results. Import it from `src/storage/index.ts`. |
+| `src/agent-step/` | A step the connected agent runs: the work folder, the prompt, the check of the result. |
+| `src/cv-reader/` | The CV reader, for the index CV and for a PDF. |
+| `src/commands/`, `src/cli.ts` | The command line, one file per command. |
+
+No code calls an LLM: the connected agent runs the LLM steps, the code checks and saves what it gives. The checks of the module are listed in `specs/tech-stack.md`.
+
+## Vacancy groups
+
+The candidate collects similar vacancies into a group, and the group gets one tailored CV. The design is in `specs/decisions/34-vacancy-groups-and-writer-pipeline.md`; the files are described in [`contract/writer.md`](contract/writer.md).
+
+Everything is in `data/` at the root of the repository (gitignored: it holds personal data). Another folder: `--data <dir>` with any command, or the variable `TAILOR_CV_DATA`. `cv:read` writes to `profile/` in it, unless `--out` names a directory. To look around without data of your own, use the example: `npm run group:status -- senior-frontend-shops --data contract/examples/data`.
+
+```bash
+npm run vacancy:add -- ../vacancy-reader/runs/<job-id>/vacancy.json   # prints the vacancy id
+npm run group:create -- "Senior Frontend, shops"                      # prints the group id
+npm run group:add -- <group-id> <vacancy-id>...
+npm run group:status -- <group-id>
+```
+
+| Command | Does |
+|---|---|
+| `vacancy:add <vacancy.json> [<group-id>]` | Copies a vacancy into `data/`. The same `source_url` with other content replaces the copy. |
+| `vacancy:list` | Lists the saved vacancies. |
+| `vacancy:answer <vacancy-id> [<answers.json>] [--rest]` | Saves the candidate's answers about a vacancy. |
+| `group:create <name>`, `group:rename <group-id> <name>`, `group:list` | The id is made once and stays after a rename. |
+| `group:delete <group-id> [--with-cv]` | Deletes the group and its results, never its vacancies. `--with-cv` is needed when it has a CV or a history. |
+| `group:add` / `group:remove <group-id> <vacancy-id>...` | Changes the vacancies of a group. |
+| `group:status <group-id>` | Which results are missing, current or stale and why; the merged requirements with counts. |
+| `group:questions <group-id>` | JSON with everything the candidate must still answer. |
+| `group:confirm <group-id> [<answers.json>] [--rest]` | Saves the candidate's answers about the group. |
+| `group:asked <group-id> <questions.json>` | Records the questions about the profile the candidate was asked, also the skipped ones. |
+| `step:inputs <analysis\|requirements\|match\|cv> <id>` | Prints the inputs of a step with their hashes. |
+| `analysis:save <vacancy-id> <draft.json>` | Checks and saves an analysis. |
+| `requirements:save <group-id> <draft.json>` | Checks a merge, counts and saves it. |
+| `requirements:refresh <group-id>` | Counts the saved merge again, without a model, after a removed vacancy or a corrected analysis. |
+| `match:save <group-id> <draft.json> [--after-answers]` | Checks and saves a match. |
+| `cv:save <group-id> <draft.json> [--revision]` | Checks and saves a CV; the previous one goes to `history/`. |
+
+The four `save` commands also take `--inputs <file>` (the output of `step:inputs` from before the step ran: a change since then is an error) and `--usage <file>` (`{ agent, model, input_tokens, output_tokens }`).
+
+A command that fails prints every violation and exits with 1; wrong arguments exit with 2.
 
 ## CV reader
 

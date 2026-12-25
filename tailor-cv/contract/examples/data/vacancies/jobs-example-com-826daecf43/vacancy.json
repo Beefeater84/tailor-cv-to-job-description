@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0",
+  "source_url": "https://jobs.example.com/orbit/33",
+  "site": "jobs.example.com",
+  "extracted_by": "rule",
+  "fetched_at": "2026-10-23T08:00:00.000Z",
+  "title": null,
+  "company": null,
+  "hiring_manager": null,
+  "company_description": null,
+  "tags": null,
+  "description": "Orbit builds the shop software behind 300 small retailers. You will improve the payment pages our merchants use.\n\nMust have: TypeScript, English at B2 or higher.\n\nA plus: A/B testing, GraphQL, basic Kubernetes."
+}

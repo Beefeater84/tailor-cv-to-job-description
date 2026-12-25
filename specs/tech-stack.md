@@ -24,6 +24,7 @@ The agent runs locally on the user's machine (ADR `3-local-agent-playwright-user
 - **Contract validation, vacancy reader**: `ajv` and `ajv-formats` check `vacancy.json` against `vacancy-reader/contract/vacancy.schema.json` (ADR `8-vacancy-output-contract`).
 - **Contract validation, candidate profile**: `ajv` and `ajv-formats` check the profile against `tailor-cv/contract/profile.schema.json`, then code checks the references between objects (ADR `30-candidate-profile-contract`).
 - **PDF text**: `pdfjs-dist` (Mozilla's PDF.js) extracts the text of an uploaded PDF CV in `tailor-cv/src/cv-reader/pdf-cv/`. No OCR.
+- **Contract validation, writer**: the files between the writer's steps (`tailor-cv/contract/writer.md`) are checked the same way, then against each other and the profile (ADR `34-vacancy-groups-and-writer-pipeline`).
 - **PDF rendering**: an HTML and CSS template printed with headless Chromium through Playwright, in the module `pdf-creator/` (planned, #61).
 
 ## Database Schema
@@ -64,7 +65,7 @@ npm run lint
 npm test
 ```
 
-The writer module `tailor-cv/` has the same checks. `npm test` validates the profile example and the reference checks of the profile contract, and runs the CV reader on a synthetic index CV and on PDFs of invented candidates with a stored agent answer, offline.
+The writer module `tailor-cv/` has the same checks. `npm test` checks the contracts on their examples and the storage of `data/` in temporary folders, and runs the CV reader on a synthetic index CV and on PDFs of invented candidates with a stored agent answer, offline.
 
 ```bash
 cd tailor-cv && npm ci

@@ -1,0 +1,227 @@
+{
+  "schema_version": "1.0",
+  "vacancy_id": "jobs-example-com-826daecf43",
+  "created_at": "2026-10-23T09:02:00.000Z",
+  "usage": null,
+  "inputs": [
+    {
+      "kind": "vacancy",
+      "vacancy_id": "jobs-example-com-826daecf43",
+      "sha256": "4ef41b663ff3b1743300b3e441e540b327612c5776fb5e0bcc5786f6dfa8a6be"
+    }
+  ],
+  "title": {
+    "value": "Frontend Engineer",
+    "origin": {
+      "kind": "candidate",
+      "quote": null,
+      "date": "2026-10-23"
+    }
+  },
+  "company": {
+    "value": "Orbit",
+    "origin": {
+      "kind": "candidate",
+      "quote": null,
+      "date": "2026-10-23"
+    }
+  },
+  "seniority": null,
+  "company_context": {
+    "value": "Orbit builds the shop software behind 300 small retailers.",
+    "origin": {
+      "kind": "vacancy",
+      "quote": "Orbit builds the shop software behind 300 small retailers.",
+      "date": null
+    }
+  },
+  "requirements": [
+    {
+      "id": "req-typescript",
+      "text": "TypeScript",
+      "kind": "skill",
+      "priority": "must_have",
+      "priority_source": "stated",
+      "quote": "Must have: TypeScript"
+    },
+    {
+      "id": "req-english",
+      "text": "English at B2 or higher",
+      "kind": "language",
+      "priority": "must_have",
+      "priority_source": "stated",
+      "quote": "English at B2 or higher"
+    },
+    {
+      "id": "req-ab-testing",
+      "text": "A/B testing",
+      "kind": "skill",
+      "priority": "nice_to_have",
+      "priority_source": "stated",
+      "quote": "A plus: A/B testing"
+    },
+    {
+      "id": "req-graphql",
+      "text": "GraphQL",
+      "kind": "skill",
+      "priority": "nice_to_have",
+      "priority_source": "stated",
+      "quote": "A plus: A/B testing, GraphQL"
+    },
+    {
+      "id": "req-kubernetes",
+      "text": "Basic Kubernetes",
+      "kind": "skill",
+      "priority": "nice_to_have",
+      "priority_source": "stated",
+      "quote": "basic Kubernetes"
+    }
+  ],
+  "responsibilities": [
+    {
+      "id": "resp-payment-pages",
+      "text": "Improve the payment pages of the merchants",
+      "quote": "You will improve the payment pages our merchants use"
+    }
+  ],
+  "keywords": [
+    {
+      "term": "TypeScript",
+      "requirements": [
+        "req-typescript"
+      ]
+    },
+    {
+      "term": "English",
+      "requirements": [
+        "req-english"
+      ]
+    },
+    {
+      "term": "A/B testing",
+      "requirements": [
+        "req-ab-testing"
+      ]
+    },
+    {
+      "term": "GraphQL",
+      "requirements": [
+        "req-graphql"
+      ]
+    },
+    {
+      "term": "Kubernetes",
+      "requirements": [
+        "req-kubernetes"
+      ]
+    }
+  ],
+  "areas_of_work": [
+    {
+      "name": "Checkout and payments",
+      "based_on": [
+        "resp-payment-pages"
+      ]
+    }
+  ],
+  "industry": {
+    "value": "Business software",
+    "origin": {
+      "kind": "agent_confirmed",
+      "quote": "shop software",
+      "date": "2026-10-23"
+    }
+  },
+  "market_types": {
+    "value": [
+      "B2B"
+    ],
+    "origin": {
+      "kind": "agent_confirmed",
+      "quote": null,
+      "date": "2026-10-23"
+    }
+  },
+  "languages": [
+    {
+      "name": "English",
+      "level": "B2",
+      "quote": "English at B2 or higher"
+    }
+  ],
+  "technical_role": true,
+  "ai_role": false,
+  "problems": [
+    {
+      "id": "prob-conversion",
+      "text": "Merchants lose orders on the payment pages.",
+      "origin": {
+        "kind": "agent_confirmed",
+        "quote": "improve the payment pages our merchants use",
+        "date": "2026-10-23"
+      }
+    }
+  ],
+  "review": [
+    {
+      "item": "title",
+      "decision": "corrected",
+      "value": "Frontend Engineer",
+      "proposed": null,
+      "page_value": null,
+      "date": "2026-10-23"
+    },
+    {
+      "item": "company",
+      "decision": "corrected",
+      "value": "Orbit",
+      "proposed": null,
+      "page_value": null,
+      "date": "2026-10-23"
+    },
+    {
+      "item": "requirements/req-kubernetes",
+      "decision": "confirmed",
+      "value": "nice_to_have",
+      "proposed": "nice_to_have",
+      "page_value": null,
+      "date": "2026-10-23"
+    },
+    {
+      "item": "seniority",
+      "decision": "skipped",
+      "value": null,
+      "proposed": null,
+      "page_value": null,
+      "date": "2026-10-23"
+    },
+    {
+      "item": "industry",
+      "decision": "confirmed",
+      "value": "Business software",
+      "proposed": "Business software",
+      "page_value": null,
+      "date": "2026-10-23"
+    },
+    {
+      "item": "market_types",
+      "decision": "confirmed",
+      "value": [
+        "B2B"
+      ],
+      "proposed": [
+        "B2B"
+      ],
+      "page_value": null,
+      "date": "2026-10-23"
+    },
+    {
+      "item": "problems/prob-conversion",
+      "decision": "confirmed",
+      "value": "Merchants lose orders on the payment pages.",
+      "proposed": "Merchants lose orders on the payment pages.",
+      "page_value": null,
+      "date": "2026-10-23"
+    }
+  ]
+}

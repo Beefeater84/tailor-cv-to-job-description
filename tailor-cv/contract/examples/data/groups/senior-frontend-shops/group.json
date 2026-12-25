@@ -1,0 +1,12 @@
+{
+  "schema_version": "1.0",
+  "id": "senior-frontend-shops",
+  "name": "Senior Frontend, shops",
+  "created_at": "2026-10-23T09:05:00.000Z",
+  "updated_at": "2026-10-23T09:06:00.000Z",
+  "vacancy_ids": [
+    "nimbus-shop-senior-frontend-engineer-cb70d32f51",
+    "paperlane-frontend-engineer-checkout-76736fabd3",
+    "jobs-example-com-826daecf43"
+  ]
+}

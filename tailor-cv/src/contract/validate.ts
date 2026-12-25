@@ -1,13 +1,13 @@
 // Checks a value against the candidate profile contract: the schema in `contract/profile.schema.json`, then the references between objects.
 import schema from "../../contract/profile.schema.json" with { type: "json" };
-import { compileSchema } from "../json-schema.ts";
 import { ProfileError } from "./error.ts";
+import { compileSchema } from "./schema.ts";
 import type { CandidateProfile } from "./types.ts";
 
 /** The JSON Schema of the candidate profile, as stored in `contract/profile.schema.json`. */
 export const PROFILE_SCHEMA = schema;
 
-const check = compileSchema(schema);
+const schemaViolations = compileSchema(schema);
 
 /** Ids of the profile with the path of each, in document order. */
 function collectIds(profile: CandidateProfile): { id: string; at: string }[] {
@@ -81,8 +81,8 @@ function checkReferences(profile: CandidateProfile): string[] {
  * Throws ProfileError listing every violation of the failed step.
  */
 export function validateProfile(value: unknown): CandidateProfile {
-  const errors = check(value);
-  if (errors.length > 0) throw new ProfileError(errors);
+  const broken = schemaViolations(value);
+  if (broken.length > 0) throw new ProfileError(broken);
   const profile = value as CandidateProfile;
   const violations = checkReferences(profile);
   if (violations.length > 0) throw new ProfileError(violations);
