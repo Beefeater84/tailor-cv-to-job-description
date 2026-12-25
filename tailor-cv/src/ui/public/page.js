@@ -21,15 +21,59 @@ const STEPS = /** @type {Record<string, [string, string]>} */ ({
 });
 const MATCH = /** @type {Record<string, [string, string]>} */ ({ covered: ["in your profile", "good"], partial: ["partly", "warn"], gap: ["gap", "bad"] });
 
-const chosen = () => decodeURIComponent(location.hash.slice(1));
-/** What was drawn last, so that an unchanged answer leaves the page alone. */
-const drawn = { groups: "", group: "", saved: "" };
-/** Requirements whose quotes are open. @type {Set<string>} */
+/** The group of the address; it may still be loading, or not exist. Ids have no other characters. */
+const chosen = () => /^#([a-z0-9-]+)$/.exec(location.hash)?.[1] ?? "";
+/** The group on the screen. Every button works on this one. */
+let shown = "";
+/** What was drawn last by section, so that an unchanged one is left alone. @type {Map<string, string>} */
+const drawn = new Map();
+/** Keys of the lists the user has opened. @type {Set<string>} */
 const opened = new Set();
 
-/** @param {string} text */
-function say(text) {
-  const message = byId("message");
+/** @param {HTMLElement} element @param {string} key */
+function keyed(element, key) {
+  element.dataset.key = key;
+  return element;
+}
+
+/**
+ * Draws a section when its data has changed, and gives the focus back to the element with the same key, or to
+ * `fallback` when that is gone.
+ * @param {string} section
+ * @param {unknown} data
+ * @param {() => void} draw
+ * @param {string} [fallback]
+ */
+function redraw(section, data, draw, fallback = "name") {
+  const now = JSON.stringify(data);
+  if (drawn.get(section) === now) return;
+  const focused = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+  const key = focused?.dataset.key;
+  draw();
+  drawn.set(section, now);
+  if (!focused || (focused.isConnected && focused.checkVisibility())) return;
+  const same = key ? /** @type {HTMLElement | null} */ (document.querySelector(`[data-key="${CSS.escape(key)}"]`)) : null;
+  (same ?? byId(fallback)).focus({ preventScroll: true });
+}
+
+/**
+ * A list that stays open when it is drawn again.
+ * @param {string} key
+ * @param {string} className
+ * @param {HTMLElement} summary
+ * @param {(Node | string | null)[]} content
+ */
+function openable(key, className, summary, ...content) {
+  const details = el("details", className, keyed(summary, key), ...content);
+  details.open = opened.has(key);
+  details.addEventListener("toggle", () => void (details.open ? opened.add(key) : opened.delete(key)));
+  return details;
+}
+
+/** The same text is not written again: a screen reader would say it again. @param {string} text @param {string} [id] */
+function say(text, id = "message") {
+  const message = byId(id);
+  if (message.textContent === text) return;
   message.textContent = text;
   message.hidden = text === "";
 }
@@ -45,7 +89,7 @@ async function ask(path, body) {
     ...(body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
   });
   const answer = await response.json();
-  if (!response.ok) throw new Error(answer.error);
+  if (!response.ok) throw Object.assign(new Error(answer.error), { code: response.status });
   return answer;
 }
 
@@ -56,6 +100,7 @@ function drawGroups(groups) {
       const [text, tone] = error ? ["Broken file", "bad"] : (STEPS[next ?? ""] ?? ["", ""]);
       const link = el("a", "", el("span", "group-name", name), el("span", "note", `${vacancies} ${vacancies === 1 ? "vacancy" : "vacancies"}`), badge(text, tone));
       link.href = `#${id}`;
+      keyed(link, `group:${id}`);
       if (id === chosen()) link.setAttribute("aria-current", "page");
       return el("li", "", link);
     }),
@@ -68,6 +113,7 @@ function drawVacancies({ id: groupId, vacancies }) {
     ...vacancies.map(({ id, title, company, url, analysis, error }) => {
       const remove = el("button", "", "Remove");
       remove.type = "button";
+      keyed(remove, `remove:${id}`);
       remove.setAttribute("aria-label", `Remove ${title ?? id} from the group`);
       remove.addEventListener("click", () => void act(() => ask(`/api/groups/${groupId}/remove`, { ids: [id] })));
       const state = error ? badge(error, "bad") : analysis === "current" ? null : badge(analysis === "missing" ? "not read yet" : analysis, "warn");
@@ -83,8 +129,8 @@ function drawVacancies({ id: groupId, vacancies }) {
  */
 function requirementItem({ id, text, priority, count, must_have_count, status, missing, shown_by, quotes }, total) {
   const [label, tone] = MATCH[status ?? ""] ?? ["not compared", ""];
-  const details = el(
-    "details",
+  const details = openable(
+    `requirement:${id}`,
     "requirement",
     el("summary", "", el("span", "count", `${count} of ${total}`), el("span", "text", text), badge(priority === "must_have" ? "must-have" : "nice to have"), badge(label, tone)),
     shown_by.length > 0 ? el("p", "", `Shown by: ${shown_by.join(", ")}`) : null,
@@ -92,18 +138,16 @@ function requirementItem({ id, text, priority, count, must_have_count, status, m
     el("p", "note", `Must-have in ${must_have_count} of ${count}`),
     ...quotes.map(({ vacancy, quote }) => el("blockquote", "", quote, el("cite", "", vacancy))),
   );
-  details.open = opened.has(id);
-  details.addEventListener("toggle", () => void (details.open ? opened.add(id) : opened.delete(id)));
   return el("li", "", details);
 }
 
 /** @param {GroupView} group */
-function drawRequirements({ requirements, vacancies }) {
+function drawRequirements({ requirements, vacancies, broken }) {
   const badges = byId("requirements-badges");
   const note = byId("requirements-note");
   if (!requirements) {
     badges.replaceChildren();
-    note.textContent = vacancies.length > 0 ? "They are merged when Claude Code runs." : "Add vacancies first.";
+    note.textContent = broken.requirements ? `requirements.json cannot be read: ${broken.requirements}` : vacancies.length > 0 ? "They are merged when Claude Code runs." : "Add vacancies first.";
     return byId("requirements").replaceChildren();
   }
   const stale = requirements.state !== "current";
@@ -147,8 +191,7 @@ function reportParts({ state, scores, preliminary, unbacked, fails, questions })
   /** @param {string} title @param {string[]} lines */
   const list = (title, lines) => {
     if (lines.length === 0) return null;
-    const details = el("details", "", el("summary", "", `${title} (${lines.length})`), el("ul", "bullets", ...lines.map((line) => el("li", "", line))));
-    return details;
+    return openable(`report:${title}`, "", el("summary", "", `${title} (${lines.length})`), el("ul", "bullets", ...lines.map((line) => el("li", "", line))));
   };
   /** @param {{ quote?: string | null, reason: string | null }} entry */
   const line = ({ quote, reason }) => [quote && `“${quote}”`, reason].filter(Boolean).join(" ");
@@ -164,10 +207,10 @@ function reportParts({ state, scores, preliminary, unbacked, fails, questions })
 const VERDICTS = /** @type {Record<string, [string, string]>} */ ({ passed: ["passed", "good"], failed: ["breaks an important rule", "bad"], blocked: ["not backed by your profile", "bad"] });
 
 /** @param {GroupView} group */
-function drawCv({ id, cv, report, pdf }) {
+function drawCv({ id, cv, report, pdf, broken }) {
   const [text, tone] = report && report.state === "current" ? (VERDICTS[report.verdict] ?? ["", ""]) : ["not checked", "warn"];
   byId("cv-badges").replaceChildren(...(cv ? [cv.state === "current" ? badge("current", "good") : badge(cv.state, "warn"), badge(text, tone)] : []));
-  byId("cv-note").textContent = !cv ? "There is no CV of this group yet." : cv.state === "current" ? `Written ${new Date(cv.created_at).toLocaleString()}` : `Written ${new Date(cv.created_at).toLocaleString()}. Out of date: ${cv.reasons.join("; ")}.`;
+  byId("cv-note").textContent = broken.cv ? `cv.json cannot be read: ${broken.cv}` : !cv ? "There is no CV of this group yet." : cv.state === "current" ? `Written ${new Date(cv.created_at).toLocaleString()}` : `Written ${new Date(cv.created_at).toLocaleString()}. Out of date: ${cv.reasons.join("; ")}.`;
   byId("report").replaceChildren(...(cv && report ? reportParts(report) : []));
   byId("cv-text").replaceChildren(...(cv ? cvText(cv.content) : []));
   byId("cv-text-box").hidden = !cv;
@@ -186,7 +229,7 @@ function drawCv({ id, cv, report, pdf }) {
 }
 
 /** @param {GroupView} group */
-function drawGroup(group) {
+function drawHead(group) {
   byId("name").textContent = group.name;
   document.title = `${group.name} – Vacancy groups`;
   const [title, tone] = group.error ? ["A file of the group is broken", "bad"] : (STEPS[group.next?.step ?? ""] ?? ["", ""]);
@@ -195,9 +238,20 @@ function drawGroup(group) {
   heading.className = tone;
   byId("next-why").textContent = group.error ?? group.next?.why ?? "";
   byId("run").hidden = !group.next || ["vacancies", "done"].includes(group.next.step);
-  drawVacancies(group);
-  drawCv(group);
-  drawRequirements(group);
+}
+
+/** Shows a group, or none. @param {GroupView | null} group @param {VacancyEntry[]} saved */
+function drawGroup(group, saved) {
+  shown = group?.id ?? "";
+  byId("group").hidden = !group;
+  byId("start").hidden = Boolean(group) || chosen() !== "";
+  if (!group) return void (document.title = "Vacancy groups");
+  const { id, name, next, error, vacancies, requirements, cv, report, pdf, broken } = group;
+  redraw("head", [id, name, next, error], () => drawHead(group));
+  redraw("vacancies", [id, vacancies], () => drawVacancies(group), "vacancies-title");
+  redraw("requirements", [id, requirements, broken, vacancies.length], () => drawRequirements(group));
+  redraw("cv", [id, cv, report, pdf, broken], () => drawCv(group));
+  redraw("saved", [id, saved, vacancies], () => drawSaved(saved, group), "vacancies-title");
 }
 
 /** @param {VacancyEntry[]} saved @param {GroupView} group */
@@ -227,28 +281,22 @@ async function load() {
   const own = ++round;
   const id = chosen();
   try {
-    const [list, group, saved] = await Promise.all([ask("/api/groups"), id ? ask(`/api/groups/${encodeURIComponent(id)}`) : null, id ? ask("/api/vacancies") : null]);
+    // A group that is gone must not take the list with it.
+    const group = id ? ask(`/api/groups/${id}`).catch((/** @type {{ code?: number }} */ error) => (error.code === 404 || error.code === 400 ? null : Promise.reject(error))) : null;
+    const [list, view, saved] = await Promise.all([ask("/api/groups"), group, id ? ask("/api/vacancies") : []]);
     if (own !== round) return;
-    const now = { groups: JSON.stringify([list, id]), group: JSON.stringify(group), saved: JSON.stringify([saved, group?.vacancies]) };
     byId("root").textContent = `Data: ${list.root}`;
-    if (now.groups !== drawn.groups) drawGroups(list.groups);
-    if (group && now.group !== drawn.group) drawGroup(group);
-    if (group && now.saved !== drawn.saved) drawSaved(saved, group);
-    Object.assign(drawn, now);
-    byId("group").hidden = !group;
-    byId("start").hidden = Boolean(group);
-    if (offline) say("");
-    offline = false;
+    redraw("groups", [list.groups, id], () => drawGroups(list.groups), "new-name");
+    drawGroup(view, saved);
+    say(id && !view ? "This group does not exist any more." : "", "connection");
   } catch (error) {
     if (own !== round) return;
-    offline = true;
     const lost = error instanceof TypeError || error instanceof DOMException;
-    say(lost ? "No connection to the server, the page may be old. Trying again…" : messageOf(error));
+    say(lost ? "No connection to the server, the page may be old. Trying again…" : messageOf(error), "connection");
   } finally {
     if (own === round && !document.hidden) timer = setTimeout(load, POLL_MS);
   }
 }
-let offline = false;
 
 /** @param {unknown} error */
 const messageOf = (error) => (error instanceof Error ? error.message : String(error));
@@ -267,9 +315,10 @@ async function act(change) {
   await load();
 }
 
-/** @param {string[]} [urls] */
-async function run(urls) {
-  const { opened: open, command } = await ask(`/api/groups/${chosen()}/run`, urls ? { urls } : {});
+/** @param {string} id @param {string[]} [urls] */
+async function run(id, urls) {
+  const { opened: open, command } = await ask(`/api/groups/${id}/run`, urls ? { urls } : {});
+  if (id !== chosen()) return;
   const result = byId("run-result");
   result.replaceChildren(open ? "Claude Code works in its own window. Answer its questions there; this page follows. " : "Run this in the folder of the project: ", open ? "" : el("code", "", command));
   result.hidden = false;
@@ -291,9 +340,11 @@ function onSubmit(id, send) {
 
 /** @param {HTMLButtonElement[]} buttons @param {() => Promise<unknown>} send */
 async function busy(buttons, send) {
-  for (const button of buttons) button.disabled = true;
+  // Not `disabled`: that would take the focus from the button.
+  if (buttons.some((button) => button.getAttribute("aria-disabled") === "true")) return;
+  for (const button of buttons) button.setAttribute("aria-disabled", "true");
   await act(send);
-  for (const button of buttons) button.disabled = false;
+  for (const button of buttons) button.removeAttribute("aria-disabled");
 }
 
 /** @param {string} id */
@@ -315,24 +366,32 @@ byId("rename").addEventListener("click", () => {
   renaming(true);
   field("rename-name").select();
 });
-byId("rename-cancel").addEventListener("click", () => renaming(false));
-onSubmit("rename-form", async () => {
-  await ask(`/api/groups/${chosen()}/rename`, { name: field("rename-name").value });
+byId("rename-cancel").addEventListener("click", () => {
   renaming(false);
+  byId("rename").focus();
 });
-onSubmit("add-saved", () => ask(`/api/groups/${chosen()}/add`, { ids: [field("saved").value] }));
+onSubmit("rename-form", async () => {
+  await ask(`/api/groups/${shown}/rename`, { name: field("rename-name").value });
+  renaming(false);
+  byId("rename").focus();
+});
+onSubmit("add-saved", () => ask(`/api/groups/${shown}/add`, { ids: [field("saved").value] }));
 onSubmit("add-urls", async () => {
-  await run(field("urls").value.split(/\s+/).filter(Boolean));
+  await run(shown, field("urls").value.split(/\s+/).filter(Boolean));
   field("urls").value = "";
 });
-byId("run").addEventListener("click", () => void busy([/** @type {HTMLButtonElement} */ (byId("run"))], () => run()));
+byId("run").addEventListener("click", () => void busy([/** @type {HTMLButtonElement} */ (byId("run"))], () => run(shown)));
 
 addEventListener("hashchange", () => {
+  // Nothing of the old group stays: its buttons and drafts would seem to be about the new one.
+  shown = "";
+  byId("group").hidden = true;
+  byId("start").hidden = chosen() !== "";
   renaming(false);
   opened.clear();
+  drawn.clear();
+  field("urls").value = "";
   byId("run-result").hidden = true;
-  drawn.group = "";
-  drawn.saved = "";
   say("");
   void load();
 });

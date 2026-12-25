@@ -19,7 +19,8 @@ export class HttpError extends Error {
  * (DNS rebinding) comes with its own name in Host.
  */
 export function ownOrigin(host: string | undefined, port: number): string | null {
-  const allowed = [`${UI_ADDRESS}:${port}`, `localhost:${port}`];
+  // A browser leaves the port 80 out.
+  const allowed = [UI_ADDRESS, "localhost"].flatMap((name) => (port === 80 ? [name, `${name}:80`] : [`${name}:${port}`]));
   return host && allowed.includes(host.toLowerCase()) ? `http://${host.toLowerCase()}` : null;
 }
 

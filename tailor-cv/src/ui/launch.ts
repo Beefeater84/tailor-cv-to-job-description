@@ -2,7 +2,7 @@
 // The candidate sees every step there, answers the questions and gives the permissions; the page runs no LLM step.
 import { spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { requireGroup } from "../storage/read.ts";
 import { writeJson } from "../storage/files.ts";
@@ -17,7 +17,7 @@ const SAFE = /^[A-Za-z0-9 .,:/_-]+$/;
 
 export interface Launch {
   prompt: string;
-  /** The same for a terminal of the user. */
+  /** The same for a terminal of the user on macOS and Linux: with the data of this page and without a paid key. */
   command: string;
 }
 
@@ -45,7 +45,8 @@ export function prepareLaunch(root: string, groupId: string, urls: string[], now
   }
   const prompt = `/tailor-cv From the groups page. Group ${id}: ${task}`;
   if (!SAFE.test(prompt)) throw new Error("The task for Claude Code has an unsafe character");
-  return { prompt, command: `claude "${prompt}"` };
+  const data = `'${resolve(root).replaceAll("'", "'\\''")}'`;
+  return { prompt, command: `env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN TAILOR_CV_DATA=${data} claude "${prompt}"` };
 }
 
 export interface Start {
@@ -55,14 +56,14 @@ export interface Start {
 }
 
 /** How a terminal window with Claude Code is opened; null on a system this is not written for. */
-export function terminalStart(root: string, { command }: Launch, platform = process.platform, env = process.env): Start | null {
+export function terminalStart(root: string, { prompt }: Launch, platform = process.platform, env = process.env): Start | null {
   if (platform !== "win32") return null;
   const own: NodeJS.ProcessEnv = { ...env, TAILOR_CV_DATA: root };
   for (const name of Object.keys(own)) {
     // The subscription runs the steps, not a paid key. And a page started by Claude Code must not pass its session on.
-    if (/^(?:ANTHROPIC_(?:API_KEY|AUTH_TOKEN)|CLAUDECODE|CLAUDE_CODE_(?:ENTRYPOINT|SSE_PORT|SESSION_ID|CHILD_SESSION))$/i.test(name)) delete own[name];
+    if (/^(?:ANTHROPIC_(?:API_KEY|AUTH_TOKEN)|CLAUDECODE|CLAUDE_PID|CLAUDE_EFFORT|CLAUDE_CODE_(?!OAUTH_TOKEN$|GIT_BASH_PATH$).*)$/i.test(name)) delete own[name];
   }
-  return { file: env.ComSpec ?? "cmd.exe", args: ["/d", "/s", "/c", `"start "Tailor CV" cmd.exe /d /k ${command}"`], env: own };
+  return { file: env.ComSpec ?? "cmd.exe", args: ["/d", "/s", "/c", `"start "Tailor CV" cmd.exe /d /k claude "${prompt}""`], env: own };
 }
 
 /** Opens the window. Resolves with false when this system needs the command by hand. */

@@ -7,7 +7,7 @@
 // - the task for Claude Code: addresses go through a file, the command line has safe characters only, no paid key;
 // - broken files are shown and break nothing else; an address of a vacancy that is no web address is no link.
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -16,6 +16,7 @@ import { listGroups, readGroup } from "../storage/index.ts";
 import { GROUP, KESTREL, NIMBUS, emptyRoot, exampleRoot } from "../storage/testing.ts";
 import type { Loose } from "../storage/testing.ts";
 import { check } from "../validator/testing.ts";
+import { ownOrigin } from "./http.ts";
 import { prepareLaunch, terminalStart, vacancyUrls } from "./launch.ts";
 import type { Launch } from "./launch.ts";
 import { startUiServer } from "./server.ts";
@@ -107,7 +108,8 @@ test("create a group, change it, and start Claude Code", async (t) => {
   assert.deepEqual([group.vacancies.length, group.cv.state, group.requirements.state, group.requirements.vacancy_count, group.next.step], [4, "stale", "stale", 3, "requirements"]);
   const started = await post(`api/groups/${GROUP}/run`, {});
   assert.deepEqual([started.code, started.body.opened, launches.length], [200, true, 1]);
-  assert.equal(started.body.command, `claude "/tailor-cv From the groups page. Group ${GROUP}: follow next until it is done"`);
+  assert.ok(started.body.command.startsWith("env -u ANTHROPIC_API_KEY"));
+  assert.equal(launches[0]?.prompt, `/tailor-cv From the groups page. Group ${GROUP}: follow next until it is done`);
 });
 
 test("what must be refused", async (t) => {
@@ -148,11 +150,12 @@ test("the task for Claude Code", (t) => {
   assert.throws(() => vacancyUrls(["javascript:alert(1)"]), /Not a web address/);
   assert.throws(() => vacancyUrls(Array(21).fill("https://a.example")), /at most 20/);
 
-  const env = { ComSpec: "C:\\cmd.exe", Path: "x", ANTHROPIC_API_KEY: "k", CLAUDECODE: "1", CLAUDE_CONFIG_DIR: "c" };
+  const env = { ComSpec: "C:\\cmd.exe", Path: "x", ANTHROPIC_API_KEY: "k", CLAUDECODE: "1", CLAUDE_CODE_MESSAGING_TOKEN: "m", CLAUDE_PID: "1", CLAUDE_CONFIG_DIR: "c", CLAUDE_CODE_GIT_BASH_PATH: "g" };
   const start = terminalStart(root, launch, "win32", env);
   assert.deepEqual(start?.args, ["/d", "/s", "/c", `"start "Tailor CV" cmd.exe /d /k claude "${launch.prompt}""`]);
-  assert.deepEqual(start?.env, { ComSpec: "C:\\cmd.exe", Path: "x", CLAUDE_CONFIG_DIR: "c", TAILOR_CV_DATA: root });
+  assert.deepEqual(start?.env, { ComSpec: "C:\\cmd.exe", Path: "x", CLAUDE_CONFIG_DIR: "c", CLAUDE_CODE_GIT_BASH_PATH: "g", TAILOR_CV_DATA: root });
   assert.equal(terminalStart(root, launch, "linux", env), null);
+  assert.ok(prepareLaunch(root, GROUP, []).command.includes(` TAILOR_CV_DATA='${root}' claude "/tailor-cv `));
 });
 
 test("broken files are shown and break nothing else", async (t) => {
@@ -167,4 +170,34 @@ test("broken files are shown and break nothing else", async (t) => {
   assert.ok((await get("api/groups/broken")).error);
   const group = await get(`api/groups/${GROUP}`);
   assert.deepEqual([group.requirements, group.vacancies.length, group.cv.state], [null, 3, "stale"]);
+  assert.ok(group.broken.requirements);
+  assert.equal(group.broken.cv, null);
+});
+
+test("a group that does not fit its files leaves the others alone", async (t) => {
+  const spoil: ((root: string) => void)[] = [
+    (root) => rmSync(join(root, "vacancies", NIMBUS, "vacancy.json")),
+    (root) => {
+      const path = join(root, "groups", GROUP, "group.json");
+      writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, "utf8")), vacancy_ids: [NIMBUS, "con"] }));
+    },
+    (root) => {
+      rmSync(join(root, "groups", GROUP, "cv.json"));
+      mkdirSync(join(root, "groups", GROUP, "cv.json"));
+    },
+  ];
+  for (const change of spoil) {
+    const root = exampleRoot(t);
+    const { get, post } = await page(t, root);
+    await post("api/groups", { name: "Healthy" });
+    change(root);
+    const { groups } = await get("api/groups");
+    assert.deepEqual(groups.map(({ id, error }: Loose) => [id, error === null]), [["healthy", true], [GROUP, false]]);
+    const group = await get(`api/groups/${GROUP}`);
+    assert.ok(group.error && group.vacancies.length > 0);
+  }
+});
+
+test("the port 80 is not in the Host of a browser", () => {
+  assert.deepEqual([ownOrigin("localhost", 80), ownOrigin("127.0.0.1:80", 80), ownOrigin("localhost", 4781)], ["http://localhost", "http://127.0.0.1:80", null]);
 });

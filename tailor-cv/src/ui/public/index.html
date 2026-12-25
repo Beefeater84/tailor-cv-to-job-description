@@ -22,11 +22,12 @@
       <p id="root" class="note path"></p>
     </aside>
     <main>
-      <p id="message" role="alert" hidden></p>
+      <p id="connection" class="message" role="alert" hidden></p>
+      <p id="message" class="message" role="alert" hidden></p>
       <p id="start">Choose a group, or create one.</p>
       <div id="group" hidden>
         <header>
-          <h2 id="name"></h2>
+          <h2 id="name" tabindex="-1"></h2>
           <button id="rename" type="button">Rename</button>
           <form id="rename-form" class="row" autocomplete="off" hidden>
             <input id="rename-name" maxlength="200" required aria-label="Name of the group">
@@ -45,7 +46,7 @@
         </section>
 
         <section>
-          <h3>Vacancies</h3>
+          <h3 id="vacancies-title" tabindex="-1">Vacancies</h3>
           <ul id="vacancies" class="list"></ul>
           <details id="add">
             <summary>Add vacancies</summary>

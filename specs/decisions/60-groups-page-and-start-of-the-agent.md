@@ -15,7 +15,7 @@ ADR 34 left open how the groups page starts the connected agent and shows the co
 - Not chosen: running `claude -p` hidden behind the page. It would need permissions given in advance to an agent that reads untrusted pages, and the one confirmation would need a second interface.
 - The command line holds fixed words, the group id and the name of a file, all of safe characters. Addresses of new vacancies go into `data/work/page-<time>.json`, which the skill reads.
 - `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` are taken out of the environment of that window, so the steps run under the subscription.
-- Only Windows opens a window for now. Elsewhere the page shows the command to run.
+- Only Windows opens a window for now. Elsewhere the page shows the command to run, with the data folder of the page and without the keys.
 - The page changes groups through the storage functions. It has no order of steps and no counting of its own.
 - The server listens on 127.0.0.1. It checks `Host` on every request, and `Origin` and the content type on every change, because a change can open a terminal.
 
