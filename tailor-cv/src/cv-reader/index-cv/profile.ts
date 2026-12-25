@@ -28,8 +28,26 @@ export interface MappedProfile {
   warnings: string[];
 }
 
-const LEVELS = "Intern|Trainee|Junior|Middle|Mid-level|Senior|Lead|Staff|Principal";
-const LEVELLED_TITLE = new RegExp(`^((?:${LEVELS})(?:\\s+(?:${LEVELS}))*)\\s+(.+)$`, "i");
+const LEVELS = /^(?:intern|trainee|junior|mid-level|senior|principal)$/i;
+/** Words that are a level only before a profession: not in "Lead Generation Manager" or "Middle Office Analyst". */
+const MAYBE_LEVELS = /^(?:lead|middle|staff)$/i;
+const NOT_AFTER_LEVEL = /^(?:gen|generation|market|office|school)$/i;
+const PROFESSION =
+  /^(?:administrator|analyst|architect|designer|developer|devops|engineer|programmer|researcher|scientist|sre|tester|writer)$/i;
+
+/** Splits the level off a job title. When it is not clear that the first word is a level, the title stays whole. */
+function splitLevel(title: string): { level: string | null; title: string } {
+  const words = title.split(/\s+/);
+  let count = 0;
+  while (count < words.length - 1) {
+    const [word = "", next = ""] = words.slice(count);
+    const clear = LEVELS.test(word);
+    const likely = MAYBE_LEVELS.test(word) && !NOT_AFTER_LEVEL.test(next) && PROFESSION.test(words.at(-1) ?? "");
+    if (!clear && !likely) break;
+    count++;
+  }
+  return { level: words.slice(0, count).join(" ") || null, title: words.slice(count).join(" ") };
+}
 
 const WORK_FORMATS: Record<string, "on_site" | "hybrid" | "remote"> = {
   "on-site": "on_site",
@@ -92,44 +110,82 @@ interface Unit {
   quote: string;
 }
 
-/** Every list item and paragraph is one unit; a lead-in line ("Costs:") is kept in the quote of the items after it. */
-function blockUnits(section: Section, path: string[]): Unit[] {
+interface Units {
+  units: Unit[];
+  /** Markdown for the project context: what is not a result. */
+  rest: string;
+}
+
+const LEARNED = /^(?:what (?:i|we)(?:['’]ve| have)? learn(?:ed|t)|lessons?(?: (?:i |we )?learn(?:ed|t))?)$/i;
+
+/** Whether the text is named as a lesson: by itself ("What I learned:") or by its label ("**Lesson learned:** …"). */
+function isLesson(markdown: string): boolean {
+  const text = plainText(markdown.replace(/^([-*+]|\d+[.)])\s+/, ""));
+  const label = /^\*\*(.+?)\*\*/.exec(markdown.replace(/^([-*+]|\d+[.)])\s+/, ""))?.[1];
+  return [label, text.split(":")[0]].some((name) => name !== undefined && LEARNED.test(name.replace(/[:.]$/, "").trim()));
+}
+
+/** The heading with the texts under it; empty when there are no texts. */
+const underHeading = (section: Section, texts: string[]): string => {
+  const own = texts.filter((text) => text !== "");
+  return own.length > 0 ? [section.line, ...own].join("\n\n") : "";
+};
+
+/**
+ * Every list item and paragraph is one unit. A lead-in line ("Launched in May. So far:") may hold facts of its own: it
+ * goes to the context and to the quote of the items after it. Lessons are context, not results.
+ */
+function blockUnits(section: Section, path: string[]): { units: Unit[]; rest: string[] } {
   const units: Unit[] = [];
+  const rest: string[] = [];
   let leadIn: string[] = [];
+  let lessons = false;
   const blocks = parseBlocks(section.lines);
   blocks.forEach((block, i) => {
     if (isLeadIn(block, blocks[i + 1])) {
       leadIn = [block.raw];
+      lessons = isLesson(block.raw);
+      rest.push(block.raw);
       return;
     }
-    if (block.kind === "text") leadIn = [];
+    if (block.kind === "text") {
+      leadIn = [];
+      lessons = false;
+    }
+    if (lessons || isLesson(block.raw)) {
+      rest.push(block.raw);
+      return;
+    }
     const result = block.kind === "item" ? itemText(block.raw) : plainText(block.raw);
     if (result !== "") units.push({ result, how: null, quote: [...path, ...leadIn, block.raw].join("\n") });
   });
-  return units;
+  return { units, rest };
 }
 
-function resultUnits(section: Section, path: string[] = []): Unit[] {
+function resultUnits(section: Section, path: string[] = []): Units {
+  if (LEARNED.test(section.heading)) return { units: [], rest: sectionMarkdown(section) };
   const here = [...path, section.line ?? ""];
-  return [...blockUnits(section, here), ...section.children.flatMap((child) => resultUnits(child, here))];
+  const own = blockUnits(section, here);
+  const children = section.children.map((child) => resultUnits(child, here));
+  return {
+    units: [...own.units, ...children.flatMap((child) => child.units)],
+    rest: underHeading(section, [...own.rest, ...children.map((child) => child.rest)]),
+  };
 }
 
 /** "What I did well": each subsection is one achievement, its heading the result and its text the "how". */
-function didWellUnits(section: Section): { units: Unit[]; rest: string } {
+function didWellUnits(section: Section): Units {
   const line = section.line ?? "";
-  if (section.children.length === 0) return { units: blockUnits(section, [line]), rest: "" };
-  const units = section.children.flatMap((child) =>
-    isResults(child)
-      ? resultUnits(child, [line])
-      : [
-          {
-            result: plainText(child.heading),
-            how: plainText(joinLines(child.lines)) || null,
-            quote: `${line}\n${child.line ?? ""}`,
-          },
-        ],
-  );
-  return { units, rest: joinLines(section.lines) };
+  if (section.children.length === 0) return resultUnits(section);
+  const children = section.children.map((child): Units => {
+    if (isResults(child) || LEARNED.test(child.heading)) return resultUnits(child, [line]);
+    const how = plainText(sectionMarkdown({ ...child, line: null })) || null;
+    return { units: [{ result: plainText(child.heading), how, quote: `${line}\n${child.line ?? ""}` }], rest: "" };
+  });
+  return {
+    units: children.flatMap((child) => child.units),
+    rest: underHeading(section, [joinLines(section.lines), ...children.map((child) => child.rest)]),
+  };
 }
 
 /** The list items of a section as duties; the text around the list stays Markdown. */
@@ -158,7 +214,9 @@ function readContent(page: ProjectPage, options: { withDuties: boolean; facts: s
     if (name === "context") {
       context.push(sectionMarkdown({ ...section, line: null }));
     } else if (isResults(section)) {
-      units.push(...resultUnits(section));
+      const read = resultUnits(section);
+      units.push(...read.units);
+      context.push(read.rest);
     } else if (name === "what i did well") {
       const read = didWellUnits(section);
       units.push(...read.units);
@@ -183,7 +241,7 @@ function readContent(page: ProjectPage, options: { withDuties: boolean; facts: s
 export function mapDocument(document: IndexCvDocument, source: ProfileSource): MappedProfile {
   const ids = new IdAllocator();
   const unmapped: UnmappedText[] = [];
-  const warnings: string[] = [];
+  const warnings: string[] = [...document.warnings];
   const quoted = (quote: string): Origin => ({ kind: "source_cv", source: source.id, quote, date: null });
   const leave = (block: BlockId | null, place: string, reason: string, text: string): void => {
     unmapped.push({ block, place, reason, text });
@@ -240,7 +298,8 @@ export function mapDocument(document: IndexCvDocument, source: ProfileSource): M
     let units: Unit[];
 
     if (kind === null && company !== null && role !== null && period !== null) {
-      const roles = parseRoles(role, period);
+      const { roles, readable } = parseRoles(role, period);
+      if (!readable) warnings.push(`${page.label}: the dates in the role are not readable, the line is one role: ${role}`);
       const content = readContent(page, {
         withDuties: roles.length === 1,
         facts: team === null ? [] : [`Team: ${team}`],
@@ -345,7 +404,7 @@ export function mapDocument(document: IndexCvDocument, source: ProfileSource): M
   /** The title and the level come from the most recent job; the role in the header is how the candidate presents themself. */
   function mapPerson(): Person {
     const current = heldRoles.sort(byMostRecent)[0];
-    const [, level = null, title = current?.title ?? null] = LEVELLED_TITLE.exec(current?.title ?? "") ?? [];
+    const { level, title } = current ? splitLevel(current.title) : { level: null, title: null };
     if (document.headline !== null) {
       leave(null, "Header", "the header role is a self-description, not the title of a job", document.headline);
     }
@@ -372,11 +431,18 @@ export function mapDocument(document: IndexCvDocument, source: ProfileSource): M
       const link = /^\[(.+)\]\((\S+)\)$/.exec(part.trim());
       const [, label = "", url = ""] = link ?? [];
       const host = URL.canParse(url) ? new URL(url).hostname : "";
-      if (/^mailto:[^\s@]+@[^\s@]+\.[^\s@]+$/.test(url)) contacts.email = url.slice("mailto:".length);
-      else if (/(^|\.)linkedin\.com$/.test(host)) contacts.linkedin = url;
-      else if (/(^|\.)github\.com$/.test(host)) contacts.github = url;
+      const keep = (field: "phone" | "email" | "linkedin" | "github", value: string): void => {
+        if (contacts[field] === null) contacts[field] = value;
+        else if (contacts[field] !== value) leave("P-03", "Header", `a second ${field}; the profile holds one`, part.trim());
+      };
+      if (/^mailto:[^\s@]+@[^\s@]+\.[^\s@]+$/.test(url)) keep("email", url.slice("mailto:".length));
+      // The number as the candidate writes it, unless the link has another text ("Phone").
+      else if (/^tel:.*\d/.test(url)) keep("phone", /\d{3}/.test(label.replace(/\D/g, "")) ? label : url.slice("tel:".length));
+      else if (/(^|\.)linkedin\.com$/.test(host)) keep("linkedin", url);
+      else if (/(^|\.)github\.com$/.test(host)) keep("github", url);
       else if (link) leave("P-03", "Header", `the contact "${label}" has no field in the profile or is not readable`, part);
-      else if (i === 0) search.current_city = part.trim();
+      // The location comes first in the format, but a header may have only the work format.
+      else if (i === 0 && !/\b(?:remote|hybrid|on-?site|office)\b/i.test(part)) search.current_city = part.trim();
       else {
         const formats = search.work_formats === null ? readWorkFormats(part.trim()) : null;
         if (formats) search.work_formats = formats;
@@ -384,7 +450,7 @@ export function mapDocument(document: IndexCvDocument, source: ProfileSource): M
       }
     });
     if (line !== null && (search.current_city || search.work_formats)) searchQuotes.push(line);
-    if (line !== null && (contacts.email || contacts.linkedin || contacts.github)) contacts.origin = quoted(line);
+    if (line !== null && (contacts.phone || contacts.email || contacts.linkedin || contacts.github)) contacts.origin = quoted(line);
     if (line === null) warnings.push("The header has no line with the location and contacts");
 
     for (const raw of document.preface) leave(null, "Header", "no block of the profile holds this text", raw);
@@ -443,17 +509,19 @@ export function mapDocument(document: IndexCvDocument, source: ProfileSource): M
   }
 }
 
-/** Adds a role to a job. The same title in an overlapping period is one role. */
+/** Adds a role to a job. The same title in overlapping periods is one role, in whatever order the pages come. */
 function addRole(job: Job, held: DatedTitle, duties: string[]): void {
-  for (const role of job.roles) {
-    const period = sameName(role.title) === sameName(held.title) ? mergePeriods(role.period, held.period) : null;
-    if (period === null) continue;
-    role.period = period;
-    role.duties = orNull([...(role.duties ?? []), ...duties]);
-    return;
-  }
-  job.roles.push({ ...held, description: null, duties: orNull(duties) });
-  job.roles.sort(byMostRecent);
+  let period = held.period;
+  const merged: string[] = [];
+  const others = job.roles.filter((role) => {
+    const both = sameName(role.title) === sameName(held.title) ? mergePeriods(role.period, period) : null;
+    if (both === null) return true;
+    period = both;
+    merged.push(...(role.duties ?? []));
+    return false;
+  });
+  others.push({ title: held.title, period, description: null, duties: orNull([...merged, ...duties]) });
+  job.roles = others.sort(byMostRecent);
 }
 
 /** The contract has no empty lists: an empty list is null. */

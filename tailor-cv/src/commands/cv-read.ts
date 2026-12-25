@@ -1,5 +1,5 @@
 // `cv:read`: reads an index CV into profile.json and coverage.json.
-import { access, mkdir, writeFile } from "node:fs/promises";
+import { access, mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -36,6 +36,18 @@ async function exists(path: string): Promise<boolean> {
   );
 }
 
+/** Writes the files so that a failure leaves none of them half written: first beside their places, then by renaming, in the given order. */
+async function writeTogether(files: { path: string; text: string }[], beforeRename: () => Promise<void>): Promise<void> {
+  const parts = files.map(({ path, text }) => ({ path, text, temporary: `${path}.${process.pid}.tmp` }));
+  try {
+    for (const { temporary, text } of parts) await writeFile(temporary, text);
+    await beforeRename();
+    for (const { temporary, path } of parts) await rename(temporary, path);
+  } finally {
+    for (const { temporary } of parts) await rm(temporary, { force: true });
+  }
+}
+
 export const cvRead: Command = {
   name: "cv:read",
   usage: "<url-or-path> [--out <dir>] [--force]",
@@ -44,21 +56,27 @@ export const cvRead: Command = {
     const { location, out, force } = parse(args);
     const profilePath = join(out, "profile.json");
     const coveragePath = join(out, "coverage.json");
-    if (!force && (await exists(profilePath))) {
-      console.error(
+    const guard = async (): Promise<void> => {
+      if (force || !(await exists(profilePath))) return;
+      throw new Error(
         `${profilePath} exists and may hold the candidate's own answers. Use --force to replace it, or --out for another directory.`,
       );
-      return 1;
-    }
+    };
+    await guard();
 
     const { profile, coverage } = readIndexCv(await loadText(location), {
       location,
       readAt: new Date().toISOString(),
     });
     await mkdir(out, { recursive: true });
-    // "wx" fails when the file has appeared since the check above.
-    await writeFile(profilePath, serializeProfile(profile), { flag: force ? "w" : "wx" });
-    await writeFile(coveragePath, `${JSON.stringify(coverage, null, 2)}\n`);
+    // The profile comes last: it is never there without its report. It may have appeared since the first check.
+    await writeTogether(
+      [
+        { path: coveragePath, text: `${JSON.stringify(coverage, null, 2)}\n` },
+        { path: profilePath, text: serializeProfile(profile) },
+      ],
+      guard,
+    );
 
     for (const { block, status, units, name } of coverage.blocks) {
       console.log(`${block}  ${status.padEnd(7)}  ${units === null ? "" : String(units)}`.padEnd(24) + name);

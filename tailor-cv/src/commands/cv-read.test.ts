@@ -1,6 +1,6 @@
 // The `cv:read` command: files on disk, the guard over an existing profile, a URL source and wrong arguments.
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -42,7 +42,7 @@ test("replaces an existing profile only with --force", async () => {
   await cvRead.run([FIXTURE, "--out", out]);
   const path = join(out, "profile.json");
   await writeFile(path, "answers");
-  assert.equal(await cvRead.run([FIXTURE, "--out", out]), 1);
+  await assert.rejects(cvRead.run([FIXTURE, "--out", out]), /Use --force/);
   assert.equal(await readFile(path, "utf8"), "answers");
   assert.equal(await cvRead.run([FIXTURE, "--out", out, "--force"]), 0);
   validateProfile(JSON.parse(await readFile(path, "utf8")));
@@ -73,6 +73,16 @@ test("a source that is not an index CV writes nothing", async () => {
   await writeFile(path, Buffer.from([0xff, 0xfe, 0x00]));
   await assert.rejects(cvRead.run([path, "--out", out]), /not a UTF-8 text file/);
   await assert.rejects(readdir(out));
+});
+
+test("a report that cannot be written leaves no profile and no temporary files", async () => {
+  // A directory in the place of the report makes the write fail.
+  await mkdir(join(out, "coverage.json"), { recursive: true });
+  await assert.rejects(cvRead.run([FIXTURE, "--out", out]));
+  assert.deepEqual(await readdir(out), ["coverage.json"]);
+  await writeFile(join(out, "profile.json"), "answers");
+  await assert.rejects(cvRead.run([FIXTURE, "--out", out, "--force"]));
+  assert.equal(await readFile(join(out, "profile.json"), "utf8"), "answers");
 });
 
 test("wrong arguments are a usage error", async () => {

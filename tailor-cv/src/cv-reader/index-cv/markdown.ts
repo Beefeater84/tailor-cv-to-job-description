@@ -17,19 +17,64 @@ export interface Block {
   raw: string;
 }
 
-const FENCE = /^\s*(```|~~~)/;
-const ITEM = /^([-*+]|\d+[.)])\s+/;
+const FENCE = /^\s*(`{3,}(?=[^`]*$)|~{3,})(.*)$/;
+const ITEM = /^([-*+]|\d+[.)])(?:\s+|$)/;
+const EMPTY_ITEM = /^([-*+]|\d+[.)])$/;
+const THEMATIC_BREAK = /^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/;
+/** The line after the heading of a project section: the link to the index or a fact. */
+const SECTION_START = /^(\[Full CV index\b|- (Candidate|Company|Period|Role|Team|Main result):)/;
+const DEEPEST_HEADING = 6;
 
-/** Calls `visit` for each line and says whether the line is inside a fenced code block (the fences included). */
-function eachLine(lines: string[], visit: (line: string, inCode: boolean, index: number) => void): void {
-  let fence: string | null = null;
+/**
+ * The line that closes the code block opened at `open`; null when it is never closed. A new opening mark with a
+ * language ("```sh") before the end also means that the block was not closed.
+ */
+function closingFence(lines: string[], open: number): number | null {
+  const mark = FENCE.exec(lines[open] ?? "")?.[1] ?? "";
+  for (let i = open + 1; i < lines.length; i++) {
+    const [, other = "", info = ""] = FENCE.exec(lines[i] ?? "") ?? [];
+    if (other[0] !== mark[0] || other.length < mark.length) continue;
+    return info.trim() === "" ? i : null;
+  }
+  return null;
+}
+
+/**
+ * Calls `visit` for each line and says whether the line is inside a fenced code block (the fences included).
+ * A fence that is never closed is an ordinary line, so it cannot hide the text after it. Returns how many there are.
+ */
+function eachLine(lines: string[], visit: (line: string, inCode: boolean, index: number) => void): number {
+  let end = -1;
+  let unclosed = 0;
   lines.forEach((line, i) => {
-    const mark = FENCE.exec(line)?.[1] ?? null;
-    visit(line, fence !== null || mark !== null, i);
-    if (mark === null) return;
-    if (fence === null) fence = mark;
-    else if (fence === mark) fence = null;
+    if (i > end && FENCE.test(line)) {
+      const close = closingFence(lines, i);
+      if (close === null) unclosed++;
+      else end = close;
+    }
+    visit(line, i <= end, i);
   });
+  return unclosed;
+}
+
+/** The number of code blocks that are opened and never closed. */
+export const countUnclosedFences = (lines: string[]): number => eachLine(lines, () => {});
+
+/** Blanks HTML comments that take whole lines, outside code blocks: they are not text of the page. */
+export function dropComments(lines: string[]): string[] {
+  const kept = [...lines];
+  let end = -1;
+  eachLine(lines, (line, inCode, i) => {
+    if (i <= end) kept[i] = "";
+    if (i <= end || inCode || !/^\s*<!--/.test(line)) return;
+    const close = lines.findIndex((other, j) => j >= i && other.includes("-->"));
+    const comment = lines.slice(i, close + 1).join("\n");
+    // Not closed, or with text after it: the line stays as it is.
+    if (close < 0 || !/^\s*<!--(?:(?!<!--)[\s\S])*-->\s*$/.test(comment)) return;
+    kept[i] = "";
+    end = close;
+  });
+  return kept;
 }
 
 /** Removes blank lines at both ends and joins the rest. */
@@ -37,22 +82,43 @@ export function joinLines(lines: string[]): string {
   return lines.join("\n").replace(/^(?:[ \t]*\n)+/, "").trimEnd();
 }
 
-/** Splits the file into pages: a "---" line starts a new page when the next text line is a first-level heading. */
+/**
+ * Splits the file into pages: a "---" line starts a new page when the next text line is a project
+ * heading, "# title @ company", or a first-level heading with the link or the facts of a project section under it.
+ * The second counts even inside a code block, so a block that is not closed ends with its page.
+ */
 export function splitPages(text: string): string[][] {
   const lines = text.split("\n");
-  const starts = [0];
-  eachLine(lines, (line, inCode, i) => {
-    if (inCode || line.trim() !== "---") return;
-    const next = lines.slice(i + 1).find((following) => following.trim() !== "");
-    if (next?.startsWith("# ")) starts.push(i + 1);
+  const textAfter = (i: number): string[] => {
+    const found: string[] = [];
+    for (let j = i + 1; j < lines.length && found.length < 2; j++) if (lines[j]?.trim()) found.push(lines[j] ?? "");
+    return found;
+  };
+  const sections = cut(lines, (line, i) => {
+    const [heading = "", first = ""] = line.trim() === "---" ? textAfter(i) : [];
+    return heading.startsWith("# ") && SECTION_START.test(first);
   });
-  return starts.map((start, i) => {
-    const next = starts[i + 1];
-    return lines.slice(start, next === undefined ? undefined : next - 1);
+  return sections.flatMap((section) => {
+    const code = new Set<number>();
+    eachLine(section, (_, inCode, i) => inCode && code.add(i));
+    return cut(section, (line, i) => {
+      if (code.has(i) || line.trim() !== "---") return false;
+      return section.slice(i + 1).find((next) => next.trim() !== "")?.match(/^# .+ @ /) != null;
+    });
   });
 }
 
-/** Splits lines by headings of exactly `level`; each section is split further into `children`, down to level 3. */
+/** Cuts the lines at each separator line; the separators are left out. */
+function cut(lines: string[], isSeparator: (line: string, index: number) => boolean): string[][] {
+  const parts: string[][] = [[]];
+  lines.forEach((line, i) => {
+    if (isSeparator(line, i)) parts.push([]);
+    else parts.at(-1)?.push(line);
+  });
+  return parts;
+}
+
+/** Splits lines by headings of exactly `level`; each section is split further into `children`. */
 export function splitSections(lines: string[], level: number): Section[] {
   const mark = `${"#".repeat(level)} `;
   const sections: Section[] = [{ line: null, heading: "", lines: [], children: [] }];
@@ -63,11 +129,12 @@ export function splitSections(lines: string[], level: number): Section[] {
       sections.at(-1)?.lines.push(line);
     }
   });
-  if (level < 3) {
+  if (level < DEEPEST_HEADING) {
     for (const section of sections) {
       const [own, ...children] = splitSections(section.lines, level + 1);
       section.lines = own?.lines ?? [];
-      section.children = children;
+      // Headings of a skipped level ("####" right under "##") are children too.
+      section.children = [...(own?.children ?? []), ...children];
     }
   }
   return sections;
@@ -80,13 +147,22 @@ export function sectionMarkdown(section: Section): string {
     .join("\n\n");
 }
 
-/** Splits lines into paragraphs and top-level list items. A nested list belongs to its item. */
+/** The section and all sections under it, in the order of the text. */
+export function flattenSection(section: Section): Section[] {
+  return [section, ...section.children.flatMap(flattenSection)];
+}
+
+/** Splits lines into paragraphs and top-level list items, without "---" lines and empty items. A nested list belongs to its item. */
 export function parseBlocks(lines: string[]): Block[] {
   const blocks: { kind: Block["kind"]; lines: string[] }[] = [];
   let open: { kind: Block["kind"]; lines: string[] } | null = null;
   let afterBlank = false;
   let wasInCode = false;
   eachLine(lines, (line, inCode) => {
+    if (!inCode && THEMATIC_BREAK.test(line)) {
+      open = null;
+      return;
+    }
     if (line.trim() === "" && !inCode) {
       afterBlank = true;
       // A blank line ends a paragraph; an item may go on with an indented line.
@@ -105,7 +181,9 @@ export function parseBlocks(lines: string[]): Block[] {
     afterBlank = false;
     wasInCode = inCode;
   });
-  return blocks.map(({ kind, lines: own }) => ({ kind, raw: joinLines(own) }));
+  return blocks
+    .map(({ kind, lines: own }) => ({ kind, raw: joinLines(own) }))
+    .filter(({ raw }) => !EMPTY_ITEM.test(raw));
 }
 
 /**
@@ -116,6 +194,7 @@ export function plainText(markdown: string): string {
   const code: string[] = [];
   return markdown
     .replace(/^\s*(```|~~~).*$\n?/gm, "")
+    .replace(/<!--[\s\S]*?-->/g, "")
     .replace(/`([^`\n]+)`/g, (_, inner: string) => `\uE000${code.push(inner) - 1}\uE000`)
     .replace(/!?\[([^\]]+)\]\(([^()\s]*(?:\([^()\s]*\)[^()\s]*)*)\)/g, (_, text: string, url: string) =>
       url === text || url === `mailto:${text}` ? text : `${text} (${url})`,

@@ -1,5 +1,14 @@
 // Reads the text of an index CV (`llms-full.txt` of the `index-cv` repository) into its parts, as they are written.
-import { joinLines, parseBlocks, plainText, splitPages, splitSections } from "./markdown.ts";
+import {
+  countUnclosedFences,
+  dropComments,
+  flattenSection,
+  joinLines,
+  parseBlocks,
+  plainText,
+  splitPages,
+  splitSections,
+} from "./markdown.ts";
 import type { Section } from "./markdown.ts";
 
 /** The file is not an index CV with its project sections. */
@@ -64,6 +73,8 @@ export interface IndexCvDocument {
   preface: string[];
   pages: ProjectPage[];
   leftovers: Leftover[];
+  /** Broken Markdown, for the coverage report. */
+  warnings: string[];
 }
 
 type Fact = "Company" | "Period" | "Role" | "Team" | "Main result";
@@ -118,8 +129,8 @@ function readPage(lines: string[], leftovers: Leftover[]): ProjectPage | null {
   const related = body.filter((line) => RELATED.test(line)).join("\n");
   const skills: ProjectPage["skills"] = [];
   const rest = sections.filter((section) => {
-    if (sameName(section.heading) !== "stack & skills" || section.children.length > 0) return true;
-    for (const { raw: item } of parseBlocks(section.lines)) {
+    if (sameName(section.heading) !== "stack & skills") return true;
+    for (const { raw: item } of flattenSection(section).flatMap((part) => parseBlocks(part.lines))) {
       const match = /^- \*\*(.+?)\*\*:\s*([\s\S]+)$/.exec(item);
       if (match?.[1] && match[2]) skills.push({ name: match[1].trim(), text: match[2].trim(), raw: item });
       else leftovers.push({ part: "skill_line", place: `${label} / ${section.heading}`, text: item });
@@ -131,7 +142,14 @@ function readPage(lines: string[], leftovers: Leftover[]): ProjectPage | null {
 
 /** Reads the parts of an index CV. Throws IndexCvFormatError when the text is not one. */
 export function readDocument(text: string): IndexCvDocument {
-  const [indexLines = [], ...pageLines] = splitPages(normalizeText(text));
+  const parts = splitPages(normalizeText(text));
+  const warnings = parts.flatMap((lines) => {
+    const place = lines.find((line) => line.startsWith("# "))?.slice(2).trim() ?? "";
+    return countUnclosedFences(lines) > 0
+      ? [`${place}: a code block is not closed; check the text around it in the profile`]
+      : [];
+  });
+  const [indexLines = [], ...pageLines] = parts.map(dropComments);
   const index = joinLines(indexLines);
   if (/^\s*<(!doctype|html)/i.test(index)) {
     throw new IndexCvFormatError("The source is an HTML page, not an index CV. Give the address of llms-full.txt.");
@@ -172,6 +190,7 @@ export function readDocument(text: string): IndexCvDocument {
     preface: [],
     pages,
     leftovers,
+    warnings,
   };
 
   for (const { raw } of parseBlocks(head?.lines ?? [])) {
@@ -192,7 +211,7 @@ export function readDocument(text: string): IndexCvDocument {
         else leftovers.push({ part: "project_entry", place: section.heading, text: raw });
       }
     } else if (/^skills\b/.test(heading)) {
-      for (const group of [section, ...section.children]) {
+      for (const group of flattenSection(section)) {
         for (const { raw } of parseBlocks(group.lines)) {
           const skill = readSkillEntry(raw);
           const category = group === section ? [] : [group.line];

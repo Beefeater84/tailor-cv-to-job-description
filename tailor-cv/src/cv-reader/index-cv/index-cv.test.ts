@@ -252,6 +252,120 @@ test("header parts and sections outside the format are reported", () => {
   assert.equal(noContacts.profile.contacts.origin, null);
 });
 
+test("roles separated by a comma are all kept; dates that cannot be split are reported", () => {
+  const comma = broken("(Core, 2022-03 — 2024), then Senior", "(Core, 2022-03 — 2024), Senior");
+  assert.deepEqual(comma.profile, read(FIXTURE.replaceAll("2024), then Senior", "2024), Senior")).profile);
+  assert.deepEqual(job(comma.profile, "job-acme-invoices").roles, job(read(FIXTURE).profile, "job-acme-invoices").roles);
+  assert.deepEqual(comma.coverage.warnings, []);
+
+  const line = "Platform Lead (Core, 2022-03 — 2024) / Senior Platform Engineer (Reports, 2024 — present)";
+  const whole = broken("Platform Lead (Core, 2022-03 — 2024), then Senior Platform Engineer (Reports, 2024 — present)", line);
+  assert.equal(job(whole.profile, "job-acme-invoices").roles[0]?.title, line);
+  assert.ok(whole.coverage.warnings.some((warning) => /dates in the role are not readable/.test(warning)));
+});
+
+const RESULTS = "- Reports went from 40s to 3s.\n";
+const billingWith = (results: string) => {
+  const { profile, coverage } = broken(RESULTS, `${RESULTS}${results}`);
+  const acme = job(profile, "job-acme-invoices");
+  return {
+    results: achievementsOf(profile, "prj-acme-billing").map((entry) => entry.result),
+    context: acme.projects.find((project) => project.id === "prj-acme-billing")?.context ?? "",
+    warnings: coverage.warnings,
+    profile,
+  };
+};
+const BASE_RESULTS = achievementsOf(read(FIXTURE).profile, "prj-acme-billing").map((entry) => entry.result);
+
+test("lessons learned are context, not achievements", () => {
+  const read = billingWith(
+    "\n**What I learned:**\n- Measure first.\n\n**Lesson learned:** ask early.\n\n- **Lessons learned**: write it down.\n\n### Lessons learned\n\n- Test more.\n\n### More\n\n- One more result.\n",
+  );
+  assert.deepEqual(read.results.filter((result) => !BASE_RESULTS.includes(result)), ["One more result."]);
+  for (const text of ["**What I learned:**\n\n- Measure first.", "**Lesson learned:** ask early.", "write it down", "### Lessons learned\n\n- Test more."]) {
+    assert.ok(read.context.includes(text), text);
+  }
+});
+
+test("a lead-in line is in the context and in the quote of its items", () => {
+  const { context, results, profile } = billingWith("\nLaunched in March 2026 with 77 shops. So far:\n- No downtime.\n");
+  assert.match(context, /## Results\n\nLaunched in March 2026 with 77 shops\. So far:/);
+  assert.ok(results.includes("No downtime."));
+  const quote = profile.achievements?.find((entry) => entry.result === "No downtime.")?.origin.quote;
+  assert.equal(quote, "## Results\nLaunched in March 2026 with 77 shops. So far:\n- No downtime.");
+});
+
+test("breaks, empty items and comments are not achievements; a deeper heading is a heading", () => {
+  const { results, profile } = billingWith(
+    "\n---\n\n***\n\n-\n\n<!-- a note -->\n\n<!-- two\n\nlines -->\n\n#### Later\n\n- Kept <!-- why --> result.\n",
+  );
+  assert.deepEqual(results.filter((result) => !BASE_RESULTS.includes(result)), ["Kept  result."]);
+  const quote = profile.achievements?.find((entry) => entry.result === "Kept  result.")?.origin.quote;
+  assert.match(quote ?? "", /^## Results\n#### Later\n/);
+  // The text under a deeper heading stays in the "how".
+  const how = broken("2. Switched shops in groups of 50.\n", "2. Switched shops in groups of 50.\n\n#### Check\n\nCompared totals.\n");
+  assert.match(achievementsOf(how.profile, "prj-acme-billing")[1]?.how ?? "", /Check\n\nCompared totals\.$/);
+});
+
+test("a code block that is not closed does not hide other projects", () => {
+  const whole = read(FIXTURE);
+  // Without the closing mark, also when a later project has a code block of its own.
+  for (const later of ["", "```\nlater\n```\n"]) {
+    const result = read(
+      FIXTURE.replace("make check\n```", "make check").replace("Foo Logistics runs two warehouses.\n", (text) => `${text}\n${later}`),
+    );
+    assert.deepEqual(result.profile.jobs?.map((entry) => entry.id), whole.profile.jobs?.map((entry) => entry.id));
+    assert.deepEqual(result.profile.projects, whole.profile.projects);
+    assert.deepEqual(result.profile.achievements, whole.profile.achievements);
+    assert.ok(result.coverage.warnings.some((warning) => /^Billing platform .*code block is not closed/.test(warning)));
+  }
+  // A longer fence holds a shorter one.
+  const nested = broken("```sh\n# rebuild", "````md\n```\n## Results\n```\n````\n\n```sh\n# rebuild");
+  assert.deepEqual(nested.profile.achievements, whole.profile.achievements);
+  assert.deepEqual(nested.coverage.warnings, []);
+});
+
+test("the header keeps the first contact of a kind, a phone link and a work format without a place", () => {
+  const line = FIXTURE.split("\n")[2] ?? "";
+  const second = broken(line, `${line} · [other@example.com](mailto:other@example.com) · [Work](https://github.com/acme) · [+358 40 000 0000](tel:+358400000000)`);
+  const { email, github, phone } = second.profile.contacts;
+  assert.deepEqual([email, github, phone], ["mira@example.com", "https://github.com/mira-example", "+358 40 000 0000"]);
+  assert.equal(second.coverage.unmapped.filter((entry) => entry.block === "P-03").length, 2);
+  assert.equal(broken(line, "Oulu · [Phone](tel:+358400000000)").profile.contacts.phone, "+358400000000");
+
+  const remote = broken("Tampere, Finland · Remote or hybrid", "Remote").profile.search;
+  assert.deepEqual([remote.current_city, remote.work_formats], [null, ["remote"]]);
+  const only = broken("Tampere, Finland · Remote or hybrid", "Remote only");
+  assert.equal(only.profile.search.current_city, null);
+  assert.ok(only.coverage.unmapped.some((entry) => entry.text === "Remote only"));
+});
+
+test("the level is split off only when it is clearly one", () => {
+  for (const [title, level, rest] of [
+    ["Lead Generation Manager", null, "Lead Generation Manager"],
+    ["Middle Office Analyst", null, "Middle Office Analyst"],
+    ["Senior Lead Generation Manager", "Senior", "Lead Generation Manager"],
+    ["Lead Data Engineer", "Lead", "Data Engineer"],
+    ["Senior Staff Engineer", "Senior Staff", "Engineer"],
+    ["Tech Lead", null, "Tech Lead"],
+  ] as const) {
+    const { person } = broken("Senior Platform Engineer (Reports", `${title} (Reports`).profile;
+    assert.deepEqual([person.level, person.title], [level, rest], title);
+  }
+});
+
+test("roles with the same title merge the same way in any order of the pages", () => {
+  const page = (id: string, period: string): string =>
+    `# ${id} @ Bar\n\n- Company: Bar\n- Period: ${period}\n- Role: Engineer\n\n## What I did\n\n- Did ${id}.`;
+  const pages = [page("one", "2018 — 2019"), page("two", "2021 — 2022"), page("three", "2019 — 2021")];
+  for (const order of [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]) {
+    const { profile } = read(["# Mira Example", ...order.map((i) => pages[i])].join("\n\n---\n\n"));
+    const roles = job(profile, "job-bar").roles;
+    assert.deepEqual(roles.map((role) => role.period), [{ start: "2018", end: "2022" }], order.join());
+    assert.equal(roles[0]?.duties?.length, 3);
+  }
+});
+
 test("a text that is not an index CV is rejected", () => {
   for (const [text, message] of [
     ["", /does not start with/],
@@ -273,9 +387,21 @@ test("periods and roles", () => {
   for (const text of ["2022-13", "2022 — soon", "present", "2022 — 2021", ""]) assert.equal(parsePeriod(text), null, text);
   const period = { start: "2020", end: "2022" };
   // Not every part has dates: the line stays one title.
-  assert.deepEqual(parseRoles("Developer, then Lead (2021 — 2022)", period), [
-    { title: "Developer, then Lead (2021 — 2022)", period },
-  ]);
+  for (const line of ["Developer, then Lead (2021 — 2022)", "Developer (from 2020), Lead (2021 — 2022)", "Lead (Core, 2021 — 2022) Developer (2020)"]) {
+    assert.deepEqual(parseRoles(line, period), { roles: [{ title: line, period }], readable: false }, line);
+  }
+  assert.deepEqual(parseRoles("Founder, solo developer", period), {
+    roles: [{ title: "Founder, solo developer", period }],
+    readable: true,
+  });
+  for (const separator of [", then ", ", ", " and ", "; ", " then "]) {
+    const { roles } = parseRoles(`Lead (Core, 2020 — 2021)${separator}Senior Engineer (2021 — 2022)`, period);
+    assert.deepEqual(roles.map((role) => role.title), ["Senior Engineer", "Lead"], separator);
+  }
+  assert.deepEqual(mergePeriods({ start: "2020", end: "2022" }, { start: "2020-01", end: "2022-12" }), {
+    start: "2020-01",
+    end: "2022-12",
+  });
   assert.deepEqual(mergePeriods(period, { start: "2021-05", end: "present" }), { start: "2020", end: "present" });
   assert.equal(mergePeriods(period, { start: "2023", end: "2024" }), null);
 });

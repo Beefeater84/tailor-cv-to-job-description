@@ -48,23 +48,23 @@ The type and the builder (`buildCoverage`, `src/cv-reader/coverage.ts`) do not d
 | In the index CV | In the profile |
 | --- | --- |
 | Heading: name | `person.name` |
-| Heading: role | `unmapped`: it is a self-description, not the title of a job. `person.title` and `level` come from the most recent job; the level is only a word the title starts with. |
-| Contact line | `search.current_city`, `search.work_formats`, `contacts` |
+| Heading: role | `unmapped`: it is a self-description, not the title of a job. `person.title` and `level` come from the most recent job; the level is only a word the title starts with, and only when it is clearly a level. |
+| Contact line | `search.current_city`, `search.work_formats`, `contacts` (a `tel:` link is the phone). A second contact of the same kind: `unmapped`. |
 | Summary | `unmapped`: the profile does not store it. The roles the candidate looks for may be there, so the agent asks. |
 | FAQ | The question about relocation: `search.relocation`. Other answers: `unmapped`. |
 | Skill with evidence | `skills`: evidence is the ids of the projects. Category, aliases, years and the explanation of each project have no field, so they are in `origin.quote`. |
 | Project section | A project inside a job. Sections with the same company are one job. |
 | Project section with "(pet project)" or a similar mark in the company, a URL as the company, or the team "Solo project" | `projects`, outside jobs (`own`, `open_source`, `study`) |
-| Role | A role of the job with the period of the project. "A (Core, 2022 — 2024), then B (Reports, 2024 — present)" gives two roles. |
+| Role | A role of the job with the period of the project. "A (Core, 2022 — 2024), then B (Reports, 2024 — present)" gives two roles, also without "then". Dates that cannot be split leave the line as one role, with a warning. |
 | Main result | An achievement of a job project; `result` of a project outside jobs |
-| Results | One achievement for each list item and paragraph |
+| Results | One achievement for each list item and paragraph. Lead-in lines ("Launched in May. So far:") and texts named as lessons ("What I learned", "Lesson learned") go to `context`. |
 | What I did well | One achievement for each subsection (heading: `result`, text: `how`), or for each list item when there are none |
 | What I did, Responsibilities | In a job with one role on the page: list items are `duties`, other text is `context`. Otherwise all of it is `context`. |
 | Context, Team, any other section | `context` |
 
 What the reader does not do:
 
-- It does not choose which number in a result is the measure, and does not judge whether a line under "Results" is an achievement (a lesson learned gets there too). `number`, `number_context` and `measure` are always `null`; `contribution` is `own` only for a solo project.
+- It does not choose which number in a result is the measure, and does not judge whether a line under "Results" is an achievement. **Achievements from an index CV are candidates**: code cannot tell a status note with no label ("The templates are now archived") from a result, so the matching and writing steps must judge each one before they use it. `number`, `number_context` and `measure` are always `null`; `contribution` is `own` only for a solo project.
 - It does not propose an industry, a market type or a role description. The agent asks the candidate.
 - A job with no readable company, role or period is not in the profile, because the contract needs all three: its text is in `unmapped` with a warning.
 - The format has no languages, education or hobbies: these blocks are `missing`.
