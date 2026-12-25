@@ -124,7 +124,9 @@ The candidate's answers change the profile through a list of changes (`profile:u
 
 - `origin` is `candidate` or `agent_confirmed`. The changed unit gets it with the day; the origin and the values before are in the log.
 - `unit` is an id, `person`, `search`, `contacts`, or a path such as `languages/0`, which counts in the profile before the changes.
-- All changes are made and validated together, or none.
+- All changes are made and validated together, or none. One list may not remove and change the same unit, or set one field twice.
+- A skill needs `evidence`, or a `decide` of kind `confirmation` with the skill in `refs`.
+- An id and the name logged with it must still belong together when `--keep-answers` makes a change again; otherwise the change is reported as lost.
 
 Next to `profile.json` are `profile-changes.json` (the log: `{ schema_version, changes: [{ date, change, name, before }] }`) and `history/<time>/` with every earlier version. The writer never reads them, except for what a source CV said about a skill that was edited later.
 

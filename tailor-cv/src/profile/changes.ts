@@ -158,9 +158,31 @@ export function changeProfile(before: CandidateProfile, changes: ProfileChange[]
   const applied: AppliedChange[] = [];
   // Paths count in the profile before the changes, so they are resolved before anything moves.
   const targets = changes.map((change) => (change.op === "set" || change.op === "remove" ? find(profile, change.unit) : null));
+  const setBefore = new Set<string>();
+  changes.forEach((change, i) => {
+    if (change.op === "remove" && changes.some((other, j) => j !== i && "unit" in other && other.unit === change.unit)) {
+      violations.push(`/${i}: "${change.unit}" is removed and changed in one list: keep one of the two`);
+    }
+    if (change.op === "set") {
+      for (const field of Object.keys(change.fields)) {
+        const key = `${change.unit}/${field}`;
+        if (setBefore.has(key)) violations.push(`/${i}: "${field}" of "${change.unit}" is set twice`);
+        setBefore.add(key);
+      }
+    }
+  });
+  if (violations.length > 0) throw new ContractError(contract, violations);
   changes.forEach((change, i) => {
     const entry = applyOne(profile, change, date, targets[i] ?? null, (message) => void violations.push(`/${i}: ${message}`));
     if (entry) applied.push(entry);
+  });
+  // A unit that went with its job took the change along.
+  changes.forEach((change, i) => {
+    const target = targets[i];
+    const at = change.op === "set" && target?.definition ? listOf(profile, target.block) : null;
+    if (change.op === "set" && target?.definition && !((at?.holder[at.key] ?? []) as Unit[]).includes(target.unit)) {
+      violations.push(`/${i}: "${change.unit}" is removed by another change of the list`);
+    }
   });
   if (!replay) {
     for (const { change } of applied) {

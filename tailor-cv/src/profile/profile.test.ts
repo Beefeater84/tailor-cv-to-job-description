@@ -297,6 +297,18 @@ test("a skill without evidence needs a recorded decision", (t) => {
   assert.match(violationsOf(() => changeProfile(start, [evidence], "2026-12-01")).join(), /TypeScript/);
 });
 
+test("changes of one list that undo each other are refused", (t) => {
+  const start = profileOf(exampleRoot(t));
+  const set = (unit: string, fields: Record<string, unknown>): ProfileChange => ({ op: "set", unit, fields, origin: "candidate" });
+  const remove = (unit: string): ProfileChange => ({ op: "remove", unit, reason: "x" });
+  const run = (...changes: ProfileChange[]): string => violationsOf(() => changeProfile(start, changes, "2026-12-01")).join("\n");
+  assert.match(run(remove("skill-playwright"), set("skill-playwright", { kind: "tool" })), /\/0: .*removed and changed/);
+  assert.match(run(set("skill-playwright", { kind: "tool" }), remove("skill-playwright")), /removed and changed/);
+  assert.match(run(set("search", { region: "EU" }), set("search", { region: "Iberia" })), /\/1: "region" of "search" is set twice/);
+  assert.match(run(set("prj-checkout", { name: "Payments" }), remove("job-example-corp")), /\/0: .*removed by another change/);
+  assert.ok(changeProfile(start, [set("search", { region: "EU" }), set("search", { time_zone: "Europe/Madrid" })], "2026-12-01"));
+});
+
 test("cv:read says which answers it would lose", async (t) => {
   const root = exampleRoot(t);
   t.mock.method(console, "log", () => {});
