@@ -109,7 +109,7 @@ export const RULE_CHECKS: Record<string, RuleCheck> = {
 
   "GEN-02": {
     judge:
-      "Does a text name a hiring company, or give a reason to work for one company? The candidate's own employers in the experience and technologies with the same name do not count. In a group of vacancies: do the requirements most vacancies ask for come first in the summary, the skills and the newest job? When the order is wrong, quote what stands too early.",
+      "Does a text name a hiring company, or give a reason to work for one company? The candidate's own employers in the experience and technologies with the same name do not count. In a group of vacancies: do the requirements that more than half of the vacancies ask for come first in the summary, the skills and the newest job? When the order is wrong, quote what stands too early.",
     places(context) {
       const { hiring } = companies(context);
       const found = context.lines.flatMap(({ text, at: place }) => namesIn(text, hiring).map((name) => `"${name}" in ${place}`));
@@ -254,7 +254,7 @@ export const RULE_CHECKS: Record<string, RuleCheck> = {
 
   "GEN-13": {
     judge:
-      "Does the summary or one of the first two bullets of a job show an achievement where the candidate solved a similar problem? Pass and quote it. Fail when the profile has one and the CV does not put it there. When the profile has none: `pass` when a recorded question asked for it (name its date), else `not_asked`.",
+      "Does the summary or one of the first two bullets of a job show an achievement where the candidate solved a similar problem? Similar is the same kind of change with the same kind of difficulty, also in another product or at another scale; the same technology alone is not. Pass and quote it. Fail when the profile has one and the CV does not put it there. When the profile has none: `pass` when a recorded question asked for it (name its date), else `not_asked`.",
     places(context) {
       const { requirements, lines } = context;
       const first = lines.filter(({ kind, at: place }) => kind === "summary" || /^\/experience\/\d+\/bullets\/[01]$/.test(place));
@@ -321,7 +321,7 @@ export const RULE_CHECKS: Record<string, RuleCheck> = {
   },
 
   "EXP-02": {
-    judge: 'The name-off test: with the name removed, does the bullet say what this person changed or made, or could it stand in anyone\'s job description? A duty with no result in the profile passes when it names a concrete object and scale. When the profile has a result or a number for it that the bullet leaves out, fail.',
+    judge: 'The name-off test: with the name removed, does the bullet say what this person changed or made, or could it stand in anyone\'s job description? A duty with no result in the profile passes when it names a concrete object and scale. When the profile has a result for it, or the number of that result, that the bullet leaves out, fail; further figures about the background may be left out.',
     places(context) {
       const bullets = bulletsOf(context, "experience");
       const phrases = context.phrases.get("rules/lists/duty-phrases.md") ?? [];

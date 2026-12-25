@@ -11,11 +11,12 @@ The files between the steps of the writer, and the tailored CV the PDF creator p
 | `groups/<id>/match.json` | [`match.schema.json`](match.schema.json) | How the profile covers each merged requirement | agent | confirmation, CV, page |
 | `groups/<id>/confirmation.json` | [`confirmation.schema.json`](confirmation.schema.json) | The candidate's answers about the group | code | CV |
 | `groups/<id>/cv.json` | [`cv.schema.json`](cv.schema.json) | The tailored CV | agent, code | PDF creator, validator, page |
+| `groups/<id>/report.json` | [`report.schema.json`](report.schema.json) | The check of the CV: results, scores, verdict | agent, code | next step, page |
 
 - **Example:** [`examples/data/`](examples/data/) is a complete invented `data/` folder: a group of three vacancies with every file, and a fourth vacancy that is analysed but not in the group.
-- **Code:** `src/contract/writer/`: types, `validateAnalysis`, `validateGroup`, `validateRequirements`, `validateMatch`, `validateConfirmation`, `validateCv`, `validateDraft`, `WRITER_SCHEMAS`, `DRAFT_SCHEMAS`. The files are read and written by `src/storage/`.
+- **Code:** `src/contract/writer/`: types, `validateAnalysis`, `validateGroup`, `validateRequirements`, `validateMatch`, `validateConfirmation`, `validateCv`, `validateReport`, `validateDraft`, `WRITER_SCHEMAS`, `DRAFT_SCHEMAS`. The files are read and written by `src/storage/`.
 
-`pdf-report.json` is a contract of the PDF creator: `pdf-creator/contract/README.md`. `report.json` gets its contract with the validator (#59).
+`pdf-report.json` is a contract of the PDF creator: `pdf-creator/contract/README.md`.
 
 ## Common rules
 
@@ -128,13 +129,33 @@ The PDF creator needs this file only. It validates it with `cv.schema.json` and 
 - The sections are printed in the order of this table (GEN-06), with standard names (GEN-04): Summary, Competencies, Skills, Experience, Projects, Education, Hobbies. A section that is `null` is left out.
 - Texts are plain, without Markdown or HTML, and are printed as they are. Periods are `YYYY`, `YYYY-MM` or `present`; the PDF creator chooses the format.
 - `units` (where a text comes from) and `requirements` (which merged requirements it answers) are for the validator and the groups page and are never printed. Ids (`job_id`, `project_id`, `unit`) are not printed either.
-- Code checks: every reference exists; each text of a job or a project names at least one unit of it (the job, a project, an achievement), nothing of another one, and no skill whose evidence is all elsewhere; the period of a single line is the span of the jobs, projects and notes it names; the name, contacts, company, titles, periods, project names, links and education equal the profile. Whether the city, the time zone and the texts are true to their units is a check of the validator (#59), like all writing rules: the contract accepts a CV that breaks a rule, so that the rule can be reported.
+- Code checks: every reference exists; each text of a job or a project names at least one unit of it (the job, a project, an achievement), nothing of another one, and no skill whose evidence is all elsewhere; the period of a single line is the span of the jobs, projects and notes it names; the name, contacts, company, titles, periods, project names, links and education equal the profile. Whether the city, the time zone and the texts are true to their units is a check of the validator, like all writing rules: the contract accepts a CV that breaks a rule, so that the rule can be reported.
 - `sources` lists the vacancies with their `source_url`.
 
 ### Rewriting named places
 
-`cv:prepare <group-id> --findings <file>` gives the agent the current CV and a list of findings, and `step:accept` changes only the places they name. Code: `src/writer/revision.ts`. The validator (#59) is meant to write such a list.
+`cv:prepare <group-id> --findings <file>` gives the agent the current CV and a list of findings, and `step:accept` changes only the places they name. Code: `src/writer/revision.ts`. `--from-report` takes the findings of the last check instead of a file.
 
-A finding is `{ rule, place, quote, reason }`. `rule` is the id of a card, or `null` when a text says more than its units. `place` is a JSON pointer into `cv.json`: `/experience/0/bullets/2`, `/summary/1`, or a list such as `/skills`. `quote` is the text it is about, or `null`.
+A finding is `{ rule, place, quote, reason }`, with an optional `or_at`: other places where the same thing can be fixed instead. `rule` is the id of a card, or `null` when a text says more than its units. `place` is a JSON pointer into `cv.json`: `/experience/0/bullets/2`, `/summary/1`, or a list such as `/skills`. `quote` is the text it is about, or `null`.
 
 The agent answers with `changes` (`{ place, value }`, the whole new value in the shape of that place; `null` takes an entry out of its list) and `unchanged` (`{ place, reason }`: a finding that needs a fact the profile does not have). A change outside the named places is refused, and so is a finding nobody answered. To add or reorder entries, the finding names the list. The CV must be current; the result goes through every check of `cv.json` and does not add to the history.
+
+## Report: `report.json`
+
+What the validator found in one `cv.json`. The decisions are `specs/decisions/43-validator-checks-and-score.md` and `specs/decisions/59-validator-steps-and-report.md`; the code is `src/validator/`.
+
+| Key | Holds |
+|---|---|
+| `verdict` | `blocked`: a text is not backed by the profile, no PDF is made. `failed`: a rule of weight 1.0 or LAYOUT-03 fails. `passed`: everything else. |
+| `preliminary` | `true` while a check waits for the PDF. |
+| `scores` | `cv` and `style`, 0 to 100 or `null`. They compare versions of one CV; do not show them as a chance of an interview. |
+| `unbacked` | the texts that say more than the profile |
+| `rules` | each rule with `set` (`cv`, `style`, `layout`), the `weight` used, `result`, `value` (its part of the weight) and `places` |
+| `rules[].places` | what was checked: `place`, `at` (JSON pointers for a repair), `whole` (a test of the whole CV or a section), `result`, `checked_by`, `quote`, `reason` |
+| `page_excess` | by how much the printed CV is too long |
+| `rounds`, `edits`, `reverted`, `declined`, `verdicts` | the state of the repairs and the kept verdicts of the agent |
+
+- **`place`** is a JSON pointer, one with a number (`/summary/2#12%`), or a name: `keyword:<term>`, `keyword:<term>@<pointer>`, `context:<requirement>`, `problem:<id>`, `skill:<requirement>`, `language:<name>`, `industry:<name>`, `market:<name>`, `gap:<start>..<end>`. Use `at` to find the text, not `place`.
+- **Questions for the candidate** are the places with `not_asked`, `missing_fact` those they were asked before.
+- **Stale:** when the bytes of `cv.json` are not those of `cv_sha256`, when there is a PDF of this CV that is not in the report, when the candidate was asked more, or while `edits` wait for a check. An older report stays in place until the next check: compare `cv_sha256` before you show it.
+- The report is moved to the history together with its CV.

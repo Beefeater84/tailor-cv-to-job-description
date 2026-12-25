@@ -11,8 +11,9 @@ An AI agent that helps tailor a CV to a job opening. It runs in [Claude Code](ht
 - **Read a vacancy by URL.** The vacancy reader opens the page, extracts the title, the company and the job description, and saves them as Markdown. See [`vacancy-reader/README.md`](vacancy-reader/README.md).
 - **Write a CV for a vacancy or a group of similar vacancies.** Claude Code reads the vacancies, shows what they ask for and what your experience covers, asks you once about what is missing, and writes a tailored CV from your facts. Add a vacancy later, and it updates the CV. See [`tailor-cv/README.md`](tailor-cv/README.md#writing-a-cv).
 - **Print a tailored CV as a PDF.** The PDF creator turns a tailored CV in the project's format (`cv.json`) into a one-column PDF and reports what is in it. See [`pdf-creator/README.md`](pdf-creator/README.md).
+- **Check the written CV automatically.** Every line is compared with your facts and the writing rules, weak lines are rewritten, the signs of AI writing are taken out, and you get a score to compare versions, with the questions that are left. A CV that says more than your facts is not printed. See [`tailor-cv/README.md`](tailor-cv/README.md#checking-a-cv).
 
-Not yet: the automatic check and score of the written CV, and the cover letter.
+Not yet: the cover letter, and a page to manage the groups.
 
 ## Install on Windows
 
@@ -130,6 +131,7 @@ vacancy URLs, collected into a group
   → Vacancy reader   → vacancy.json for each vacancy
   → Writer           + your profile (from your full CV)
                      + CV rules
+  → Validator, humanizer: facts, rules, style → report.json
   → PDF creator      + CV design sample
                      → CV.pdf for the group
 ```

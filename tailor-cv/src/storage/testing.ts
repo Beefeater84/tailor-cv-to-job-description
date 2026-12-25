@@ -25,10 +25,11 @@ export function emptyRoot(t: { after(run: () => void): void }): string {
   return root;
 }
 
-/** A copy of the example data that is deleted after the test. */
+/** A copy of the example data that is deleted after the test. Its CV is not checked yet: the example report is left out. */
 export function exampleRoot(t: { after(run: () => void): void }): string {
   const root = emptyRoot(t);
   cpSync(EXAMPLE_ROOT, root, { recursive: true });
+  rmSync(join(root, "groups", GROUP, "report.json"), { force: true });
   return root;
 }
 

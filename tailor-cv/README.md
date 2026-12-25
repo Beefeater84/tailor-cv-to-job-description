@@ -7,11 +7,12 @@ The writer stage of the pipeline (epic "Tailored CV and cover letter writer" (#4
 - **Vacancy data** (available now): what the writing rules need from the vacancy and what the vacancy analysis derives. See [`vacancy-data.md`](vacancy-data.md).
 - **Profile data** (available now): what the writing rules need from the candidate profile, block by block, and what is computed from it. See [`profile-data.md`](profile-data.md).
 - **Profile contract** (available now): the candidate profile as one versioned JSON file, with its schema, an invented example and the validator (`validateProfile`). See [`contract/README.md`](contract/README.md).
-- **Writer contracts** (available now): the files between the steps of the writer: vacancy analysis, group, merged requirements, match, confirmation and the tailored CV, each with a schema and a validator, and an invented group as an example. See [`contract/writer.md`](contract/writer.md).
+- **Writer contracts** (available now): the files between the steps of the writer: vacancy analysis, group, merged requirements, match, confirmation, the tailored CV and its report, each with a schema and a validator, and an invented group as an example. See [`contract/writer.md`](contract/writer.md).
 - **Storage** (available now): vacancies, groups and results in `data/`, see [Vacancy groups](#vacancy-groups).
 - **CV reader** (available now for the index CV and a PDF): reads a source CV into the candidate profile and a coverage report. See [CV reader](#cv-reader).
 - **Agent step** (available now): the way the code hands a task to the connected agent and checks the result, for the PDF reader and the writer steps. See [`src/agent-step/README.md`](src/agent-step/README.md).
 - **Writer steps** (available now): analysis, merge, match and writing of the CV, with one confirmation by the candidate between them. See [Writing a CV](#writing-a-cv).
+- **Validator and humanizer** (available now): the check of the CV against the profile and the rules, with a score, and the edits that take out the signs of AI writing. See [Checking a CV](#checking-a-cv).
 - **Profile from the chat** (available now): the candidate's answers and corrections go into the profile, with a history. See [Changing the profile](#changing-the-profile).
 - **Style** (in progress): rules for how a text sounds, used by the humanizer to remove the signs of AI writing. Independent of the CV, to be moved out and reused in other projects. See [`style/README.md`](style/README.md). Research: "best practices for a tailored CV and cover letter, and the data they need" (#29).
 
@@ -27,6 +28,8 @@ The module name `tailor-cv/` answers the module name question of the writer desi
 | `src/cv-reader/` | The CV reader, for the index CV and for a PDF. |
 | `src/profile/` | The profile between the reader and the writer: changes from the chat, values computed from it, the facts it lacks, the part a step needs. No file access. |
 | `src/writer/` | The four agent steps with their prompts (`prompts/`), the rule cards (`cards.ts`), the confirmation, the rewriting of named places, and what a group needs next. |
+| `src/validator/` | The checks of every rule (`rules.ts`), whether the facts are backed (`facts.ts`), the score (`evaluate.ts`), what is repaired next (`repairs.ts`), and the steps of the judge and the humanizer. |
+| `src/humanizer/` | The task and the check of the humanizer: texts and style only, to be moved out together with `style/`. |
 | `src/commands/`, `src/cli.ts` | The command line, one file per command. |
 
 No code calls an LLM: the connected agent runs the LLM steps, the code checks and saves what it gives. The checks of the module are listed in `specs/tech-stack.md`.
@@ -86,6 +89,7 @@ vacancy.json -> analysis -> requirements (merge) -> match -> confirmation -> [re
 | `group:answer <group-id> <answers.json>` | Saves all answers in the right order, or nothing: the group, its vacancies, the record of the questions, then the profile. |
 | `cv:prepare <group-id> [--also <unit>]...` | The task of writing the CV. |
 | `cv:prepare <group-id> --findings <findings.json>` | The task of rewriting only the places the findings name. |
+| `cv:prepare <group-id> --from-report` | The same with the findings of the last check. |
 | `step:accept <work-folder>` | Checks and saves the result of any of these steps, and prints what a rerun changed. |
 
 **The rules in the prompt.** The writing prompt is a template in `src/writer/prompts/` that takes the cards, the phrase lists and `rules/thresholds.json` when the step is prepared. Change a card, and the next prompt has it. Cards with the weight "none" and cards about the cover letter are left out.
@@ -95,6 +99,26 @@ vacancy.json -> analysis -> requirements (merge) -> match -> confirmation -> [re
 **Size.** Each prepare command prints the characters to read and an estimate of the tokens (characters / 4). About 1,600 for an analysis and 2,000 to 5,000 for a merge of three or four vacancies. With a profile of 13 KB a match takes about 7,000 and the writing 13,000; with a synthetic profile of 198 KB, 32,000 and 24,000. The rules are about 7,000 of the writing.
 
 Contracts, the answers file and the findings: [`contract/writer.md`](contract/writer.md).
+
+## Checking a CV
+
+```
+cv.json -> check -> [rewrite, check] x2 -> [humanize, check] x2 -> CV.pdf -> check -> [one rewrite from the printed CV] -> done
+```
+
+| Command | Does |
+|---|---|
+| `cv:check <group-id>` | Checks the CV. Writes the task for the judge, with only what has no valid verdict; with nothing to judge it writes the report at once. |
+| `cv:humanize <group-id>` | The task of taking the signs of AI writing out of the texts with a style finding. |
+| `cv:report <group-id>` | Shows the last check: the verdict, the scores, what fails, what to ask the candidate. |
+
+`next` leads through them, and `step:accept` takes their results. First comes whether every text is backed by the units it names, then the rules. A CV with a text that is not backed is `blocked` and gets no PDF. The judge must not be the context that wrote the CV.
+
+**A new rule card** needs an entry in `src/validator/rules.ts`: its places, what code decides, and `judge`, what the agent decides. A test fails without it.
+
+**Size.** For the invented example the first check is about 11,000 tokens to read (estimate) and about 60 verdicts to write; after an edit of one bullet, about 15.
+
+The report: [`contract/writer.md`](contract/writer.md#report-reportjson).
 
 ## Changing the profile
 
