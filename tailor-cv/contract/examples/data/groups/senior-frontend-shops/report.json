@@ -1,0 +1,2442 @@
+{
+  "schema_version": "1.0",
+  "group_id": "senior-frontend-shops",
+  "created_at": "2026-12-25T12:14:49.993Z",
+  "usage": {
+    "agent": null,
+    "model": "claude-opus-5-6",
+    "input_tokens": null,
+    "output_tokens": null
+  },
+  "cv_sha256": "99431a27e7bb842620c1da1b2ed9e66f578a3f0427a8c5bd1d4b8b3d68c6931e",
+  "questions_sha256": "948f851d26e79f563ea2493cc9c22519fc72b2093b3abb2b1bcbbf891a06499e",
+  "pdf_sha256": null,
+  "verdict": "passed",
+  "preliminary": true,
+  "scores": {
+    "cv": 100,
+    "style": 100
+  },
+  "warnings": null,
+  "unbacked": null,
+  "rules": [
+    {
+      "rule": "GEN-01",
+      "title": "No empty clichés",
+      "set": "cv",
+      "weight": 0.6,
+      "result": "pass",
+      "value": 1,
+      "places": [
+        {
+          "place": "/header/title",
+          "whole": false,
+          "at": [
+            "/header/title"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/summary/0",
+          "whole": false,
+          "at": [
+            "/summary/0"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/summary/1",
+          "whole": false,
+          "at": [
+            "/summary/1"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/summary/2",
+          "whole": false,
+          "at": [
+            "/summary/2"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/summary/3",
+          "whole": false,
+          "at": [
+            "/summary/3"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/competencies/0",
+          "whole": false,
+          "at": [
+            "/competencies/0"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/competencies/1",
+          "whole": false,
+          "at": [
+            "/competencies/1"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/skills/0",
+          "whole": false,
+          "at": [
+            "/skills/0"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/skills/1",
+          "whole": false,
+          "at": [
+            "/skills/1"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/skills/2",
+          "whole": false,
+          "at": [
+            "/skills/2"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/skills/3",
+          "whole": false,
+          "at": [
+            "/skills/3"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/skills/4",
+          "whole": false,
+          "at": [
+            "/skills/4"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/experience/0/intro",
+          "whole": false,
+          "at": [
+            "/experience/0/intro"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/experience/0/bullets/0",
+          "whole": false,
+          "at": [
+            "/experience/0/bullets/0"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/experience/0/bullets/1",
+          "whole": false,
+          "at": [
+            "/experience/0/bullets/1"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/experience/1",
+          "whole": false,
+          "at": [
+            "/experience/1"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/experience/2/intro",
+          "whole": false,
+          "at": [
+            "/experience/2/intro"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/projects/0/intro",
+          "whole": false,
+          "at": [
+            "/projects/0/intro"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/projects/0/bullets/0",
+          "whole": false,
+          "at": [
+            "/projects/0/bullets/0"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        }
+      ]
+    },
+    {
+      "rule": "GEN-02",
+      "title": "Two inputs, one process: a job family or one vacancy; the CV is never tied to a company",
+      "set": "cv",
+      "weight": 0.7,
+      "result": "pass",
+      "value": 1,
+      "places": [
+        {
+          "place": "cv",
+          "whole": true,
+          "at": [
+            "/summary"
+          ],
+          "result": "pass",
+          "checked_by": "agent",
+          "quote": null,
+          "reason": "Looked for Nimbus Shop, Paperlane, Orbit and a motivation for one company and found none; TypeScript and A/B testing, asked for by most vacancies, stand before the component library."
+        }
+      ]
+    },
+    {
+      "rule": "GEN-04",
+      "title": "Content that can be skimmed",
+      "set": "cv",
+      "weight": 0.84,
+      "result": "pending",
+      "value": null,
+      "places": [
+        {
+          "place": "/experience/0/bullets/0",
+          "whole": false,
+          "at": [
+            "/experience/0/bullets/0"
+          ],
+          "result": "pending",
+          "checked_by": "pdf",
+          "quote": null,
+          "reason": "Needs the PDF."
+        },
+        {
+          "place": "/experience/0/bullets/1",
+          "whole": false,
+          "at": [
+            "/experience/0/bullets/1"
+          ],
+          "result": "pending",
+          "checked_by": "pdf",
+          "quote": null,
+          "reason": "Needs the PDF."
+        },
+        {
+          "place": "/projects/0/bullets/0",
+          "whole": false,
+          "at": [
+            "/projects/0/bullets/0"
+          ],
+          "result": "pending",
+          "checked_by": "pdf",
+          "quote": null,
+          "reason": "Needs the PDF."
+        }
+      ]
+    },
+    {
+      "rule": "GEN-05",
+      "title": "The top third answers \"can this person do the job?\"",
+      "set": "cv",
+      "weight": 1,
+      "result": "pending",
+      "value": null,
+      "places": [
+        {
+          "place": "top_third",
+          "whole": true,
+          "at": null,
+          "result": "pending",
+          "checked_by": "pdf",
+          "quote": null,
+          "reason": "Needs the PDF."
+        }
+      ]
+    },
+    {
+      "rule": "GEN-06",
+      "title": "Section order",
+      "set": "cv",
+      "weight": 0.7,
+      "result": "pass",
+      "value": 1,
+      "places": [
+        {
+          "place": "cv",
+          "whole": true,
+          "at": null,
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        }
+      ]
+    },
+    {
+      "rule": "GEN-07",
+      "title": "Leave out what does not help the recruiter say yes",
+      "set": "cv",
+      "weight": 0.4,
+      "result": "pass",
+      "value": 1,
+      "places": [
+        {
+          "place": "references",
+          "whole": true,
+          "at": null,
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        }
+      ]
+    },
+    {
+      "rule": "GEN-08",
+      "title": "The vacancy's requirements come first",
+      "set": "cv",
+      "weight": 0.9,
+      "result": "pass",
+      "value": 1,
+      "places": [
+        {
+          "place": "/summary",
+          "whole": false,
+          "at": [
+            "/summary"
+          ],
+          "result": "pass",
+          "checked_by": "agent",
+          "quote": "Leads the frontend of a checkout in TypeScript",
+          "reason": "The lines answer the title, the industries, TypeScript, the component library and the checkout work."
+        },
+        {
+          "place": "/competencies",
+          "whole": false,
+          "at": [
+            "/competencies"
+          ],
+          "result": "pass",
+          "checked_by": "agent",
+          "quote": "Checkout and payments",
+          "reason": "Both entries are areas of work the vacancies name."
+        },
+        {
+          "place": "/skills",
+          "whole": false,
+          "at": [
+            "/skills"
+          ],
+          "result": "pass",
+          "checked_by": "agent",
+          "quote": "Playwright",
+          "reason": "Every skill answers a requirement of the group; GraphQL stays by the decision dec-graphql-unbacked."
+        },
+        {
+          "place": "/experience",
+          "whole": false,
+          "at": [
+            "/experience"
+          ],
+          "result": "pass",
+          "checked_by": "agent",
+          "quote": "tested each change with A/B tests",
+          "reason": "The bullets answer TypeScript, A/B testing and the component library, the older job and the move are short and keep the dates whole, and no stronger proof is left out."
+        },
+        {
+          "place": "/projects",
+          "whole": false,
+          "at": [
+            "/projects"
+          ],
+          "result": "pass",
+          "checked_by": "agent",
+          "quote": "built on Playwright",
+          "reason": "The project answers the requirement of browser tests with Playwright."
+        }
+      ]
+    },
+    {
+      "rule": "GEN-09",
+      "title": "Two readers: the ATS and the human",
+      "set": "cv",
+      "weight": 0.8,
+      "result": "pass",
+      "value": 1,
+      "places": [
+        {
+          "place": "keyword:TypeScript",
+          "whole": false,
+          "at": [
+            "/skills",
+            "/experience"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "keyword:English",
+          "whole": false,
+          "at": [
+            "/skills",
+            "/experience"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "keyword:A/B testing",
+          "whole": false,
+          "at": [
+            "/skills",
+            "/experience"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "keyword:GraphQL",
+          "whole": false,
+          "at": [
+            "/skills",
+            "/experience"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "keyword:Kubernetes",
+          "whole": false,
+          "at": [
+            "/skills",
+            "/experience"
+          ],
+          "result": "not_applicable",
+          "checked_by": "code",
+          "quote": null,
+          "reason": "The profile does not back it."
+        },
+        {
+          "place": "keyword:Playwright",
+          "whole": false,
+          "at": [
+            "/skills",
+            "/experience"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "keyword:Senior Frontend Engineer",
+          "whole": false,
+          "at": [
+            "/skills",
+            "/experience"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "keyword:checkout",
+          "whole": false,
+          "at": [
+            "/skills",
+            "/experience"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "keyword:component library",
+          "whole": false,
+          "at": [
+            "/skills",
+            "/experience"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "keyword:Frontend Engineer",
+          "whole": false,
+          "at": [
+            "/skills",
+            "/experience"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "lines",
+          "whole": true,
+          "at": [
+            "/experience"
+          ],
+          "result": "pass",
+          "checked_by": "agent",
+          "quote": null,
+          "reason": "Looked for a line outside the competencies and skills that is only a pile of keywords and found none."
+        }
+      ]
+    },
+    {
+      "rule": "GEN-11",
+      "title": "No hidden text",
+      "set": "cv",
+      "weight": 1,
+      "result": "pending",
+      "value": null,
+      "places": [
+        {
+          "place": "cv",
+          "whole": true,
+          "at": null,
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "pdf",
+          "whole": true,
+          "at": null,
+          "result": "pending",
+          "checked_by": "pdf",
+          "quote": null,
+          "reason": "Needs the PDF."
+        }
+      ]
+    },
+    {
+      "rule": "GEN-12",
+      "title": "The line between tailoring and over-optimizing",
+      "set": "cv",
+      "weight": 0.95,
+      "result": "pass",
+      "value": 1,
+      "places": [
+        {
+          "place": "keyword:TypeScript@/summary/1",
+          "whole": false,
+          "at": [
+            "/summary/1"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "keyword:TypeScript@/skills/1",
+          "whole": false,
+          "at": [
+            "/skills/1"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "keyword:TypeScript@/experience/0/bullets/0",
+          "whole": false,
+          "at": [
+            "/experience/0/bullets/0"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "keyword:English@/skills/4",
+          "whole": false,
+          "at": [
+            "/skills/4"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "keyword:A/B testing@/skills/2",
+          "whole": false,
+          "at": [
+            "/skills/2"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "keyword:GraphQL@/skills/3",
+          "whole": false,
+          "at": [
+            "/skills/3"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "keyword:Playwright@/skills/0",
+          "whole": false,
+          "at": [
+            "/skills/0"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "keyword:Playwright@/projects/0/intro",
+          "whole": false,
+          "at": [
+            "/projects/0/intro"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "keyword:component library@/summary/1",
+          "whole": false,
+          "at": [
+            "/summary/1"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "keyword:component library@/experience/0/intro",
+          "whole": false,
+          "at": [
+            "/experience/0/intro"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "keyword:component library@/experience/0/bullets/1",
+          "whole": false,
+          "at": [
+            "/experience/0/bullets/1"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "context:mreq-typescript",
+          "whole": false,
+          "at": [
+            "/experience",
+            "/projects"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "context:mreq-ab-testing",
+          "whole": false,
+          "at": [
+            "/experience",
+            "/projects"
+          ],
+          "result": "pass",
+          "checked_by": "agent",
+          "quote": "tested each change with A/B tests",
+          "reason": "The checkout bullet describes the A/B testing."
+        },
+        {
+          "place": "context:mreq-browser-tests",
+          "whole": false,
+          "at": [
+            "/experience",
+            "/projects"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/header/title",
+          "whole": false,
+          "at": [
+            "/header/title"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/summary/0",
+          "whole": false,
+          "at": [
+            "/summary/0"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/summary/1",
+          "whole": false,
+          "at": [
+            "/summary/1"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/summary/2",
+          "whole": false,
+          "at": [
+            "/summary/2"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/summary/3",
+          "whole": false,
+          "at": [
+            "/summary/3"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/experience/0/intro",
+          "whole": false,
+          "at": [
+            "/experience/0/intro"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/experience/0/bullets/0",
+          "whole": false,
+          "at": [
+            "/experience/0/bullets/0"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/experience/0/bullets/1",
+          "whole": false,
+          "at": [
+            "/experience/0/bullets/1"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/experience/1",
+          "whole": false,
+          "at": [
+            "/experience/1"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/experience/2/intro",
+          "whole": false,
+          "at": [
+            "/experience/2/intro"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/projects/0/intro",
+          "whole": false,
+          "at": [
+            "/projects/0/intro"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/projects/0/bullets/0",
+          "whole": false,
+          "at": [
+            "/projects/0/bullets/0"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/skills",
+          "whole": true,
+          "at": [
+            "/skills"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        }
+      ]
+    },
+    {
+      "rule": "GEN-13",
+      "title": "The problems the role is hired to solve",
+      "set": "cv",
+      "weight": 0.7,
+      "result": "pass",
+      "value": 1,
+      "places": [
+        {
+          "place": "problem:mprob-conversion",
+          "whole": false,
+          "at": [
+            "/summary",
+            "/experience"
+          ],
+          "result": "pass",
+          "checked_by": "agent",
+          "quote": "Raised checkout conversion by 12%",
+          "reason": "The first bullet of the newest job shows more customers finishing the checkout."
+        },
+        {
+          "place": "problem:mprob-migration",
+          "whole": false,
+          "at": [
+            "/summary",
+            "/experience"
+          ],
+          "result": "pass",
+          "checked_by": "agent",
+          "quote": "Moved six product teams to one component library within a year",
+          "reason": "The second bullet of the newest job shows a step by step frontend migration across the teams of a running online shop."
+        }
+      ]
+    },
+    {
+      "rule": "EDU-01",
+      "title": "What goes in: the highest qualification and relevant certifications",
+      "set": "cv",
+      "weight": 0.5,
+      "result": "pass",
+      "value": 1,
+      "places": [
+        {
+          "place": "/education",
+          "whole": true,
+          "at": [
+            "/education"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        }
+      ]
+    },
+    {
+      "rule": "EDU-02",
+      "title": "How it is written: brief",
+      "set": "cv",
+      "weight": 0.4,
+      "result": "pending",
+      "value": null,
+      "places": [
+        {
+          "place": "/education/0",
+          "whole": false,
+          "at": [
+            "/education/0"
+          ],
+          "result": "pending",
+          "checked_by": "pdf",
+          "quote": null,
+          "reason": "Needs the PDF."
+        }
+      ]
+    },
+    {
+      "rule": "EXP-01",
+      "title": "Most recent job first; company, title, dates",
+      "set": "cv",
+      "weight": 0.7,
+      "result": "pass",
+      "value": 1,
+      "places": [
+        {
+          "place": "/experience/0",
+          "whole": false,
+          "at": [
+            "/experience"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/experience/1",
+          "whole": false,
+          "at": [
+            "/experience"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/experience/2",
+          "whole": false,
+          "at": [
+            "/experience"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "latest_job",
+          "whole": true,
+          "at": [
+            "/experience"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        }
+      ]
+    },
+    {
+      "rule": "EXP-02",
+      "title": "Results, not duties",
+      "set": "cv",
+      "weight": 0.9,
+      "result": "pass",
+      "value": 1,
+      "places": [
+        {
+          "place": "/experience/0/bullets/0",
+          "whole": false,
+          "at": [
+            "/experience/0/bullets/0"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/experience/0/bullets/1",
+          "whole": false,
+          "at": [
+            "/experience/0/bullets/1"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        }
+      ]
+    },
+    {
+      "rule": "EXP-03",
+      "title": "A short role paragraph, then bullets",
+      "set": "cv",
+      "weight": 0.6,
+      "result": "pending",
+      "value": null,
+      "places": [
+        {
+          "place": "/experience/0",
+          "whole": false,
+          "at": [
+            "/experience/0"
+          ],
+          "result": "pending",
+          "checked_by": "pdf",
+          "quote": null,
+          "reason": "Needs the PDF."
+        },
+        {
+          "place": "/experience/2",
+          "whole": false,
+          "at": [
+            "/experience/2"
+          ],
+          "result": "pending",
+          "checked_by": "pdf",
+          "quote": null,
+          "reason": "Needs the PDF."
+        }
+      ]
+    },
+    {
+      "rule": "EXP-04",
+      "title": "A number has context",
+      "set": "cv",
+      "weight": 0.7,
+      "result": "pass",
+      "value": 1,
+      "places": [
+        {
+          "place": "/summary/0#8",
+          "whole": false,
+          "at": [
+            "/summary/0"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/summary/2#12",
+          "whole": false,
+          "at": [
+            "/summary/2"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/experience/0/bullets/0#12",
+          "whole": false,
+          "at": [
+            "/experience/0/bullets/0"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/experience/0/bullets/0#40,000",
+          "whole": false,
+          "at": [
+            "/experience/0/bullets/0"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        }
+      ]
+    },
+    {
+      "rule": "EXP-05",
+      "title": "AI skills are shown as an achievement when the vacancy is about AI",
+      "set": "cv",
+      "weight": 0.5,
+      "result": "not_applicable",
+      "value": null,
+      "places": [
+        {
+          "place": "ai_role",
+          "whole": true,
+          "at": null,
+          "result": "not_applicable",
+          "checked_by": "code",
+          "quote": null,
+          "reason": "The vacancies are not about AI."
+        }
+      ]
+    },
+    {
+      "rule": "EXP-06",
+      "title": "The shape of a result bullet: what, measured by, how",
+      "set": "cv",
+      "weight": 0.5,
+      "result": "pass",
+      "value": 1,
+      "places": [
+        {
+          "place": "/experience/0/bullets/0",
+          "whole": false,
+          "at": [
+            "/experience/0/bullets/0"
+          ],
+          "result": "pass",
+          "checked_by": "agent",
+          "quote": "split the payment step into two TypeScript screens",
+          "reason": "The result, its measure and the method are all there."
+        },
+        {
+          "place": "/experience/0/bullets/1",
+          "whole": false,
+          "at": [
+            "/experience/0/bullets/1"
+          ],
+          "result": "pass",
+          "checked_by": "agent",
+          "quote": "by writing the migration guide and pairing on their first screens",
+          "reason": "The result, the number of teams and the method are all there."
+        }
+      ]
+    },
+    {
+      "rule": "GAP-01",
+      "title": "A gap is filled with a project, not explained by default",
+      "set": "cv",
+      "weight": 0.5,
+      "result": "pass",
+      "value": 1,
+      "places": [
+        {
+          "place": "gap:2020-06..2021-02",
+          "whole": false,
+          "at": null,
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        }
+      ]
+    },
+    {
+      "rule": "HEADER-01",
+      "title": "Location and time zone",
+      "set": "cv",
+      "weight": 0.8,
+      "result": "pass",
+      "value": 1,
+      "places": [
+        {
+          "place": "current_city",
+          "whole": true,
+          "at": [
+            "/header/location"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "time_zone",
+          "whole": true,
+          "at": [
+            "/header/location"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "address",
+          "whole": true,
+          "at": [
+            "/header/location"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        }
+      ]
+    },
+    {
+      "rule": "HEADER-02",
+      "title": "Contacts",
+      "set": "cv",
+      "weight": 0.6,
+      "result": "pass",
+      "value": 1,
+      "places": [
+        {
+          "place": "phone",
+          "whole": true,
+          "at": [
+            "/header/contacts"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "email",
+          "whole": true,
+          "at": [
+            "/header/contacts"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "linkedin",
+          "whole": true,
+          "at": [
+            "/header/contacts"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "github",
+          "whole": true,
+          "at": [
+            "/header/contacts"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        }
+      ]
+    },
+    {
+      "rule": "HEADER-03",
+      "title": "Job title under the name",
+      "set": "cv",
+      "weight": 0.9,
+      "result": "pass",
+      "value": 1,
+      "places": [
+        {
+          "place": "/header/title",
+          "whole": true,
+          "at": [
+            "/header/title"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        }
+      ]
+    },
+    {
+      "rule": "PROJ-01",
+      "title": "Projects that close a requirement the jobs do not show",
+      "set": "cv",
+      "weight": 0.5,
+      "result": "pass",
+      "value": 1,
+      "places": [
+        {
+          "place": "/projects/0",
+          "whole": false,
+          "at": [
+            "/projects/0"
+          ],
+          "result": "pass",
+          "checked_by": "agent",
+          "quote": "built on Playwright",
+          "reason": "It shows browser tests with Playwright, which no job shows, and it helps to fill the gap of 2020."
+        }
+      ]
+    },
+    {
+      "rule": "SKILL-01",
+      "title": "Skills: from the vacancy's requirements to the profile",
+      "set": "cv",
+      "weight": 0.8,
+      "result": "pass",
+      "value": 1,
+      "places": [
+        {
+          "place": "/skills/0",
+          "whole": false,
+          "at": [
+            "/skills/0"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/skills/1",
+          "whole": false,
+          "at": [
+            "/skills/1"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/skills/2",
+          "whole": false,
+          "at": [
+            "/skills/2"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/skills/3",
+          "whole": false,
+          "at": [
+            "/skills/3"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "skill:mreq-kubernetes",
+          "whole": false,
+          "at": [
+            "/skills"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        }
+      ]
+    },
+    {
+      "rule": "SKILL-02",
+      "title": "Competencies: areas of work the vacancy needs",
+      "set": "cv",
+      "weight": 0.6,
+      "result": "pass",
+      "value": 1,
+      "places": [
+        {
+          "place": "/competencies/0",
+          "whole": false,
+          "at": [
+            "/competencies/0"
+          ],
+          "result": "pass",
+          "checked_by": "agent",
+          "quote": "Checkout and payments",
+          "reason": "The vacancies name this area, and prj-checkout is work in it."
+        },
+        {
+          "place": "/competencies/1",
+          "whole": false,
+          "at": [
+            "/competencies/1"
+          ],
+          "result": "pass",
+          "checked_by": "agent",
+          "quote": "Design systems",
+          "reason": "The vacancies name this area, and prj-design-system is work in it."
+        }
+      ]
+    },
+    {
+      "rule": "SKILL-03",
+      "title": "A language only when the vacancy asks for it",
+      "set": "cv",
+      "weight": 0.7,
+      "result": "pass",
+      "value": 1,
+      "places": [
+        {
+          "place": "language:English",
+          "whole": false,
+          "at": [
+            "/skills"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        }
+      ]
+    },
+    {
+      "rule": "SUM-01",
+      "title": "Four lines: who, what, achieved, looking for",
+      "set": "cv",
+      "weight": 0.8,
+      "result": "pending",
+      "value": null,
+      "places": [
+        {
+          "place": "part:who",
+          "whole": true,
+          "at": [
+            "/summary"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "part:does",
+          "whole": true,
+          "at": [
+            "/summary"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "part:achieved",
+          "whole": true,
+          "at": [
+            "/summary"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "part:looking_for",
+          "whole": true,
+          "at": [
+            "/summary"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "order",
+          "whole": true,
+          "at": [
+            "/summary"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/summary",
+          "whole": true,
+          "at": [
+            "/summary"
+          ],
+          "result": "pending",
+          "checked_by": "pdf",
+          "quote": null,
+          "reason": "Needs the PDF."
+        }
+      ]
+    },
+    {
+      "rule": "SUM-02",
+      "title": "Industries and market type the vacancy needs",
+      "set": "cv",
+      "weight": 0.8,
+      "result": "pass",
+      "value": 1,
+      "places": [
+        {
+          "place": "industry:Business software",
+          "whole": false,
+          "at": [
+            "/summary"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "industry:E-commerce",
+          "whole": false,
+          "at": [
+            "/summary"
+          ],
+          "result": "pass",
+          "checked_by": "agent",
+          "quote": "online shops (B2C)",
+          "reason": "A recruiter reads online shops as e-commerce, the industry of job-example-corp."
+        },
+        {
+          "place": "market:B2B",
+          "whole": false,
+          "at": [
+            "/summary"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "market:B2C",
+          "whole": false,
+          "at": [
+            "/summary"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        }
+      ]
+    },
+    {
+      "rule": "STYLE-01",
+      "title": "No pile-up of AI vocabulary",
+      "set": "style",
+      "weight": 0.8,
+      "result": "pass",
+      "value": 1,
+      "places": [
+        {
+          "place": "/summary/0",
+          "whole": false,
+          "at": [
+            "/summary/0"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/summary/1",
+          "whole": false,
+          "at": [
+            "/summary/1"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/summary/2",
+          "whole": false,
+          "at": [
+            "/summary/2"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/summary/3",
+          "whole": false,
+          "at": [
+            "/summary/3"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/experience/0/intro",
+          "whole": false,
+          "at": [
+            "/experience/0/intro"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/experience/0/bullets/0",
+          "whole": false,
+          "at": [
+            "/experience/0/bullets/0"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/experience/0/bullets/1",
+          "whole": false,
+          "at": [
+            "/experience/0/bullets/1"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/experience/1",
+          "whole": false,
+          "at": [
+            "/experience/1"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/experience/2/intro",
+          "whole": false,
+          "at": [
+            "/experience/2/intro"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/projects/0/intro",
+          "whole": false,
+          "at": [
+            "/projects/0/intro"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/projects/0/bullets/0",
+          "whole": false,
+          "at": [
+            "/projects/0/bullets/0"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "cv",
+          "whole": true,
+          "at": null,
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        }
+      ]
+    },
+    {
+      "rule": "STYLE-02",
+      "title": "No em dashes",
+      "set": "style",
+      "weight": 0.5,
+      "result": "pass",
+      "value": 1,
+      "places": [
+        {
+          "place": "/summary/0",
+          "whole": false,
+          "at": [
+            "/summary/0"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/summary/1",
+          "whole": false,
+          "at": [
+            "/summary/1"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/summary/2",
+          "whole": false,
+          "at": [
+            "/summary/2"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/summary/3",
+          "whole": false,
+          "at": [
+            "/summary/3"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/experience/0/intro",
+          "whole": false,
+          "at": [
+            "/experience/0/intro"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/experience/0/bullets/0",
+          "whole": false,
+          "at": [
+            "/experience/0/bullets/0"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/experience/0/bullets/1",
+          "whole": false,
+          "at": [
+            "/experience/0/bullets/1"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/experience/1",
+          "whole": false,
+          "at": [
+            "/experience/1"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/experience/2/intro",
+          "whole": false,
+          "at": [
+            "/experience/2/intro"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/projects/0/intro",
+          "whole": false,
+          "at": [
+            "/projects/0/intro"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/projects/0/bullets/0",
+          "whole": false,
+          "at": [
+            "/projects/0/bullets/0"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        }
+      ]
+    },
+    {
+      "rule": "STYLE-03",
+      "title": "List items not in one template",
+      "set": "style",
+      "weight": 0.4,
+      "result": "pass",
+      "value": 1,
+      "places": [
+        {
+          "place": "/experience/0/bullets",
+          "whole": false,
+          "at": [
+            "/experience/0/bullets/0",
+            "/experience/0/bullets/1"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        },
+        {
+          "place": "/projects/0/bullets",
+          "whole": false,
+          "at": [
+            "/projects/0/bullets/0"
+          ],
+          "result": "pass",
+          "checked_by": "code",
+          "quote": null,
+          "reason": null
+        }
+      ]
+    },
+    {
+      "rule": "STYLE-04",
+      "title": "No in-house language",
+      "set": "style",
+      "weight": 0.6,
+      "result": "pass",
+      "value": 1,
+      "places": [
+        {
+          "place": "/summary/0",
+          "whole": false,
+          "at": [
+            "/summary/0"
+          ],
+          "result": "pass",
+          "checked_by": "agent",
+          "quote": "online shops (B2C)",
+          "reason": "No name or abbreviation here is known only inside one organisation."
+        },
+        {
+          "place": "/summary/1",
+          "whole": false,
+          "at": [
+            "/summary/1"
+          ],
+          "result": "pass",
+          "checked_by": "agent",
+          "quote": "shared component library",
+          "reason": "No name or abbreviation here is known only inside one organisation."
+        },
+        {
+          "place": "/summary/2",
+          "whole": false,
+          "at": [
+            "/summary/2"
+          ],
+          "result": "pass",
+          "checked_by": "agent",
+          "quote": "checkout conversion",
+          "reason": "No name or abbreviation here is known only inside one organisation."
+        },
+        {
+          "place": "/summary/3",
+          "whole": false,
+          "at": [
+            "/summary/3"
+          ],
+          "result": "pass",
+          "checked_by": "agent",
+          "quote": "product team",
+          "reason": "No name or abbreviation here is known only inside one organisation."
+        },
+        {
+          "place": "/experience/0/intro",
+          "whole": false,
+          "at": [
+            "/experience/0/intro"
+          ],
+          "result": "pass",
+          "checked_by": "agent",
+          "quote": "component library",
+          "reason": "No name or abbreviation here is known only inside one organisation."
+        },
+        {
+          "place": "/experience/0/bullets/0",
+          "whole": false,
+          "at": [
+            "/experience/0/bullets/0"
+          ],
+          "result": "pass",
+          "checked_by": "agent",
+          "quote": "A/B tests",
+          "reason": "No name or abbreviation here is known only inside one organisation."
+        },
+        {
+          "place": "/experience/0/bullets/1",
+          "whole": false,
+          "at": [
+            "/experience/0/bullets/1"
+          ],
+          "result": "pass",
+          "checked_by": "agent",
+          "quote": "migration guide",
+          "reason": "No name or abbreviation here is known only inside one organisation."
+        },
+        {
+          "place": "/experience/1",
+          "whole": false,
+          "at": [
+            "/experience/1"
+          ],
+          "result": "pass",
+          "checked_by": "agent",
+          "quote": "Moved to Lisbon",
+          "reason": "No name or abbreviation here is known only inside one organisation."
+        },
+        {
+          "place": "/experience/2/intro",
+          "whole": false,
+          "at": [
+            "/experience/2/intro"
+          ],
+          "result": "pass",
+          "checked_by": "agent",
+          "quote": "internal admin pages",
+          "reason": "No name or abbreviation here is known only inside one organisation."
+        },
+        {
+          "place": "/projects/0/intro",
+          "whole": false,
+          "at": [
+            "/projects/0/intro"
+          ],
+          "result": "pass",
+          "checked_by": "agent",
+          "quote": "Playwright",
+          "reason": "No name or abbreviation here is known only inside one organisation."
+        },
+        {
+          "place": "/projects/0/bullets/0",
+          "whole": false,
+          "at": [
+            "/projects/0/bullets/0"
+          ],
+          "result": "pass",
+          "checked_by": "agent",
+          "quote": "visual regression tests",
+          "reason": "No name or abbreviation here is known only inside one organisation."
+        }
+      ]
+    },
+    {
+      "rule": "LAYOUT-03",
+      "title": "The PDF holds real text and is small",
+      "set": "layout",
+      "weight": 1,
+      "result": "pending",
+      "value": null,
+      "places": [
+        {
+          "place": "pdf",
+          "at": null,
+          "whole": true,
+          "checked_by": "pdf",
+          "result": "pending",
+          "quote": null,
+          "reason": "Needs the PDF."
+        }
+      ]
+    }
+  ],
+  "page_excess": null,
+  "rounds": {
+    "writer": 0,
+    "humanizer": 0,
+    "after_pdf": 0
+  },
+  "edits": null,
+  "reverted": null,
+  "declined": null,
+  "verdicts": [
+    {
+      "key": "FACT",
+      "sha256": "2dd89bf307e9b5d9d52b259e03eb5d17972806e20bb174b2abbbe8e6a0622c12",
+      "result": "pass",
+      "quote": "Senior Frontend Engineer",
+      "reason": "The current title in job-example-corp, with the level Senior in person."
+    },
+    {
+      "key": "FACT",
+      "sha256": "65a798aa6f4ce67e3d08ea90e24bdc7d2033154233cde45faa517a5e46ea407a",
+      "result": "pass",
+      "quote": "Hybrid or remote",
+      "reason": "City, time zone and work format are those of search."
+    },
+    {
+      "key": "FACT",
+      "sha256": "7420adb44a1dc7f5f270b7c056e5173e70dc3d9de111911554eec7ebe60ea4be",
+      "result": "pass",
+      "quote": "8 years of experience",
+      "reason": "computed.total_years is 7 and the first job starts in a date known only as 2018, so 8 is right; both fields are the industries of the jobs."
+    },
+    {
+      "key": "FACT",
+      "sha256": "975ea6867c08d7bdb385e8878617b76b58b66ebd2909ae21990b61aa02b5eebc",
+      "result": "pass",
+      "quote": "Leads the frontend of a checkout in TypeScript",
+      "reason": "job-example-corp has the duties of leading the checkout frontend and maintaining the library; skill-typescript points to this job."
+    },
+    {
+      "key": "FACT",
+      "sha256": "c3f281d0e569c78d1eb4853f88fa5d5d304825b7381ed3274c96068843809f96",
+      "result": "pass",
+      "quote": "With a team of four, raised checkout conversion by 12%",
+      "reason": "ach-checkout-conversion gives the number and the three months, and the result stays the team's."
+    },
+    {
+      "key": "FACT",
+      "sha256": "7ac3bdd4c0ab189837cd6d9bb2f5a8f3db71ccc85bd04112987e8c20c680827f",
+      "result": "pass",
+      "quote": "senior frontend role",
+      "reason": "The role is in search.target_roles, and nothing in search speaks against a product team."
+    },
+    {
+      "key": "FACT",
+      "sha256": "392ab79f4998937c71f692b01001b7ff460d2d87eb535f74ce4be48888dcc5b3",
+      "result": "pass",
+      "quote": "Checkout and payments",
+      "reason": "prj-checkout is a checkout redesign, and its achievement is about the payment step."
+    },
+    {
+      "key": "FACT",
+      "sha256": "bf8129d800b0f804140517342ee1334099591df891765d6c596c3a4b90aa6da6",
+      "result": "pass",
+      "quote": "Design systems",
+      "reason": "prj-design-system is a component library shared by all product teams, usually called a design system."
+    },
+    {
+      "key": "FACT",
+      "sha256": "d2ee417d228627fd00404d51803849c31cd51560c62f844c61b199636060a5af",
+      "result": "pass",
+      "quote": "Owns the frontend of the checkout",
+      "reason": "The role description says it owns both; prj-design-system, not named by the text, says all product teams share the library."
+    },
+    {
+      "key": "FACT",
+      "sha256": "a189dfabd1ff85c4da9ee271dacecb1d21e0acb613222f3176c298424668f98b",
+      "result": "pass",
+      "quote": "led four engineers",
+      "reason": "The number, the period and the method are in ach-checkout-conversion; prj-checkout gives the role of frontend lead and four frontend engineers."
+    },
+    {
+      "key": "FACT",
+      "sha256": "27059a4443f80e35b5717a576550b2603a61ed2e37019386295e5cc5dea0287a",
+      "result": "pass",
+      "quote": "Moved six product teams to one component library within a year",
+      "reason": "ach-design-system-adoption has the result as the candidate's own, the year, the guide and the pairing."
+    },
+    {
+      "key": "FACT",
+      "sha256": "c19fa252cf42aeed365618ce43f4a0a009019fa8eec497103385ac7afc311a4b",
+      "result": "pass",
+      "quote": "Moved to Lisbon",
+      "reason": "note-2020-break says the same."
+    },
+    {
+      "key": "FACT",
+      "sha256": "bc9a9aef936d6463b1091080521e590d06cc6880df83389d4772ecb876d82dcf",
+      "result": "pass",
+      "quote": "Built internal admin pages",
+      "reason": "Both parts are duties of job-sample-labs."
+    },
+    {
+      "key": "FACT",
+      "sha256": "2c98ab677d06a5611179abd84a5b53bde6cb13b46c60bd3df5d2e92abaf0461a",
+      "result": "pass",
+      "quote": "built on Playwright",
+      "reason": "prj-pixel-diff and ach-pixel-diff-release say what the tool does and that it stands on Playwright."
+    },
+    {
+      "key": "FACT",
+      "sha256": "469ccf10c75f486e8c90ff0fea4020c4bde818d9483b79c7aea6e233259cb3e9",
+      "result": "pass",
+      "quote": "other teams use it for visual regression tests",
+      "reason": "The documentation and examples are in prj-pixel-diff, the use by other teams in ach-pixel-diff-release."
+    },
+    {
+      "key": "GEN-02 cv",
+      "sha256": "db9d50759bdc1772597f424ca1eb0b6853e5bda6519dc6ea4d69abe5c1397fdf",
+      "result": "pass",
+      "quote": null,
+      "reason": "Looked for Nimbus Shop, Paperlane, Orbit and a motivation for one company and found none; TypeScript and A/B testing, asked for by most vacancies, stand before the component library."
+    },
+    {
+      "key": "GEN-04",
+      "sha256": "a2309ca3aa626db831d927f2bc926b6829209999022e86454fe46de93a7d737c",
+      "result": "pass",
+      "quote": "Raised checkout conversion by 12%",
+      "reason": "One result with how it was reached."
+    },
+    {
+      "key": "GEN-04",
+      "sha256": "20789a17b70d5344076e80acbbe84032a96b8bee9fb17e35de29886b0a575bc5",
+      "result": "pass",
+      "quote": "Moved six product teams to one component library",
+      "reason": "One result with how it was reached."
+    },
+    {
+      "key": "GEN-04",
+      "sha256": "9beff8947612f8c624252c90b0e08bb1a48a3d30ac675a375959a6be15e88e70",
+      "result": "pass",
+      "quote": "Published with documentation and examples",
+      "reason": "One thought: the tool was released and is in use."
+    },
+    {
+      "key": "GEN-08",
+      "sha256": "71ed90c8f4a84e89c133f06840098f7ae99c8bd5ce0b315cd0c3d94f34587962",
+      "result": "pass",
+      "quote": "Leads the frontend of a checkout in TypeScript",
+      "reason": "The lines answer the title, the industries, TypeScript, the component library and the checkout work."
+    },
+    {
+      "key": "GEN-08",
+      "sha256": "0126a4d60d87257f63cd49f8fdded83bc1cc1efa103a1a86604ea8118d837292",
+      "result": "pass",
+      "quote": "Checkout and payments",
+      "reason": "Both entries are areas of work the vacancies name."
+    },
+    {
+      "key": "GEN-08",
+      "sha256": "eae920b79c73187f230733f10d85fe11bc269dcbd967e5fd9945ea0d5f8ba861",
+      "result": "pass",
+      "quote": "Playwright",
+      "reason": "Every skill answers a requirement of the group; GraphQL stays by the decision dec-graphql-unbacked."
+    },
+    {
+      "key": "GEN-08",
+      "sha256": "4400070a0334802828ee0e01107cf5b1682442aae4070767c992fb2277a086d6",
+      "result": "pass",
+      "quote": "tested each change with A/B tests",
+      "reason": "The bullets answer TypeScript, A/B testing and the component library, the older job and the move are short and keep the dates whole, and no stronger proof is left out."
+    },
+    {
+      "key": "GEN-08",
+      "sha256": "d511ae6c4cc811a41454f8a0c2dd1c1ed002f6176012e678e00ee848b2fa2e25",
+      "result": "pass",
+      "quote": "built on Playwright",
+      "reason": "The project answers the requirement of browser tests with Playwright."
+    },
+    {
+      "key": "GEN-09 lines",
+      "sha256": "79162b7f450825b5249e2afedfe1b7ff7689ec3d09692e0abd91c9645e614637",
+      "result": "pass",
+      "quote": null,
+      "reason": "Looked for a line outside the competencies and skills that is only a pile of keywords and found none."
+    },
+    {
+      "key": "GEN-11 cv",
+      "sha256": "ca38c15078a94740b3b5525c5c00d118b5cbd406e3b82d4346140d2166162970",
+      "result": "pass",
+      "quote": null,
+      "reason": "Looked for instructions to an AI or a screening system and found none."
+    },
+    {
+      "key": "GEN-12 context:mreq-ab-testing",
+      "sha256": "2660ea2b098cf715e6c647e80effc51e186372935882468b5c0c07ac5affd381",
+      "result": "pass",
+      "quote": "tested each change with A/B tests",
+      "reason": "The checkout bullet describes the A/B testing."
+    },
+    {
+      "key": "GEN-13 problem:mprob-conversion",
+      "sha256": "7cc331dfa6ce86fe12e83dcab5a16ffa98d0ef65776dbf5df9a54135f424717f",
+      "result": "pass",
+      "quote": "Raised checkout conversion by 12%",
+      "reason": "The first bullet of the newest job shows more customers finishing the checkout."
+    },
+    {
+      "key": "GEN-13 problem:mprob-migration",
+      "sha256": "4caa2687f4b54c94ecd4787d749fd07ab547371b079219e989a7bf35421d76cf",
+      "result": "pass",
+      "quote": "Moved six product teams to one component library within a year",
+      "reason": "The second bullet of the newest job shows a step by step frontend migration across the teams of a running online shop."
+    },
+    {
+      "key": "EXP-02",
+      "sha256": "bfd52d5e03d67cb8423565febfce5475546244741ad03c2a68f6a078c2139171",
+      "result": "pass",
+      "quote": "Raised checkout conversion by 12%",
+      "reason": "It says what changed, with the number and the candidate's part."
+    },
+    {
+      "key": "EXP-02",
+      "sha256": "46978ee4f946eee51f81a0c72543803d3320dcfd41b1fa7b666fe0aa8b90c170",
+      "result": "pass",
+      "quote": "Moved six product teams to one component library",
+      "reason": "It says what changed, with the number of teams and what the candidate did."
+    },
+    {
+      "key": "EXP-03",
+      "sha256": "e6410fe53951ed790f00533a5373a2010f095912a2589f299dd0396bd168135a",
+      "result": "pass",
+      "quote": "Owns the frontend of the checkout",
+      "reason": "It says what the role is responsible for, as in the profile."
+    },
+    {
+      "key": "EXP-03",
+      "sha256": "c1966b9c1204440aa799a28c3fa68418abd604c1badf5f644f6758fca15ec3c0",
+      "result": "pass",
+      "quote": "Built internal admin pages and fixed the bugs customers reported",
+      "reason": "It says what the role was, by the duties of job-sample-labs."
+    },
+    {
+      "key": "EXP-06",
+      "sha256": "5bb56e6b7a97bce8e718282b22f7ac1793f4ba05690a274967b67a2105fe8b3a",
+      "result": "pass",
+      "quote": "split the payment step into two TypeScript screens",
+      "reason": "The result, its measure and the method are all there."
+    },
+    {
+      "key": "EXP-06",
+      "sha256": "17a945e3861df49ce0d25b78c80bcb0376277a613c056bd595ccaaf9f1a5a6f4",
+      "result": "pass",
+      "quote": "by writing the migration guide and pairing on their first screens",
+      "reason": "The result, the number of teams and the method are all there."
+    },
+    {
+      "key": "HEADER-03",
+      "sha256": "150579d0c46f1189398fd7d14330bffbad1495f814abeaae7520e0fdb9607011",
+      "result": "pass",
+      "quote": "Senior Frontend Engineer",
+      "reason": "It is the real current title and the title the group aims at."
+    },
+    {
+      "key": "PROJ-01",
+      "sha256": "55e909eae8da53f64fa5e9d43fa9a66f48cc6891b3efe15aa190d8a8fc48bb3a",
+      "result": "pass",
+      "quote": "built on Playwright",
+      "reason": "It shows browser tests with Playwright, which no job shows, and it helps to fill the gap of 2020."
+    },
+    {
+      "key": "SKILL-02",
+      "sha256": "103dc06a822c98763773414c74e25f697389c9475ba3f84e5f9418826f8a26aa",
+      "result": "pass",
+      "quote": "Checkout and payments",
+      "reason": "The vacancies name this area, and prj-checkout is work in it."
+    },
+    {
+      "key": "SKILL-02",
+      "sha256": "951cff1589eadd8386764642dac2f5f7496448158dc32577a07728c8c3b3e496",
+      "result": "pass",
+      "quote": "Design systems",
+      "reason": "The vacancies name this area, and prj-design-system is work in it."
+    },
+    {
+      "key": "SUM-01",
+      "sha256": "7d47ef8577a5411eb0b28b57f934538783517d3df4a10c8ceb83d718640d9c1b",
+      "result": "pass",
+      "quote": "Looking for a senior frontend role in a product team",
+      "reason": "The four lines answer who, what, achieved and looking for in this order, and none names a company."
+    },
+    {
+      "key": "SUM-02 industry:E-commerce",
+      "sha256": "1a35a52e7c1ef5a7c868e7e0f9ddcadfd09fa6bb7801381d7be12374a24c9a9b",
+      "result": "pass",
+      "quote": "online shops (B2C)",
+      "reason": "A recruiter reads online shops as e-commerce, the industry of job-example-corp."
+    },
+    {
+      "key": "STYLE-04",
+      "sha256": "79402f7691f644117568a5f1686dcb271032ad846433c758de77d582845e89d2",
+      "result": "pass",
+      "quote": "online shops (B2C)",
+      "reason": "No name or abbreviation here is known only inside one organisation."
+    },
+    {
+      "key": "STYLE-04",
+      "sha256": "940a24a3f812e9734863e791b451023a0210667a51c8b2f6ecc6646c3cfa08cd",
+      "result": "pass",
+      "quote": "shared component library",
+      "reason": "No name or abbreviation here is known only inside one organisation."
+    },
+    {
+      "key": "STYLE-04",
+      "sha256": "cc0f7c7d2a9e33f3aba5845837c3867ebf3f13275e7fd00e03e7959b26a67cf5",
+      "result": "pass",
+      "quote": "checkout conversion",
+      "reason": "No name or abbreviation here is known only inside one organisation."
+    },
+    {
+      "key": "STYLE-04",
+      "sha256": "5a9f97c3024d6cc3c49fe8f762d0a714ab40a48fbdcb1808a2ef49592e186828",
+      "result": "pass",
+      "quote": "product team",
+      "reason": "No name or abbreviation here is known only inside one organisation."
+    },
+    {
+      "key": "STYLE-04",
+      "sha256": "88251d22522908b9718de3065c97a79d3a0ce3bb4bfe0bc9f781009f97bb9c91",
+      "result": "pass",
+      "quote": "component library",
+      "reason": "No name or abbreviation here is known only inside one organisation."
+    },
+    {
+      "key": "STYLE-04",
+      "sha256": "5b707e7a01d033f3d19c7a8d6fa41035ee3540e2672bc9dfbb6e6533654a529a",
+      "result": "pass",
+      "quote": "A/B tests",
+      "reason": "No name or abbreviation here is known only inside one organisation."
+    },
+    {
+      "key": "STYLE-04",
+      "sha256": "2baafdaf2a5a441e0a2cbe5281f2c383c3eb47d813a55360fc6db6bb421f5dda",
+      "result": "pass",
+      "quote": "migration guide",
+      "reason": "No name or abbreviation here is known only inside one organisation."
+    },
+    {
+      "key": "STYLE-04",
+      "sha256": "4bd0d63cf4b88ca39fca5548895573e79f9b66e92fc155c103aaf5ea2b411015",
+      "result": "pass",
+      "quote": "Moved to Lisbon",
+      "reason": "No name or abbreviation here is known only inside one organisation."
+    },
+    {
+      "key": "STYLE-04",
+      "sha256": "35d3669f7ab3c75400260b46472aaac1d499cedc1a198a5d4fd392e24c168f0e",
+      "result": "pass",
+      "quote": "internal admin pages",
+      "reason": "No name or abbreviation here is known only inside one organisation."
+    },
+    {
+      "key": "STYLE-04",
+      "sha256": "a0acde274c80acf7089eb9fd0c638bcfd5317a4a1b1a2f8a91360bcb7c779be6",
+      "result": "pass",
+      "quote": "Playwright",
+      "reason": "No name or abbreviation here is known only inside one organisation."
+    },
+    {
+      "key": "STYLE-04",
+      "sha256": "b778e4f987bc12e41499e5d47bd17c77e9073c18eb039bb56551ef68f7ed213f",
+      "result": "pass",
+      "quote": "visual regression tests",
+      "reason": "No name or abbreviation here is known only inside one organisation."
+    }
+  ]
+}

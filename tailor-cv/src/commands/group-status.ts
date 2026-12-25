@@ -10,7 +10,7 @@ export const groupStatusCommand = storageCommand({
   run({ root, args: [id = ""] }) {
     const status = groupStatus(root, id);
     for (const analysis of status.analyses) printStep("analysis", { state: analysis.state, reasons: [analysis.vacancy_id, ...analysis.reasons] });
-    for (const step of ["requirements", "match", "confirmation", "cv"] as const) printStep(step, status[step]);
+    for (const step of ["requirements", "match", "confirmation", "cv", "report"] as const) printStep(step, status[step]);
     const requirements = readRequirements(root, id);
     if (requirements) printRequirements(requirements);
     printNext(root, id);

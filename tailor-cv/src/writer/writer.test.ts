@@ -216,7 +216,7 @@ const agreed = { group: [], vacancies: {}, profile_questions: [], profile_change
 
 test("a fourth vacancy: the steps in order, one confirmation, and no model for the match after an ok", async (t) => {
   const root = exampleRoot(t);
-  assert.equal(nextStep(root, GROUP).step, "done");
+  assert.equal(nextStep(root, GROUP).step, "check");
   await withFour(root);
   const overview = groupOverview(root, GROUP);
   assert.match(overview, /PROPOSAL/);
@@ -234,7 +234,7 @@ test("a fourth vacancy: the steps in order, one confirmation, and no model for t
   const dir = dirOf(await prepareCv(root, GROUP));
   answer(dir, cvDraft(readCv(root, GROUP) as TailoredCv));
   await acceptCv(root, dir);
-  assert.equal(nextStep(root, GROUP).step, "done");
+  assert.equal(nextStep(root, GROUP).step, "check");
 });
 
 test("answers are saved all or nothing, and the questions before the profile", async (t) => {

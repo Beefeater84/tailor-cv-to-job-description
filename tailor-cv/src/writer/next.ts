@@ -1,11 +1,14 @@
 // What a group needs next. The skill and the groups page follow it, so the order of the steps is only here.
 import { existsSync } from "node:fs";
-import { join } from "node:path";
-import { groupStatus, openItems, profileDir, readGroup } from "../storage/index.ts";
+import { join, resolve } from "node:path";
+import { cvDraft } from "../contract/index.ts";
+import type { CvReport, TailoredCv } from "../contract/index.ts";
+import { groupStatus, openItems, profileDir, readCv, readGroup, readReport } from "../storage/index.ts";
+import { nextRepair } from "../validator/repairs.ts";
 import { isRerun } from "./match.ts";
 
 export interface NextStep {
-  step: "vacancies" | "profile" | "analysis" | "requirements" | "match" | "confirmation" | "cv" | "done";
+  step: "vacancies" | "profile" | "analysis" | "requirements" | "match" | "confirmation" | "cv" | "check" | "rewrite" | "humanize" | "pdf" | "blocked" | "done";
   /** Why this step, in words. */
   why: string;
   /** The commands to run in `tailor-cv/`; more than one can run side by side. */
@@ -56,5 +59,25 @@ export function nextStep(root: string, groupId: string): NextStep {
     return { step: "confirmation", why: `${others} items wait for the candidate's answer`, commands: [command("group:overview")] };
   }
   if (status.cv.state !== "current") return { step: "cv", why: why("the CV", status.cv), commands: [command("cv:prepare")] };
-  return { step: "done", why: "the CV is current", commands: [] };
+  if (status.report.state !== "current") return { step: "check", why: why("the report", status.report), commands: [command("cv:check")] };
+  return afterReport(root, groupId, readReport(root, groupId) as CvReport, readCv(root, groupId) as TailoredCv);
+}
+
+/** The repairs of ADR 43, then the PDF. */
+function afterReport(root: string, groupId: string, report: CvReport, cv: TailoredCv): NextStep {
+  const repair = nextRepair(report, cvDraft(cv));
+  const count = (number: number, what: string): string => `${number} ${what}${number === 1 ? "" : "s"}`;
+  if (repair.step === "rewrite") {
+    const why = `${count(repair.findings.length, "finding")} for the writer${repair.after_pdf ? " from the printed CV" : ""}`;
+    return { step: "rewrite", why, commands: [`npm run cv:prepare -- ${groupId} --from-report`] };
+  }
+  if (repair.step === "humanize") return { step: "humanize", why: count(repair.problems.length, "style finding"), commands: [`npm run cv:humanize -- ${groupId}`] };
+  if (repair.step === "blocked") {
+    return { step: "blocked", why: `${count(report.unbacked?.length ?? 0, "text")} of the CV not backed by the profile, no PDF is made`, commands: [`npm run cv:report -- ${groupId}`] };
+  }
+  if (repair.step === "pdf") {
+    const dir = join(resolve(root), "groups", groupId);
+    return { step: "pdf", why: "there is no PDF of this CV", commands: [`npm --prefix ../pdf-creator run pdf -- "${join(dir, "cv.json")}" "${dir}"`] };
+  }
+  return { step: "done", why: `the CV is checked: ${report.verdict}`, commands: [`npm run cv:report -- ${groupId}`] };
 }

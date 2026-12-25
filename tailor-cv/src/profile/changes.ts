@@ -134,7 +134,7 @@ function shapeError(change: unknown): string | null {
 
 /** GEN-12: a skill needs work behind it, or the candidate's recorded decision to keep it without (GEN-10). */
 export function isBacked(skill: Pick<Skill, "id" | "evidence">, profile: CandidateProfile): boolean {
-  return Boolean(skill.evidence?.length) || (profile.decisions ?? []).some(({ refs }) => refs?.includes(skill.id));
+  return Boolean(skill.evidence?.length) || (profile.decisions ?? []).some(({ kind, rule, refs }) => kind === "confirmation" && rule === "GEN-12" && refs?.includes(skill.id));
 }
 
 export interface ChangedProfile {

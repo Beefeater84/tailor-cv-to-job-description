@@ -21,6 +21,7 @@ import {
   vacancy,
   violationsOf,
 } from "../../storage/testing.ts";
+import { cvFileHash } from "../../storage/index.ts";
 import type { Loose } from "../../storage/testing.ts";
 import {
   WRITER_SCHEMAS,
@@ -36,6 +37,7 @@ import {
   validateGroup,
   validateMatch,
   validateProfile,
+  validateReport,
   validateRequirements,
   validateVacancy,
 } from "../index.ts";
@@ -57,6 +59,8 @@ test("the example files are valid with everything they refer to", () => {
   validateMatch(group("match"), related);
   validateConfirmation(group("confirmation"));
   validateCv(group("cv"), related);
+  const report = validateReport(group("report"));
+  assert.equal(report.cv_sha256, cvFileHash(EXAMPLE_ROOT, GROUP));
 });
 
 test("the example data uses the profile example", () => {

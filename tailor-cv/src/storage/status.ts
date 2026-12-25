@@ -7,7 +7,8 @@ import type { OpenGroupItem } from "./confirmation.ts";
 import { groupDir, isBroken, readUnlessBroken } from "./files.ts";
 import { currentInputs, inputChanges } from "./inputs.ts";
 import type { Step } from "./inputs.ts";
-import { readAnalysis, readConfirmation, readCv, readMatch, readRequirements, requireGroup, requireVacancy } from "./read.ts";
+import { readAnalysis, readConfirmation, readCv, readMatch, readReport, readRequirements, requireGroup, requireVacancy } from "./read.ts";
+import { reportChanges } from "./report.ts";
 import { openVacancyItems } from "./vacancies.ts";
 import type { OpenVacancyItem } from "./vacancies.ts";
 
@@ -27,6 +28,8 @@ export interface GroupStatus {
   /** missing: never confirmed. stale: something is open, see openItems. */
   confirmation: StepStatus;
   cv: StepStatus;
+  /** The check of the CV: stale when it is about another cv.json, another PDF or fewer questions. */
+  report: StepStatus;
 }
 
 /** Everything the candidate must still answer before the CV is written. */
@@ -101,7 +104,19 @@ export function groupStatus(root: string, groupId: string): GroupStatus {
     ["match.json", match],
     ["confirmation.json", confirmation],
   ]);
-  return { group_id: groupId, analyses, requirements, match, confirmation, cv };
+  return { group_id: groupId, analyses, requirements, match, confirmation, cv, report: reportStatus(root, groupId, cv) };
+}
+
+function reportStatus(root: string, groupId: string, cv: StepStatus): StepStatus {
+  try {
+    const report = readReport(root, groupId);
+    if (!report) return { state: "missing", reasons: [] };
+    const reasons = [...reportChanges(root, report), ...upstreamReasons([["cv.json", cv]])];
+    return { state: reasons.length > 0 ? "stale" : "current", reasons };
+  } catch (error) {
+    if (isBroken(error)) return { state: "broken", reasons: [error.message] };
+    throw error;
+  }
 }
 
 /**

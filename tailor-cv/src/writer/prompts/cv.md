@@ -22,7 +22,7 @@ When a unit in `left_out` is needed for a requirement or a problem, do not write
 `cv.json` is the current CV. `findings.json` lists places in it that break a rule, each with the reason. Fix these places and leave the rest: code applies only your changes.
 
 - `changes`: each with a `place`, a JSON pointer as in the findings, and the new `value` in the shape that place has in `cv.json`, whole: the text with its `units` and `requirements`. A place under a named one is allowed; any other is refused. To change the order of a list or to add an entry, give the whole list, when the finding names the list. `null` takes an entry out of its list.
-- `unchanged`: each finding you cannot fix without a fact the profile does not have, with the reason. Never fill the hole with an invention, and do not hide it.
+- `unchanged`: each finding you cannot fix without a fact the profile does not have, with its `id` and `place` and the reason. One entry answers one finding, also when several name the same place. Never fill the hole with an invention, and do not hide it.
 - Every finding is answered by a change or in `unchanged`.
 - A new text follows all the rules below, not only the one that failed, and does not repeat what another place already says.
 {{/revision}}

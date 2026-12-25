@@ -33,7 +33,7 @@ Add a row for each module or doc area when it appears (writer, PDF creator, CV r
 | The prompts of the writer, what it sees of the profile, or the rewriting of named places (`tailor-cv/src/writer/`) | `tailor-cv/README.md` ("Writing a CV"), `decisions/58-writer-prompts-selection-and-revision.md` |
 | Changing the profile from the chat, its log and history (`tailor-cv/src/profile/`) | `tailor-cv/contract/README.md` ("Changes from the chat"), `decisions/48-profile-change-log-and-history.md` |
 | `pdf-creator/`, the layout of the CV or the PDF report contract (`pdf-report.json`) | `pdf-creator/README.md`, `pdf-creator/contract/README.md`; the LAYOUT rules in the comments of the epic "PDF creator" (#5) |
-| Checking or scoring a tailored CV, `report.json`, the humanizer | `decisions/43-validator-checks-and-score.md` |
+| Checking or scoring a tailored CV, `report.json`, the humanizer | `decisions/43-validator-checks-and-score.md`, `decisions/59-validator-steps-and-report.md`, `tailor-cv/contract/writer.md` ("Report") |
 | `tailor-cv/`, its sources in `tailor-cv/sources/` or the CV and cover letter writing rules | `tailor-cv/README.md`, `tailor-cv/sources/README.md` |
 | The stack, language, runtime or module layout | `decisions/6-typescript-node-stack.md` |
 

@@ -8,6 +8,7 @@ import confirmationSchema from "../../../contract/confirmation.schema.json" with
 import cvSchema from "../../../contract/cv.schema.json" with { type: "json" };
 import groupSchema from "../../../contract/group.schema.json" with { type: "json" };
 import matchSchema from "../../../contract/match.schema.json" with { type: "json" };
+import reportSchema from "../../../contract/report.schema.json" with { type: "json" };
 import requirementsSchema from "../../../contract/requirements.schema.json" with { type: "json" };
 import { ContractError } from "../error.ts";
 import { compileSchema, consumerSchema } from "../schema.ts";
@@ -18,6 +19,7 @@ import { checkMembers, mergeAnalyses, mergedPriority } from "./merge.ts";
 import { hasQuote, hasTerm, vacancyTexts } from "./text.ts";
 import type {
   CvLine,
+  CvReport,
   GroupConfirmation,
   GroupMatch,
   GroupRequirements,
@@ -35,6 +37,7 @@ export const WRITER_SCHEMAS = {
   match: matchSchema,
   confirmation: confirmationSchema,
   cv: cvSchema,
+  report: reportSchema,
 };
 
 /** Checks as the producer: this version, no unknown keys. `consumer` accepts any 1.x and ignores unknown keys (ADR 8). */
@@ -405,3 +408,8 @@ export const validateCv = validator<TailoredCv, MatchRelated>("Tailored CV", cvS
   });
   return [...violations, ...checkCopiedFacts(cv, related.profile)];
 });
+
+/** Checks `report.json`. */
+export const validateReport = validator<CvReport, never>("CV report", reportSchema, (file) =>
+  duplicates(file.rules.map(({ rule }) => rule), (i) => `/rules/${i}/rule`),
+);

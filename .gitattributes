@@ -3,3 +3,6 @@ vacancy-reader/examples/** -text
 
 # Binary files.
 *.pdf binary
+
+# report.json of the example holds the hash of the bytes of cv.json.
+tailor-cv/contract/examples/** text eol=lf

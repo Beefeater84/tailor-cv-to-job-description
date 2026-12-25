@@ -91,7 +91,7 @@ test("the writer's commands: prepare, accept, next", async (t) => {
   await stepAccept.run([dir, "--data", root]);
   assert.equal(readCv(root, GROUP)?.summary[1]?.text, "Leads the checkout.");
   await groupStatusCommand.run([GROUP, "--data", root]);
-  assert.match(printed(), /next: done/);
+  assert.match(printed(), /next: check \(the report is missing/);
   await assert.rejects(cvPrepare.run([GROUP, "--also", "skill-nowhere", "--data", root]), /no unit skill-nowhere/);
 });
 

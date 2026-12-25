@@ -1,11 +1,11 @@
 ---
 name: tailor-cv
-description: Write a tailored CV (cv.json) for a group of similar vacancies, or for one vacancy, from the candidate profile. Use when the user gives vacancy URLs, saved vacancies or the name of a vacancy group and asks to write, tailor, generate or regenerate a CV, or to add a vacancy to a group and update its CV. Not for checking an existing CV against the writing rules, and not for reading a CV file into the profile (read-pdf-cv).
+description: Write a tailored CV (cv.json, checked and printed as CV.pdf) for a group of similar vacancies, or for one vacancy, from the candidate profile. Use when the user gives vacancy URLs, saved vacancies or the name of a vacancy group and asks to write, tailor, generate or regenerate a CV, or to add a vacancy to a group and update its CV. Not for checking an existing CV against the writing rules, and not for reading a CV file into the profile (read-pdf-cv).
 ---
 
 # Tailor a CV to a group of vacancies
 
-You run the steps: analysis of each vacancy, merge, match, one confirmation by the candidate, writing. The code prepares each task, checks what you give and saves it. It calls no model.
+You run the steps: analysis of each vacancy, merge, match, one confirmation by the candidate, writing, check, PDF. The code prepares each task, checks what you give and saves it. It calls no model.
 
 You work on the candidate's side: show their real experience in the light the vacancies need, and never invent any. What you know yourself about a company, an industry or a technology is a proposal until the candidate confirms it.
 
@@ -32,9 +32,9 @@ A new vacancy in an existing group needs nothing else: only it is analysed, and 
 npm run group:status -- <group-id>
 ```
 
-The last lines say what the group needs next and the command for it. Do it, and go on until `next: done`. Most commands print `next` themselves; after the analyses, ask `group:status` again. The order is always: analysis, requirements, match, confirmation, (requirements, match again), cv.
+The last lines say what the group needs next and the command for it. Do it, and go on until `next: done`. Most commands print `next` themselves; after the analyses, ask `group:status` again. The order is always: analysis, requirements, match, confirmation, (requirements, match again), cv, check with its repairs (section 5), pdf, check.
 
-**A step with a work folder** (`analysis:prepare`, `requirements:prepare`, `match:prepare`, `cv:prepare`):
+**A step with a work folder** (`analysis:prepare`, `requirements:prepare`, `match:prepare`, `cv:prepare`, `cv:check`, `cv:humanize`):
 
 1. The command prints a work folder. Read `prompt.md`, `schema.json` and every input file there in full. Do the task as `prompt.md` says, from these files only.
 2. Write `result.json` there. Your model id if you know it; tokens only when you were given the real number, otherwise `null`.
@@ -112,11 +112,27 @@ Facts in `left_out` that a requirement needs: prepare the step again with `--als
 
 **Rewriting named places.** `npm run cv:prepare -- <group-id> --findings "<file>"` rewrites only what the findings name; the file is a list of `{ "rule", "place", "quote", "reason" }`, where `place` is a JSON pointer into `cv.json`. Use it when the candidate asks to change a line of the finished CV. When their wish brings a new fact, it goes into the profile first (`npm run profile:update -- "<changes.json>"`), and `next` shows what has to run again.
 
-## 5. After the CV
+## 5. The check, the repairs and the PDF
 
-These steps follow `next: done`, in this order. A new step is added here.
+Follow `next` without a stop for the candidate. Code counts the rounds, so the loop ends by itself.
 
-1. *Validator, humanizer, PDF:* not part of this skill yet. The code has checked references and copied facts only, not whether each sentence, number and skill is true to the profile. Say so in the report: no validator has checked the text yet, and the candidate must read every line before sending it.
-2. **Report** to the candidate, in their language: where `groups/<group-id>/cv.json` is; the summary and the first bullets of the CV; which wanted requirements it shows and which gaps stay; what changed since the last CV when there was one (the previous one is in `history/`); questions still open. The PDF is made in `pdf-creator/` (`npm run pdf -- "<cv.json>" "<folder>"`), when they want to see it.
+| `next` | Do |
+|---|---|
+| `check` | `cv:check`. **Do not judge your own text**: when it writes a work folder, start a subagent for it (Agent tool, a fresh one, not a fork). Tell it only: the path of the folder, to read `prompt.md` and every file there and do the task from them alone, to write `result.json`, and to run `npm run step:accept -- "<folder>"` in `tailor-cv/` until it is accepted, five times at most. Say nothing about the CV and what you think of it. When you cannot start one, judge it yourself and say so in the report. |
+| `rewrite` | `cv:prepare --from-report`: correct the named places, as the writer. A finding that needs a fact the profile does not have goes into `unchanged` with its `id`: never invent one to get a pass. |
+| `humanize` | `cv:humanize`: change the wording of the named texts, not what they say. |
+| `pdf` | The printed command makes `CV.pdf` and `pdf-report.json` (run `npm ci` and `npm run setup` in `pdf-creator/` first when `node_modules` is missing). Then ask `group:status` again. |
+| `blocked` | Repairs are used up and a text still says more than the profile. No PDF. Show the candidate the text and what is missing, and ask: give the fact, or take the line out. |
+| `done` | Report. |
+
+After an answer to a question of the report: a new fact goes into the profile (`npm run profile:update -- "<changes.json>"`), a skipped question is recorded with `npm run group:asked`, and `next` shows what has to run again.
+
+**Report** to the candidate, in their language, after `npm run cv:report -- <group-id>`:
+
+1. Where the CV is: `groups/<group-id>/CV.pdf`, or why there is none. When `cv:report` says that the file is not a print of this CV, say so.
+2. The verdict in plain words. The score only compares versions of this CV: it is not a chance of an interview. Leave it out when there is nothing to compare it with.
+3. What still fails, the heaviest first, and the questions for the candidate, joined where they are about one thing.
+4. The summary and the first bullets; which wanted requirements the CV shows and which gaps stay; what changed since the last CV when there was one (the previous one is in `history/`).
+5. That they read every line before they send it: the check finds much, not everything.
 
 `npm run profile:history` lists the earlier versions of the profile, `npm run profile:restore -- <version>` brings one back.

@@ -11,6 +11,7 @@ export {
   validateCv,
   validateGroup,
   validateMatch,
+  validateReport,
   validateRequirements,
   validateVacancy,
 } from "./validate.ts";
