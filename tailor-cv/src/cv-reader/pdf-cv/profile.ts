@@ -14,8 +14,8 @@ import type {
   Skill,
 } from "../../contract/index.ts";
 import type { BlockId, UnmappedText } from "../coverage.ts";
-import { IdAllocator, slugify } from "../ids.ts";
-import { byMostRecent } from "../month.ts";
+import { IdAllocator, slugify } from "../../profile/ids.ts";
+import { byMostRecent } from "../../profile/month.ts";
 import {
   contains,
   CvText,

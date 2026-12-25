@@ -1,6 +1,6 @@
 // The dates of a CV: finds single dates and ranges with their places, so that both ends of a period come from one range.
 import type { Period } from "../../contract/index.ts";
-import { monthKey } from "../month.ts";
+import { monthKey } from "../../profile/month.ts";
 import { overlaps } from "./backing.ts";
 import type { Span } from "./backing.ts";
 

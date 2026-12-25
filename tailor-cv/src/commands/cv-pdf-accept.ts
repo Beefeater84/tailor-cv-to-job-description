@@ -8,9 +8,10 @@ import { defaultDataRoot } from "../storage/index.ts";
 import { UsageError } from "./command.ts";
 import type { Command } from "./command.ts";
 import { privateDir } from "./private-dir.ts";
-import { printCoverage, writeProfile } from "./profile-files.ts";
+import { REPLACE_OPTIONS, printCoverage, writeProfile } from "./profile-files.ts";
+import type { Replace } from "./profile-files.ts";
 
-function parse(args: string[]): { work: string; out: string; check: boolean; force: boolean } {
+function parse(args: string[]): { work: string; out: string; check: boolean; replace: Replace } {
   const { values, positionals } = (() => {
     try {
       return parseArgs({
@@ -20,7 +21,7 @@ function parse(args: string[]): { work: string; out: string; check: boolean; for
           data: { type: "string" },
           out: { type: "string" },
           check: { type: "boolean", default: false },
-          force: { type: "boolean", default: false },
+          ...REPLACE_OPTIONS,
         },
       });
     } catch (error) {
@@ -32,15 +33,15 @@ function parse(args: string[]): { work: string; out: string; check: boolean; for
   if (values.data === "") throw new UsageError("--data needs a directory");
   if (!isAbsolute(work)) throw new UsageError(`Give the absolute path of the work folder, not "${work}"`);
   const out = values.out === undefined ? resolve(values.data ?? defaultDataRoot(), "profile") : privateDir("--out", values.out);
-  return { work, out, check: values.check, force: values.force };
+  return { work, out, check: values.check, replace: { force: values.force, keepAnswers: values["keep-answers"] } };
 }
 
 export const cvPdfAccept: Command = {
   name: "cv:pdf-accept",
-  usage: "<work-dir> [--check] [--data <dir>] [--out <dir>] [--force]",
+  usage: "<work-dir> [--check] [--data <dir>] [--out <dir>] [--force | --keep-answers]",
   summary: "check the agent's result.json and write profile.json and coverage.json; --check only reports",
   async run(args) {
-    const { work, out, check, force } = parse(args);
+    const { work, out, check, replace } = parse(args);
     let read: ReadPdfCv;
     try {
       read = await acceptPdfCv(work);
@@ -53,7 +54,7 @@ export const cvPdfAccept: Command = {
       printCoverage(read.coverage);
       return 0;
     }
-    writeProfile(out, { ...read, force });
+    writeProfile(out, { ...read, ...replace });
     return 0;
   },
 };
