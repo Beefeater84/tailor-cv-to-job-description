@@ -32,6 +32,11 @@ function unite(entries: { value: string; vacancyId: string }[]): UnitedValue[] {
   return [...found.values()];
 }
 
+function sortMembers<M extends { vacancy_id: string }>(members: M[], idOf: (member: M) => string): M[] {
+  const key = (member: M): string => `${member.vacancy_id}/${idOf(member)}`;
+  return [...members].sort((a, b) => (key(a) < key(b) ? -1 : 1));
+}
+
 function orNull<T>(list: T[]): T[] | null {
   return list.length > 0 ? list : null;
 }
@@ -72,8 +77,10 @@ export function checkMembers(draft: RequirementsDraft, analyses: VacancyAnalysis
 /** Everything in requirements.json that code derives from the draft and the analyses. Expects a draft that passes checkMembers. */
 export function mergeAnalyses(
   draft: RequirementsDraft,
-  analyses: VacancyAnalysis[],
+  groupAnalyses: VacancyAnalysis[],
 ): Omit<GroupRequirements, "schema_version" | "group_id" | "created_at" | "usage" | "inputs"> {
+  // A fixed order, so that the order in which vacancies were added changes nothing.
+  const analyses = [...groupAnalyses].sort((a, b) => (a.vacancy_id < b.vacancy_id ? -1 : 1));
   const priorityOf = new Map(
     analyses.flatMap((a) => a.requirements.map(({ id, priority }) => [`${a.vacancy_id}/${id}`, priority] as const)),
   );
@@ -87,7 +94,7 @@ export function mergeAnalyses(
       id,
       text,
       kind,
-      members,
+      members: sortMembers(members, (m) => m.requirement_id),
       vacancy_count: vacancies.size,
       must_have_count: demanding.size,
       priority: mergedPriority(vacancies.size, demanding.size),
@@ -138,6 +145,6 @@ export function mergeAnalyses(
     ),
     technical_role: half((a) => a.technical_role),
     ai_role: half((a) => a.ai_role),
-    problems: draft.problems,
+    problems: draft.problems?.map((problem) => ({ ...problem, members: sortMembers(problem.members, (m) => m.problem_id) })) ?? null,
   };
 }

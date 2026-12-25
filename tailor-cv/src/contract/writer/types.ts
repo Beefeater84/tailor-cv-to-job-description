@@ -100,6 +100,10 @@ export interface ReviewEntry {
   item: string;
   decision: ReviewDecision;
   value: ReviewValue;
+  /** What the analysis had when the candidate answered. */
+  proposed: ReviewValue;
+  /** What the replaced vacancy states now, against a corrected value: the candidate is asked again. */
+  page_value: ReviewValue;
   date: string;
 }
 
@@ -204,9 +208,24 @@ export interface ConfirmationItem {
   item: string;
   decision: ReviewDecision;
   answer: string | null;
+  proposed: string | null;
+  members: GroupProblem["members"] | null;
   sha256: string;
   date: string;
   via: "candidate" | "rerun";
+}
+
+/** One question about the profile the candidate was asked. The facts themselves are in the profile. */
+export interface ProfileQuestion {
+  id: string;
+  unit: string | null;
+  field: string;
+  requirement_id: string | null;
+  period: Period | null;
+  question: string;
+  decision: "answered" | "skipped";
+  answer: string | null;
+  date: string;
 }
 
 /** `confirmation.json`. */
@@ -215,7 +234,10 @@ export interface GroupConfirmation {
   group_id: string;
   confirmed_at: string;
   inputs: Input[];
-  items: ConfirmationItem[];
+  items: ConfirmationItem[] | null;
+  profile_questions: ProfileQuestion[] | null;
+  /** Whether the next merge and match need no second confirmation. */
+  rerun_allowed: boolean;
 }
 
 /** A text of the CV with the profile units it comes from and the merged requirements it answers. */

@@ -19,8 +19,21 @@ export function vacancyTexts(vacancy: Vacancy): string[] {
   );
 }
 
-/** Whether `text` has the term as whole words; letter case and whitespace may differ. */
+/** The text without Markdown marks, escapes and link targets, in one Unicode form. For keywords only, never for quotes. */
+function plain(text: string): string {
+  return normalizeSpace(
+    text
+      .normalize("NFC")
+      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+      .replace(/\\([!-/:-@[-`{-~])/g, "$1")
+      .replace(/[*_`~]/g, ""),
+  );
+}
+
+/** Whether `text` has the term as whole words; letter case, whitespace and Markdown marks may differ. */
 export function hasTerm(text: string, term: string): boolean {
-  const pattern = normalizeSpace(term).replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
-  return new RegExp(`(?<![\\p{L}\\p{N}])${pattern}(?![\\p{L}\\p{N}])`, "iu").test(normalizeSpace(text));
+  const wanted = plain(term);
+  if (wanted === "") return false;
+  const pattern = wanted.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+  return new RegExp(`(?<![\\p{L}\\p{N}])${pattern}(?![\\p{L}\\p{N}])`, "iu").test(plain(text));
 }

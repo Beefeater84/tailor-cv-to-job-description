@@ -28,6 +28,27 @@ function describe(error: ErrorObject): string {
   return `${at}: ${error.message ?? error.keyword}`;
 }
 
+/**
+ * The schema as a consumer applies it (ADR 8): any minor version of the same major one, unknown keys are ignored.
+ * The stored schemas are the strict ones of the producer.
+ */
+export function consumerSchema(schema: SchemaObject): SchemaObject {
+  const relax = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.map(relax);
+    if (node === null || typeof node !== "object") return node;
+    return Object.fromEntries(
+      Object.entries(node)
+        .filter(([key, value]) => !(key === "additionalProperties" && value === false))
+        .map(([key, value]) => [key, relax(value)]),
+    );
+  };
+  const relaxed = relax(schema) as SchemaObject & { properties: Record<string, { const?: string }> };
+  const major = String(relaxed.properties.schema_version?.const).split(".")[0];
+  relaxed.properties.schema_version = { type: "string", pattern: `^${major}\\.[0-9]+$` } as { const?: string };
+  relaxed.$id = String(schema.$id).replace(".schema.json", ".consumer.schema.json");
+  return relaxed;
+}
+
 /** Returns the check of a schema: every violation of a value, an empty list when it matches. */
 export function compileSchema(schema: SchemaObject): (value: unknown) => string[] {
   const check = ajv.compile(schema);

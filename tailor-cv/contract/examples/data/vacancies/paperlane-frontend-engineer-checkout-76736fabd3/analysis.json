@@ -152,18 +152,24 @@
       "item": "seniority",
       "decision": "corrected",
       "value": "Senior",
+      "proposed": null,
+      "page_value": null,
       "date": "2026-10-23"
     },
     {
       "item": "extraction",
       "decision": "confirmed",
       "value": null,
+      "proposed": null,
+      "page_value": null,
       "date": "2026-10-23"
     },
     {
       "item": "industry",
       "decision": "confirmed",
       "value": "E-commerce",
+      "proposed": "E-commerce",
+      "page_value": null,
       "date": "2026-10-23"
     },
     {
@@ -172,12 +178,18 @@
       "value": [
         "B2C"
       ],
+      "proposed": [
+        "B2C"
+      ],
+      "page_value": null,
       "date": "2026-10-23"
     },
     {
       "item": "problems/prob-migration",
       "decision": "confirmed",
       "value": "The move to the new frontend must not break the shop.",
+      "proposed": "The move to the new frontend must not break the shop.",
+      "page_value": null,
       "date": "2026-10-23"
     }
   ]

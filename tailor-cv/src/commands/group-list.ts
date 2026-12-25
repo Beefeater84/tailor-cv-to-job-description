@@ -8,6 +8,8 @@ export const groupList = storageCommand({
   summary: "list the groups",
   count: [0, 0],
   run({ root }) {
-    for (const { id, name, vacancy_ids } of listGroups(root)) console.log(`${id}  ${vacancy_ids?.length ?? 0} vacancies  ${name}`);
+    for (const { id, group, error } of listGroups(root)) {
+      console.log(group ? `${id}  ${group.vacancy_ids?.length ?? 0} vacancies  ${group.name}` : `${id}  broken: ${error}`);
+    }
   },
 });

@@ -4,8 +4,8 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { defaultDataRoot } from "../storage/index.ts";
-import type { StepStatus } from "../storage/index.ts";
-import type { GroupRequirements } from "../contract/index.ts";
+import type { SaveOptions, StepStatus } from "../storage/index.ts";
+import type { GroupRequirements, Input, Usage } from "../contract/index.ts";
 import { UsageError } from "./command.ts";
 import type { Command } from "./command.ts";
 
@@ -14,6 +14,8 @@ interface Call {
   /** The positional arguments; the declared minimum is present. */
   args: string[];
   flags: Set<string>;
+  /** What `--inputs` and `--usage` give to the function that saves the result; only for a command with `step: true`. */
+  save: Pick<SaveOptions, "expectedInputs" | "usage">;
 }
 
 interface Definition {
@@ -24,14 +26,16 @@ interface Definition {
   /** Number of positional arguments: least and most. */
   count: [number, number];
   flags?: string[];
+  /** Adds `--inputs <inputs.json>` (from step:inputs) and `--usage <usage.json>`. */
+  step?: boolean;
   run(call: Call): void | Promise<void>;
 }
 
 /** A command of `data/`: parses `--data`, the flags and the positional arguments. */
-export function storageCommand({ name, usage, summary, count, flags = [], run }: Definition): Command {
+export function storageCommand({ name, usage, summary, count, flags = [], step = false, run }: Definition): Command {
   return {
     name,
-    usage: `${usage} [--data <dir>]`.trim(),
+    usage: `${usage}${step ? " [--inputs <inputs.json>] [--usage <usage.json>]" : ""} [--data <dir>]`.trim(),
     summary,
     async run(argv) {
       const { values, positionals } = (() => {
@@ -39,7 +43,11 @@ export function storageCommand({ name, usage, summary, count, flags = [], run }:
           return parseArgs({
             args: argv,
             allowPositionals: true,
-            options: { data: { type: "string" }, ...Object.fromEntries(flags.map((flag) => [flag, { type: "boolean" as const }])) },
+            options: {
+              data: { type: "string" },
+              ...(step ? { inputs: { type: "string" as const }, usage: { type: "string" as const } } : {}),
+              ...Object.fromEntries(flags.map((flag) => [flag, { type: "boolean" as const }])),
+            },
           });
         } catch (error) {
           throw new UsageError(error instanceof Error ? error.message : String(error));
@@ -52,6 +60,10 @@ export function storageCommand({ name, usage, summary, count, flags = [], run }:
         root: resolve(values.data ?? defaultDataRoot()),
         args: positionals,
         flags: new Set(flags.filter((flag) => given[flag] === true)),
+        save: {
+          ...(typeof given.inputs === "string" ? { expectedInputs: await readInputs(given.inputs) } : {}),
+          ...(typeof given.usage === "string" ? { usage: (await readInput(given.usage)) as Usage } : {}),
+        },
       });
       return 0;
     },
@@ -67,6 +79,19 @@ export async function readInput(path: string): Promise<unknown> {
   } catch (error) {
     throw new Error(`${path} is not JSON: ${(error as Error).message}`, { cause: error });
   }
+}
+
+/** The inputs `step:inputs` printed. The contract checks the usage; the inputs are only compared, so their shape is checked here. */
+async function readInputs(path: string): Promise<Input[]> {
+  const inputs = await readInput(path);
+  const ok =
+    Array.isArray(inputs) &&
+    inputs.every((entry: unknown) => {
+      const { kind, vacancy_id, sha256 } = (entry ?? {}) as Partial<Input>;
+      return typeof kind === "string" && typeof sha256 === "string" && (vacancy_id === null || typeof vacancy_id === "string");
+    });
+  if (!ok) throw new Error(`${path} is not the output of step:inputs`);
+  return inputs as Input[];
 }
 
 /** Answers from a file; without a file only `--rest` makes sense. */

@@ -10,7 +10,7 @@ import type {
   Vacancy,
   VacancyAnalysis,
 } from "../contract/index.ts";
-import { StorageError } from "./files.ts";
+import { StorageError, readUnlessBroken } from "./files.ts";
 import { readAnalysis, readMatch, readProfile, readRequirements, readVacancy, requireGroup } from "./read.ts";
 
 /** The files built from hashed inputs. `id` is the vacancy for analysis and the group for the others. */
@@ -45,18 +45,29 @@ function analysisHash(analysis: VacancyAnalysis): string {
   return hashOf(analysis, [...SERVICE, "company", "review", "origin", "priority_source"]);
 }
 
+/** What the vacancy asks for, not how the candidate weighed it: an answer changes no hash of the confirmation. */
+function readingHash(analysis: VacancyAnalysis): string {
+  return hashOf(analysis.requirements.map(({ id, text, kind, quote }) => ({ id, text, kind, quote })));
+}
+
+/** Members in a fixed order: the order in which vacancies were added or a model listed them means nothing. */
+function sortedMembers(members: GroupRequirements["requirements"][number]["members"]): string[] {
+  return members.map((m) => `${m.vacancy_id}/${m.requirement_id}`).sort();
+}
+
 /** For the match: which requirements there are, not their counts. For the CV: everything. */
 function requirementsHash(file: GroupRequirements, step: Step): string {
   if (step !== "match") return hashOf(file, SERVICE);
   return hashOf(
     file.requirements
-      .map(({ id, text, kind, members }) => ({ id, text, kind, members: members.map((m) => `${m.vacancy_id}/${m.requirement_id}`).sort() }))
+      .map(({ id, text, kind, members }) => ({ id, text, kind, members: sortedMembers(members) }))
       .sort((a, b) => (a.id < b.id ? -1 : 1)),
   );
 }
 
 function matchHash(file: GroupMatch): string {
-  return hashOf(file, [...SERVICE, "question"]);
+  const matches = file.matches.map((match) => ({ ...match, units: match.units && [...match.units].sort() }));
+  return hashOf(matches, ["question"]);
 }
 
 /** For the match: the facts. For the CV: also the recorded decisions (P-11), which allow or forbid a text. */
@@ -67,7 +78,7 @@ function profileHash(profile: CandidateProfile, step: Step): string {
   return hashOf(facts);
 }
 
-/** An input as it is now; `sha256` is null when its file does not exist yet. */
+/** An input as it is now; `sha256` is null when its file is missing or broken. */
 export interface CurrentInput extends Omit<Input, "sha256"> {
   sha256: string | null;
 }
@@ -79,20 +90,26 @@ export function currentInputs(root: string, step: Step, id: string): CurrentInpu
     vacancy_id: vacancyId,
     sha256,
   });
-  const hash = <T>(value: T | null, of: (value: T) => string): string | null => (value === null ? null : of(value));
-  const vacancy = (vacancyId: string): CurrentInput => input("vacancy", hash(readVacancy(root, vacancyId), vacancyHash), vacancyId);
+  // A broken file has no hash: what is built from it is stale, and the file can be repaired.
+  const hash = <T>(read: () => T | null, of: (value: T) => string): string | null => {
+    const value = readUnlessBroken(read);
+    return value === null ? null : of(value);
+  };
+  const vacancy = (vacancyId: string): CurrentInput => input("vacancy", hash(() => readVacancy(root, vacancyId), vacancyHash), vacancyId);
   if (step === "analysis") return [vacancy(id)];
 
   const vacancyIds = requireGroup(root, id).vacancy_ids ?? [];
   const group = input("group", vacancyIds.length > 0 ? hashOf([...vacancyIds].sort()) : null);
-  if (step === "confirmation") return [group, ...vacancyIds.map(vacancy)];
-  if (step === "requirements") {
-    return [group, ...vacancyIds.map((v) => input("analysis", hash(readAnalysis(root, v), analysisHash), v))];
+  if (step === "confirmation") {
+    return [group, ...vacancyIds.map((v) => input("analysis", hash(() => readAnalysis(root, v), readingHash), v))];
   }
-  const requirements = input("requirements", hash(readRequirements(root, id), (file) => requirementsHash(file, step)));
-  const profile = input("profile", hash(readProfile(root), (file) => profileHash(file, step)));
+  if (step === "requirements") {
+    return [group, ...vacancyIds.map((v) => input("analysis", hash(() => readAnalysis(root, v), analysisHash), v))];
+  }
+  const requirements = input("requirements", hash(() => readRequirements(root, id), (file) => requirementsHash(file, step)));
+  const profile = input("profile", hash(() => readProfile(root), (file) => profileHash(file, step)));
   if (step === "match") return [requirements, profile];
-  return [group, requirements, input("match", hash(readMatch(root, id), matchHash)), profile];
+  return [group, requirements, input("match", hash(() => readMatch(root, id), matchHash)), profile];
 }
 
 function nameOf({ kind, vacancy_id }: Pick<Input, "kind" | "vacancy_id">): string {
@@ -110,7 +127,7 @@ function nameOf({ kind, vacancy_id }: Pick<Input, "kind" | "vacancy_id">): strin
 export function stepInputs(root: string, step: Step, id: string): Input[] {
   const inputs = currentInputs(root, step, id);
   const missing = inputs.filter(({ sha256 }) => sha256 === null);
-  if (missing.length > 0) throw new StorageError("not_ready", `Missing for ${step}: ${missing.map(nameOf).join(", ")}`);
+  if (missing.length > 0) throw new StorageError("not_ready", `Missing or broken for ${step}: ${missing.map(nameOf).join(", ")}`);
   return inputs as Input[];
 }
 
@@ -123,7 +140,7 @@ export function inputChanges(recorded: Input[], current: CurrentInput[]): string
     ...current.flatMap((entry) => {
       const old = before.get(key(entry));
       if (old === undefined) return [`${nameOf(entry)} is new`];
-      if (entry.sha256 === null) return [`${nameOf(entry)} is missing`];
+      if (entry.sha256 === null) return [`${nameOf(entry)} is missing or broken`];
       return old === entry.sha256 ? [] : [`${nameOf(entry)} changed`];
     }),
     ...recorded.filter((entry) => !now.has(key(entry))).map((entry) => `${nameOf(entry)} was removed`),

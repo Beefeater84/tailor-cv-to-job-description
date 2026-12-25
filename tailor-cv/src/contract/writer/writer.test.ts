@@ -180,7 +180,7 @@ test("a CV with unknown units, another job's achievement and changed facts lists
   cv.projects[0].link = "https://example.com/other";
   cv.education[0].year = "2017";
   const violations = violationsOf(() => validateCv(cv, related));
-  assert.equal(violations.length, 9, violations.join("\n"));
+  assert.equal(violations.length, 10, violations.join("\n"));
   assert.ok(violations.includes('/summary/2/units/0: unknown profile unit "ach-missing"'));
   assert.ok(
     violations.includes('/experience/2/intro/units/0: "ach-checkout-conversion" belongs to "job-example-corp", not to "job-sample-labs"'),
@@ -225,6 +225,57 @@ test("profile units have an id or a path", () => {
   assert.ok(!units.has("education/certifications/0") && !units.has("src-cv-2026") && !units.has("dec-graphql-unbacked"));
   assert.equal(units.get("ach-checkout-conversion")?.owner, "job-example-corp");
   assert.equal(units.get("ach-pixel-diff-release")?.owner, "prj-pixel-diff");
+});
+
+test("a text of a job needs a unit of that job, and a skill proven elsewhere does not back it", () => {
+  const cv = group("cv");
+  // Playwright was used in the project outside jobs only.
+  cv.experience[0].bullets[0].units = ["skill-playwright", "prj-checkout"];
+  cv.experience[0].bullets[1].units = ["skill-graphql", "person"];
+  cv.projects[0].bullets[0].units = ["skill-typescript"];
+  assert.deepEqual(violationsOf(() => validateCv(cv, related)), [
+    '/experience/0/bullets/0/units/0: the evidence of "skill-playwright" is not in "job-example-corp"',
+    '/experience/0/bullets/1/units: names nothing of "job-example-corp": the job, a project or an achievement',
+    '/projects/0/bullets/0/units: names nothing of "prj-pixel-diff": the job, a project or an achievement',
+  ]);
+  // GraphQL has no evidence: on the candidate's word it stays in the skills section (GEN-10).
+  assert.ok(group("cv").skills.some((line: Loose) => line.units.includes("skill-graphql")));
+});
+
+test("the period of a single line is that of the units it names", () => {
+  const cv = group("cv");
+  const line = cv.experience[1];
+  line.period = { start: "2020-09", end: "2020-07" };
+  assert.deepEqual(violationsOf(() => validateCv(cv)), ["/experience/1/period: ends before it starts"]);
+  line.period = { start: "2019-07", end: "2020-09" };
+  assert.deepEqual(violationsOf(() => validateCv(cv, related)), ["/experience/1/period: the units of the line give 2020-07 to 2020-09"]);
+  line.units = ["person"];
+  assert.match(violationsOf(() => validateCv(cv, related)).join(), /names no job, project or note with dates/);
+  // Two older jobs in one line: from the first start to the last end.
+  line.units = ["job-sample-labs", "job-example-corp"];
+  line.period = { start: "2018", end: "present" };
+  validateCv(cv, related);
+});
+
+test("a producer is strict, a consumer accepts any 1.x and unknown keys", () => {
+  const cv = group("cv");
+  cv.schema_version = "1.3";
+  cv.header.pronouns = "they";
+  assert.equal(violationsOf(() => validateCv(cv)).length, 2);
+  assert.equal(validateCv.consumer(cv), cv);
+  cv.schema_version = "2.0";
+  delete cv.header.name;
+  assert.equal(violationsOf(() => validateCv.consumer(cv)).length, 2);
+});
+
+test("keywords ignore Markdown marks, escapes and Unicode forms; quotes do not", () => {
+  assert.ok(hasTerm("We use **Type**Script, C\\# and Node\\.js", "TypeScript"));
+  assert.ok(hasTerm("We use C\\# and Node\\.js", "C#") && hasTerm("We use C\\# and Node\\.js", "Node.js"));
+  assert.ok(hasTerm("Know [React Query](https://example.com/x)", "React Query"));
+  assert.ok(!hasTerm("Know [React](https://example.com/vue)", "Vue"));
+  assert.ok(hasTerm("Re\u0301sume\u0301 parsing", "r\u00e9sum\u00e9"));
+  assert.ok(!hasTerm("anything", "**"));
+  assert.ok(!hasQuote("Strong **TypeScript**", "Strong TypeScript"));
 });
 
 test("the consumer check of vacancy.json follows the reader's schema", () => {

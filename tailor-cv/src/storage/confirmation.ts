@@ -28,7 +28,16 @@ export function groupItems(requirements: GroupRequirements, match: GroupMatch): 
     ...(requirements.problems ?? []).map(({ id, text }) => ({ item: `problems/${id}`, value: text, sha256: hashOf(text) })),
     ...requirements.requirements.map(({ id, text, kind, members, priority }) => {
       const found = matchOf.get(id);
-      const shown = { text, kind, members, priority, status: found?.status, units: found?.units, missing: found?.missing };
+      // The order of members and units means nothing, so it reopens nothing.
+      const shown = {
+        text,
+        kind,
+        members: members.map((m) => `${m.vacancy_id}/${m.requirement_id}`).sort(),
+        priority,
+        status: found?.status,
+        units: found?.units && [...found.units].sort(),
+        missing: found?.missing,
+      };
       return { item: `requirements/${id}`, value: text, sha256: hashOf(shown) };
     }),
   ];

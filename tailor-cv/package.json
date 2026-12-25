@@ -22,6 +22,8 @@
     "group:status": "tsx src/cli.ts group:status",
     "group:questions": "tsx src/cli.ts group:questions",
     "group:confirm": "tsx src/cli.ts group:confirm",
+    "group:asked": "tsx src/cli.ts group:asked",
+    "step:inputs": "tsx src/cli.ts step:inputs",
     "requirements:save": "tsx src/cli.ts requirements:save",
     "requirements:refresh": "tsx src/cli.ts requirements:refresh",
     "match:save": "tsx src/cli.ts match:save",

@@ -1,5 +1,6 @@
 // Vacancies of `data/vacancies/`: the frozen copy, the analysis and the candidate's answers about it.
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ContractError, WRITER_VERSION, validateAnalysis, validateDraft, validateVacancy } from "../contract/index.ts";
 import type {
@@ -15,7 +16,7 @@ import type {
   Vacancy,
   VacancyAnalysis,
 } from "../contract/index.ts";
-import { StorageError, listIds, slug, vacancyDir, writeJson } from "./files.ts";
+import { StorageError, isBroken, listIds, readUnlessBroken, replaceJson, slug, vacancyDir, writeJson } from "./files.ts";
 import { inputChanges, stepInputs, vacancyHash } from "./inputs.ts";
 import { readAnalysis, requireVacancy } from "./read.ts";
 
@@ -55,10 +56,11 @@ export function addVacancy(root: string, value: unknown): AddedVacancy {
   const suffix = createHash("sha256").update(url).digest("hex").slice(0, 10);
   for (const id of listIds(root, "vacancies")) {
     if (!id.endsWith(suffix)) continue;
-    const known = requireVacancy(root, id);
-    if (new URL(known.source_url).href !== url) continue;
-    if (vacancyHash(known) === vacancyHash(vacancy)) return { id, status: "unchanged" };
-    writeJson(join(vacancyDir(root, id), "vacancy.json"), vacancy);
+    // The id is made from the URL, so a broken copy with this id is a copy of this vacancy.
+    const known = readUnlessBroken(() => requireVacancy(root, id));
+    if (known && new URL(known.source_url).href !== url) continue;
+    if (known && vacancyHash(known) === vacancyHash(vacancy)) return { id, status: "unchanged" };
+    replaceJson(join(vacancyDir(root, id), "vacancy.json"), vacancy, known === null);
     return { id, status: "replaced" };
   }
   const name = slug([vacancy.company ?? vacancy.site, vacancy.title ?? ""].join(" "), 60);
@@ -75,9 +77,13 @@ export function listVacancies(root: string): string[] {
 /** One question about a vacancy that the candidate has not answered. */
 export interface OpenVacancyItem {
   item: string;
-  /** missing: there is no value. proposal: the agent proposes `value`. extraction: the text came from the LLM fallback. */
-  reason: "missing" | "proposal" | "extraction";
+  /**
+   * missing: there is no value. proposal: the agent proposes `value`. extraction: the text came from the LLM fallback.
+   * changed: the candidate corrected the item to `value`, and the replaced vacancy now states `page_value`.
+   */
+  reason: "missing" | "proposal" | "extraction" | "changed";
   value: ReviewValue;
+  page_value: ReviewValue;
   /** false: the candidate may skip it, and the value stays null. */
   required: boolean;
 }
@@ -88,17 +94,22 @@ const FACTS = ["seniority", "company_context", "industry", "market_types"] as co
 export function openVacancyItems(vacancy: Vacancy, analysis: VacancyAnalysis): OpenVacancyItem[] {
   const answered = new Set((analysis.review ?? []).map(({ item }) => item));
   const open: OpenVacancyItem[] = [];
+  const ask = (item: string, reason: OpenVacancyItem["reason"], value: ReviewValue = null, required = false): void =>
+    void open.push({ item, reason, value, page_value: null, required });
   if (vacancy.extracted_by === "llm" && !answered.has("extraction")) {
-    open.push({ item: "extraction", reason: "extraction", value: null, required: true });
+    ask("extraction", "extraction", null, true);
   }
-  if (!analysis.title) open.push({ item: "title", reason: "missing", value: null, required: true });
+  if (!analysis.title) ask("title", "missing", null, true);
   for (const item of ["company", ...FACTS] as const) {
     const fact = analysis[item];
-    if (fact?.origin.kind === "proposal") open.push({ item, reason: "proposal", value: fact.value, required: false });
-    else if (!fact && !answered.has(item)) open.push({ item, reason: "missing", value: null, required: false });
+    if (fact?.origin.kind === "proposal") ask(item, "proposal", fact.value);
+    else if (!fact && !answered.has(item)) ask(item, "missing");
   }
   for (const { id, text, origin } of analysis.problems ?? []) {
-    if (origin.kind === "proposal") open.push({ item: `problems/${id}`, reason: "proposal", value: text, required: false });
+    if (origin.kind === "proposal") ask(`problems/${id}`, "proposal", text);
+  }
+  for (const { item, value, page_value } of analysis.review ?? []) {
+    if (page_value !== null) open.push({ item, reason: "changed", value, page_value, required: false });
   }
   return open;
 }
@@ -138,7 +149,13 @@ function applyReview(analysis: VacancyAnalysis, review: ReviewEntry[]): VacancyA
           : { ...r, priority: entry.value as Priority, priority_source: "candidate" },
       );
     } else if (list === "problems") {
-      const problems = (result.problems ?? []).flatMap((p) => {
+      // A skipped problem was taken out; an answer given later puts it back.
+      if (!result.problems?.some((p) => p.id === id)) {
+        const fact = answeredFact<string>(entry, null);
+        if (fact) result.problems = [...(result.problems ?? []), { id: id ?? "", text: fact.value, origin: fact.origin }];
+        continue;
+      }
+      const problems = result.problems.flatMap((p) => {
         if (p.id !== id) return [p];
         const fact = answeredFact(entry, { value: p.text, origin: p.origin });
         return fact ? [{ id: p.id, text: fact.value, origin: fact.origin }] : [];
@@ -156,6 +173,53 @@ function applyReview(analysis: VacancyAnalysis, review: ReviewEntry[]): VacancyA
   return result;
 }
 
+function sameValue(a: ReviewValue | undefined, b: ReviewValue): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** The value the page itself states for an item; undefined for a proposal, a default or no value. */
+function statedValue(analysis: VacancyAnalysis, item: string): ReviewValue | undefined {
+  const [list, id] = item.split("/");
+  if (list === "requirements") {
+    const requirement = analysis.requirements.find((r) => r.id === id);
+    return requirement?.priority_source === "stated" ? requirement.priority : undefined;
+  }
+  if (item !== "title" && item !== "company" && !FACTS.some((fact) => fact === item)) return undefined;
+  const fact = analysis[item as "title" | (typeof FACTS)[number]];
+  return fact?.origin.kind === "vacancy" ? fact.value : undefined;
+}
+
+/**
+ * The answers that still hold for a replaced vacancy text. Confirmed: only when the new reading gives the same value.
+ * Corrected: kept, and asked again when the page now states something else. Skipped: until there is something new to
+ * answer. An answer about an item that is gone goes too.
+ */
+function reviewOfNewText(review: ReviewEntry[], reading: VacancyAnalysis): ReviewEntry[] {
+  return review.flatMap((entry) => {
+    const value = valueOf(reading, entry.item);
+    if (entry.item === "extraction") return [];
+    if (entry.decision === "skipped") {
+      return value === undefined || value === null || sameValue(value, entry.proposed) ? [entry] : [];
+    }
+    if (value === undefined) return [];
+    if (entry.decision === "confirmed") return sameValue(value, entry.value) ? [entry] : [];
+    const stated = statedValue(reading, entry.item);
+    const changed = stated !== undefined && !sameValue(stated, entry.value) && !sameValue(stated, entry.proposed);
+    return [{ ...entry, page_value: changed ? stated : null }];
+  });
+}
+
+/** The answers inside a broken `analysis.json`, when they can still be read. */
+function salvagedReview(root: string, vacancyId: string, reading: VacancyAnalysis): ReviewEntry[] {
+  try {
+    const text = readFileSync(join(vacancyDir(root, vacancyId), "analysis.json"), "utf8").replace(/^\uFEFF/, "");
+    const { review } = JSON.parse(text) as VacancyAnalysis;
+    return validateAnalysis({ ...reading, review }).review ?? [];
+  } catch {
+    return [];
+  }
+}
+
 /** A field of vacancy.json as a fact. */
 function fieldFact(value: string | null): Fact | null {
   return value === null ? null : { value, origin: { kind: "vacancy", quote: value, date: null } };
@@ -163,13 +227,21 @@ function fieldFact(value: string | null): Fact | null {
 
 /**
  * Accepts the analysis of a vacancy: checks the draft, every quote and every reference, then writes `analysis.json`.
- * Earlier answers of the candidate are kept and applied again.
+ * Earlier answers of the candidate are kept and applied again; after a replaced vacancy text, those that still hold.
+ * A broken `analysis.json` is replaced: it is kept beside the new one, and its answers are used when they can be read.
  */
 export function saveAnalysis(root: string, vacancyId: string, draft: unknown, options: SaveOptions = {}): VacancyAnalysis {
   const vacancy = requireVacancy(root, vacancyId);
   const content = validateDraft("analysis", draft);
   const inputs = inputsToRecord(root, "analysis", vacancyId, options);
-  const previous = readAnalysis(root, vacancyId);
+  let broken = false;
+  let previous: VacancyAnalysis | null = null;
+  try {
+    previous = readAnalysis(root, vacancyId);
+  } catch (error) {
+    if (!isBroken(error)) throw error;
+    broken = true;
+  }
   const sameVacancy = previous !== null && inputChanges(previous.inputs, inputs).length === 0;
 
   const base: VacancyAnalysis = {
@@ -186,18 +258,18 @@ export function saveAnalysis(root: string, vacancyId: string, draft: unknown, op
   // Check the draft alone first, so a violation is about what the step gave.
   validateAnalysis(base, { vacancy });
 
-  const dropped: string[] = [];
-  const review = (previous?.review ?? []).filter(({ item, decision }) => {
-    // A text extracted again is a new text to look at.
-    if (item === "extraction") return sameVacancy;
-    if (valueOf(base, item) !== undefined || decision === "skipped") return true;
-    if (sameVacancy) dropped.push(`/${item.split("/")[0]}: "${item.split("/")[1]}" was answered by the candidate and must be kept`);
-    return false;
-  });
-  if (dropped.length > 0) throw new ContractError("Draft of analysis.json", dropped);
+  const earlier = broken ? salvagedReview(root, vacancyId, base) : (previous?.review ?? []);
+  const review = sameVacancy ? earlier : reviewOfNewText(earlier, base);
+  const dropped = review.filter(({ item, decision }) => valueOf(base, item) === undefined && decision !== "skipped");
+  if (dropped.length > 0) {
+    throw new ContractError(
+      "Draft of analysis.json",
+      dropped.map(({ item }) => `/${item.split("/")[0]}: "${item.split("/")[1]}" was answered by the candidate and must be kept`),
+    );
+  }
 
   const analysis = validateAnalysis(applyReview(base, review), { vacancy });
-  writeJson(join(vacancyDir(root, vacancyId), "analysis.json"), analysis);
+  replaceJson(join(vacancyDir(root, vacancyId), "analysis.json"), analysis, broken);
   return analysis;
 }
 
@@ -211,7 +283,7 @@ export interface VacancyAnswer {
 export interface AnswerOptions {
   /** Defaults to the current time; its UTC day is the date of the answers. */
   now?: Date;
-  /** Settles every other open item: a proposal is confirmed as shown, a missing optional value is skipped. */
+  /** Settles every other open item: a value is confirmed as shown, a missing optional value is skipped. */
   rest?: boolean;
 }
 
@@ -266,7 +338,10 @@ export function answerVacancy(root: string, vacancyId: string, answers: VacancyA
   const date = (options.now ?? new Date()).toISOString().slice(0, 10);
   const violations: string[] = [];
   const entries = all.map(({ item, decision, value }, i): ReviewEntry => {
-    const current = valueOf(analysis, item);
+    const before = analysis.review?.find((entry) => entry.item === item);
+    const now = valueOf(analysis, item);
+    // A skipped item has no value any more; the candidate now answers what was proposed.
+    const current = before?.decision === "skipped" && (now ?? null) === null ? before.proposed : now;
     const fail = (message: string): void => void violations.push(`/${i} (${item}): ${message}`);
     if (all.findIndex((answer) => answer.item === item) < i) fail("answered twice");
     if (current === undefined) fail("the analysis has no such item");
@@ -278,7 +353,10 @@ export function answerVacancy(root: string, vacancyId: string, answers: VacancyA
     else if (decision === "confirmed" && current === null && item !== "extraction") fail("there is no value to confirm");
     else if (decision === "skipped" && /^(title|technical_role|ai_role|requirements\/.*)$/.test(item)) fail("cannot be skipped");
     const kept = decision === "corrected" ? (value ?? null) : decision === "confirmed" ? (current ?? null) : null;
-    return { item, decision, value: kept, date };
+    const proposed = before ? (before.page_value ?? before.proposed) : (current ?? null);
+    // Confirming an own correction again leaves it a correction.
+    const again = decision === "confirmed" && before?.decision === "corrected";
+    return { item, decision: again ? "corrected" : decision, value: kept, proposed, page_value: null, date };
   });
   if (options.rest && !analysis.title && !all.some(({ item }) => item === "title")) {
     violations.push("/ (title): the vacancy has no title, the candidate must give one");

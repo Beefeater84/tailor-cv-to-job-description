@@ -185,6 +185,8 @@
       "item": "industry",
       "decision": "confirmed",
       "value": "E-commerce",
+      "proposed": "E-commerce",
+      "page_value": null,
       "date": "2026-10-23"
     },
     {
@@ -193,12 +195,18 @@
       "value": [
         "B2C"
       ],
+      "proposed": [
+        "B2C"
+      ],
+      "page_value": null,
       "date": "2026-10-23"
     },
     {
       "item": "problems/prob-conversion",
       "decision": "confirmed",
       "value": "Too many customers leave the checkout before they pay.",
+      "proposed": "Too many customers leave the checkout before they pay.",
+      "page_value": null,
       "date": "2026-10-23"
     }
   ]

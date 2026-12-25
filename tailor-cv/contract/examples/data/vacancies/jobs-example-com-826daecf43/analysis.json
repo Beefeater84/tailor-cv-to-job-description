@@ -167,30 +167,40 @@
       "item": "title",
       "decision": "corrected",
       "value": "Frontend Engineer",
+      "proposed": null,
+      "page_value": null,
       "date": "2026-10-23"
     },
     {
       "item": "company",
       "decision": "corrected",
       "value": "Orbit",
+      "proposed": null,
+      "page_value": null,
       "date": "2026-10-23"
     },
     {
       "item": "requirements/req-kubernetes",
       "decision": "confirmed",
       "value": "nice_to_have",
+      "proposed": "nice_to_have",
+      "page_value": null,
       "date": "2026-10-23"
     },
     {
       "item": "seniority",
       "decision": "skipped",
       "value": null,
+      "proposed": null,
+      "page_value": null,
       "date": "2026-10-23"
     },
     {
       "item": "industry",
       "decision": "confirmed",
       "value": "Business software",
+      "proposed": "Business software",
+      "page_value": null,
       "date": "2026-10-23"
     },
     {
@@ -199,12 +209,18 @@
       "value": [
         "B2B"
       ],
+      "proposed": [
+        "B2B"
+      ],
+      "page_value": null,
       "date": "2026-10-23"
     },
     {
       "item": "problems/prob-conversion",
       "decision": "confirmed",
       "value": "Merchants lose orders on the payment pages.",
+      "proposed": "Merchants lose orders on the payment pages.",
+      "page_value": null,
       "date": "2026-10-23"
     }
   ]

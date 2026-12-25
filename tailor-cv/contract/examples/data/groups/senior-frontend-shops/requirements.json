@@ -35,15 +35,15 @@
       "kind": "skill",
       "members": [
         {
+          "vacancy_id": "jobs-example-com-826daecf43",
+          "requirement_id": "req-typescript"
+        },
+        {
           "vacancy_id": "nimbus-shop-senior-frontend-engineer-cb70d32f51",
           "requirement_id": "req-typescript"
         },
         {
           "vacancy_id": "paperlane-frontend-engineer-checkout-76736fabd3",
-          "requirement_id": "req-typescript"
-        },
-        {
-          "vacancy_id": "jobs-example-com-826daecf43",
           "requirement_id": "req-typescript"
         }
       ],
@@ -57,11 +57,11 @@
       "kind": "language",
       "members": [
         {
-          "vacancy_id": "nimbus-shop-senior-frontend-engineer-cb70d32f51",
+          "vacancy_id": "jobs-example-com-826daecf43",
           "requirement_id": "req-english"
         },
         {
-          "vacancy_id": "jobs-example-com-826daecf43",
+          "vacancy_id": "nimbus-shop-senior-frontend-engineer-cb70d32f51",
           "requirement_id": "req-english"
         }
       ],
@@ -75,11 +75,11 @@
       "kind": "skill",
       "members": [
         {
-          "vacancy_id": "nimbus-shop-senior-frontend-engineer-cb70d32f51",
+          "vacancy_id": "jobs-example-com-826daecf43",
           "requirement_id": "req-ab-testing"
         },
         {
-          "vacancy_id": "jobs-example-com-826daecf43",
+          "vacancy_id": "nimbus-shop-senior-frontend-engineer-cb70d32f51",
           "requirement_id": "req-ab-testing"
         }
       ],
@@ -111,11 +111,11 @@
       "kind": "skill",
       "members": [
         {
-          "vacancy_id": "paperlane-frontend-engineer-checkout-76736fabd3",
+          "vacancy_id": "jobs-example-com-826daecf43",
           "requirement_id": "req-graphql"
         },
         {
-          "vacancy_id": "jobs-example-com-826daecf43",
+          "vacancy_id": "paperlane-frontend-engineer-checkout-76736fabd3",
           "requirement_id": "req-graphql"
         }
       ],
@@ -154,6 +154,12 @@
   ],
   "responsibilities": [
     {
+      "value": "Improve the payment pages of the merchants",
+      "vacancy_ids": [
+        "jobs-example-com-826daecf43"
+      ]
+    },
+    {
       "value": "Own the checkout",
       "vacancy_ids": [
         "nimbus-shop-senior-frontend-engineer-cb70d32f51"
@@ -164,34 +170,57 @@
       "vacancy_ids": [
         "nimbus-shop-senior-frontend-engineer-cb70d32f51"
       ]
-    },
-    {
-      "value": "Improve the payment pages of the merchants",
-      "vacancy_ids": [
-        "jobs-example-com-826daecf43"
-      ]
     }
   ],
   "keywords": [
     {
       "term": "TypeScript",
       "vacancy_ids": [
+        "jobs-example-com-826daecf43",
         "nimbus-shop-senior-frontend-engineer-cb70d32f51",
-        "paperlane-frontend-engineer-checkout-76736fabd3",
-        "jobs-example-com-826daecf43"
+        "paperlane-frontend-engineer-checkout-76736fabd3"
       ],
       "requirement_ids": [
         "mreq-typescript"
       ]
     },
     {
+      "term": "English",
+      "vacancy_ids": [
+        "jobs-example-com-826daecf43",
+        "nimbus-shop-senior-frontend-engineer-cb70d32f51"
+      ],
+      "requirement_ids": [
+        "mreq-english"
+      ]
+    },
+    {
       "term": "A/B testing",
       "vacancy_ids": [
-        "nimbus-shop-senior-frontend-engineer-cb70d32f51",
-        "jobs-example-com-826daecf43"
+        "jobs-example-com-826daecf43",
+        "nimbus-shop-senior-frontend-engineer-cb70d32f51"
       ],
       "requirement_ids": [
         "mreq-ab-testing"
+      ]
+    },
+    {
+      "term": "GraphQL",
+      "vacancy_ids": [
+        "jobs-example-com-826daecf43",
+        "paperlane-frontend-engineer-checkout-76736fabd3"
+      ],
+      "requirement_ids": [
+        "mreq-graphql"
+      ]
+    },
+    {
+      "term": "Kubernetes",
+      "vacancy_ids": [
+        "jobs-example-com-826daecf43"
+      ],
+      "requirement_ids": [
+        "mreq-kubernetes"
       ]
     },
     {
@@ -202,16 +231,6 @@
       ],
       "requirement_ids": [
         "mreq-browser-tests"
-      ]
-    },
-    {
-      "term": "English",
-      "vacancy_ids": [
-        "nimbus-shop-senior-frontend-engineer-cb70d32f51",
-        "jobs-example-com-826daecf43"
-      ],
-      "requirement_ids": [
-        "mreq-english"
       ]
     },
     {
@@ -238,38 +257,19 @@
       ]
     },
     {
-      "term": "GraphQL",
-      "vacancy_ids": [
-        "paperlane-frontend-engineer-checkout-76736fabd3",
-        "jobs-example-com-826daecf43"
-      ],
-      "requirement_ids": [
-        "mreq-graphql"
-      ]
-    },
-    {
       "term": "Frontend Engineer",
       "vacancy_ids": [
         "paperlane-frontend-engineer-checkout-76736fabd3"
       ],
       "requirement_ids": null
-    },
-    {
-      "term": "Kubernetes",
-      "vacancy_ids": [
-        "jobs-example-com-826daecf43"
-      ],
-      "requirement_ids": [
-        "mreq-kubernetes"
-      ]
     }
   ],
   "areas_of_work": [
     {
       "value": "Checkout and payments",
       "vacancy_ids": [
-        "nimbus-shop-senior-frontend-engineer-cb70d32f51",
-        "jobs-example-com-826daecf43"
+        "jobs-example-com-826daecf43",
+        "nimbus-shop-senior-frontend-engineer-cb70d32f51"
       ]
     },
     {
@@ -287,31 +287,31 @@
   ],
   "industries": [
     {
+      "value": "Business software",
+      "vacancy_ids": [
+        "jobs-example-com-826daecf43"
+      ]
+    },
+    {
       "value": "E-commerce",
       "vacancy_ids": [
         "nimbus-shop-senior-frontend-engineer-cb70d32f51",
         "paperlane-frontend-engineer-checkout-76736fabd3"
       ]
-    },
-    {
-      "value": "Business software",
-      "vacancy_ids": [
-        "jobs-example-com-826daecf43"
-      ]
     }
   ],
   "market_types": [
+    {
+      "value": "B2B",
+      "vacancy_ids": [
+        "jobs-example-com-826daecf43"
+      ]
+    },
     {
       "value": "B2C",
       "vacancy_ids": [
         "nimbus-shop-senior-frontend-engineer-cb70d32f51",
         "paperlane-frontend-engineer-checkout-76736fabd3"
-      ]
-    },
-    {
-      "value": "B2B",
-      "vacancy_ids": [
-        "jobs-example-com-826daecf43"
       ]
     }
   ],
@@ -320,8 +320,8 @@
       "name": "English",
       "level": "C1",
       "vacancy_ids": [
-        "nimbus-shop-senior-frontend-engineer-cb70d32f51",
-        "jobs-example-com-826daecf43"
+        "jobs-example-com-826daecf43",
+        "nimbus-shop-senior-frontend-engineer-cb70d32f51"
       ]
     }
   ],
@@ -333,11 +333,11 @@
       "text": "Customers leave the checkout before they pay.",
       "members": [
         {
-          "vacancy_id": "nimbus-shop-senior-frontend-engineer-cb70d32f51",
+          "vacancy_id": "jobs-example-com-826daecf43",
           "problem_id": "prob-conversion"
         },
         {
-          "vacancy_id": "jobs-example-com-826daecf43",
+          "vacancy_id": "nimbus-shop-senior-frontend-engineer-cb70d32f51",
           "problem_id": "prob-conversion"
         }
       ]

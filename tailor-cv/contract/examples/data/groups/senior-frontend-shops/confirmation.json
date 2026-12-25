@@ -9,26 +9,42 @@
       "sha256": "30653b47fffbcfacb913ca87d1048d9696089847d6c34a625a66487480256af9"
     },
     {
-      "kind": "vacancy",
+      "kind": "analysis",
       "vacancy_id": "nimbus-shop-senior-frontend-engineer-cb70d32f51",
-      "sha256": "a7c9d31bc6d00f32af62162d4ae2bde18fb76c58d49981abb9fe4d774456c37c"
+      "sha256": "e1cbe1229c1f2f0ef2ff3e9dc1286d27884c6bd5757d9578a7d9fb3f79b6e053"
     },
     {
-      "kind": "vacancy",
+      "kind": "analysis",
       "vacancy_id": "paperlane-frontend-engineer-checkout-76736fabd3",
-      "sha256": "476dd01605a8148645419dfb7f24f9a097fb7ae335fe5083eba52d58ec178001"
+      "sha256": "29964fff25dbf83e684d386459a3714784180190d8f8feba3386f6e899146118"
     },
     {
-      "kind": "vacancy",
+      "kind": "analysis",
       "vacancy_id": "jobs-example-com-826daecf43",
-      "sha256": "4ef41b663ff3b1743300b3e441e540b327612c5776fb5e0bcc5786f6dfa8a6be"
+      "sha256": "33db100a153bf6cee44554eff8b9659a06aea911dbd93278048597587ab8f0f9"
     }
   ],
+  "profile_questions": [
+    {
+      "id": "pq-graphql-use",
+      "unit": "skill-graphql",
+      "field": "evidence",
+      "requirement_id": "mreq-graphql",
+      "period": null,
+      "question": "Where did you use GraphQL?",
+      "decision": "skipped",
+      "answer": null,
+      "date": "2026-10-23"
+    }
+  ],
+  "rerun_allowed": false,
   "items": [
     {
       "item": "problems/mprob-migration",
       "decision": "corrected",
       "answer": "The shop moves to a new frontend while customers keep buying.",
+      "proposed": "The move to a new frontend must not break the shop.",
+      "members": null,
       "sha256": "b0de3f6cf1d55ec881f589e37e6e4ad0b7061bc4a933c466f4027462ec82aba8",
       "date": "2026-10-23",
       "via": "candidate"
@@ -37,6 +53,8 @@
       "item": "target_title",
       "decision": "confirmed",
       "answer": null,
+      "proposed": "Senior Frontend Engineer",
+      "members": null,
       "sha256": "c8119c5e3646c5f423d3d1d9c5ba0b4f1ffa9df16292ddd1ccc18012d3ef7b29",
       "date": "2026-10-23",
       "via": "candidate"
@@ -45,6 +63,8 @@
       "item": "seniority",
       "decision": "confirmed",
       "answer": null,
+      "proposed": "Senior",
+      "members": null,
       "sha256": "f2c916ea2dd784bb6986221197696778b337b06dab75fbeedd06bcd54ac8ff46",
       "date": "2026-10-23",
       "via": "candidate"
@@ -53,6 +73,8 @@
       "item": "problems/mprob-conversion",
       "decision": "confirmed",
       "answer": null,
+      "proposed": "Customers leave the checkout before they pay.",
+      "members": null,
       "sha256": "cdfbf853ef359b53278f3d1339565f5acbeb9553a72a406170c478b5dfdb2e92",
       "date": "2026-10-23",
       "via": "candidate"
@@ -61,7 +83,9 @@
       "item": "requirements/mreq-typescript",
       "decision": "confirmed",
       "answer": null,
-      "sha256": "9b40d17d91017afeca3d9e105aaea5a7bc14cde7d50eacbe90a213d3ceb77e79",
+      "proposed": "TypeScript in production",
+      "members": null,
+      "sha256": "3c70298a74de4e17ef82947c5a8c77705bc43ab576766ce7b5ec418ea55626ae",
       "date": "2026-10-23",
       "via": "candidate"
     },
@@ -69,7 +93,9 @@
       "item": "requirements/mreq-english",
       "decision": "confirmed",
       "answer": null,
-      "sha256": "f277e0e87218e87e974e0205a41bce8b56ad0f0c8462a024f9e12192b2706d55",
+      "proposed": "English at B2 or higher",
+      "members": null,
+      "sha256": "fe38ea6400876f6698bde74186ecec5666e0d561c8ed4d0a68f81c433506243d",
       "date": "2026-10-23",
       "via": "candidate"
     },
@@ -77,7 +103,9 @@
       "item": "requirements/mreq-ab-testing",
       "decision": "confirmed",
       "answer": null,
-      "sha256": "6f661802573a74e8321c2684f82676867ef0e5d8127bfbf124f661406725e092",
+      "proposed": "A/B testing",
+      "members": null,
+      "sha256": "d377221b3790474008ad65032fbaac142b25084b7a720ae7fef91b0afa9a9e1e",
       "date": "2026-10-23",
       "via": "candidate"
     },
@@ -85,7 +113,9 @@
       "item": "requirements/mreq-browser-tests",
       "decision": "confirmed",
       "answer": null,
-      "sha256": "0ebb46bb67a8f7055818ca2b1ce18e72ddacc3659187443fcd0626d96906d5c6",
+      "proposed": "Automated browser tests with Playwright",
+      "members": null,
+      "sha256": "1a6f50174b6671c5ad7dd02a332c7eac10c7cf98ff4f087021905a2d9481842b",
       "date": "2026-10-23",
       "via": "candidate"
     },
@@ -93,7 +123,9 @@
       "item": "requirements/mreq-graphql",
       "decision": "confirmed",
       "answer": null,
-      "sha256": "9cbd0f14f089393d184b3177c720feb8c78a92e61aafb803a72a96197633af9f",
+      "proposed": "GraphQL",
+      "members": null,
+      "sha256": "28e1d68ee0f89db7726c1d43964dbb7c699a9d93161db65874027706cd47954f",
       "date": "2026-10-23",
       "via": "candidate"
     },
@@ -101,7 +133,9 @@
       "item": "requirements/mreq-component-library",
       "decision": "confirmed",
       "answer": null,
-      "sha256": "c39aabdedf49ccb309afb5e208d98073fec3135ce22867e4fb8ebbd654c2ef61",
+      "proposed": "Work on a shared component library",
+      "members": null,
+      "sha256": "b11dcb7f9cd67bb16981741a28ddb227035a53d63a458f1dbd16ad9bee53f168",
       "date": "2026-10-23",
       "via": "candidate"
     },
@@ -109,7 +143,9 @@
       "item": "requirements/mreq-kubernetes",
       "decision": "confirmed",
       "answer": null,
-      "sha256": "0727a942b6016bd40125962183826ef3d20a99653b24f93406ed9002c618becb",
+      "proposed": "Basic Kubernetes",
+      "members": null,
+      "sha256": "74db66c1b866abf2410afc1cfc31e44235931b30faf2a1c653a2734425989d66",
       "date": "2026-10-23",
       "via": "candidate"
     }
