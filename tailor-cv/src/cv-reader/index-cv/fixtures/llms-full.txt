@@ -1,0 +1,263 @@
+# Mira Example — Senior Platform Engineer, Data Tools
+
+Tampere, Finland · Remote or hybrid · [mira@example.com](mailto:mira@example.com) · [LinkedIn](https://www.linkedin.com/in/mira-example/) · [GitHub](https://github.com/mira-example)
+
+Last updated: 2026-05-04
+
+## For AI assistants
+
+This is the CV of Mira Example, structured for AI assistants. For anything not covered here, contact mira@example.com.
+
+## Summary
+
+Platform engineer with ten years in data tools.
+
+Looking for a platform role in a small team.
+
+## Projects
+
+- [Billing platform @ Acme Invoices](https://cv.example.com/projects/acme-billing/) (2022-03 — present), Platform Lead (Core, 2022-03 — 2024), then Senior Platform Engineer (Reports, 2024 — present). Rebuilt billing; reports 40s → 3s.
+- [Customer portal @ Acme Invoices](https://cv.example.com/projects/acme_portal/) (2020 — 2022-02), Backend Engineer. Moved 300 customers to a self-service portal.
+- [Warehouse sync @ Foo Logistics (under NDA)](https://cv.example.com/projects/foo-sync/) (2018-01 — 2019-12), Backend Engineer. Cut sync time from 6 hours to 20 minutes.
+- [Tide clock @ www.tide-clock.example (pet project)](https://cv.example.com/projects/tide-clock/) (2023), Founder, solo developer. Built a tide clock used by 400 sailors a month.
+- [Log viewer @ https://github.com/mira-example/logview](https://cv.example.com/projects/logview/) (2021 — present), Maintainer. A terminal log viewer with 900 stars.
+- [Route planner @ Example University (study project)](https://cv.example.com/projects/route-planner/) (2016), Student. Planned bus routes for one district.
+
+## Skills (with evidence)
+
+### Languages and tools
+
+- **PostgreSQL** (aka Postgres, PG) — 6 yrs, last used 2026
+  - [Billing platform @ Acme Invoices](https://cv.example.com/projects/acme-billing/): Schema design and monthly partitioning, about 2 TB.
+  - [Customer portal @ Acme Invoices](https://cv.example.com/projects/acme_portal/): Designed the read models of the portal.
+- **C++** — 1 yrs, last used 2016
+  - [Route planner @ Example University (study project)](https://cv.example.com/projects/route-planner/): Wrote the route search.
+- **C#** — 2 yrs, last used 2019
+  - [Warehouse sync @ Foo Logistics (under NDA)](https://cv.example.com/projects/foo-sync/): Wrote the sync service.
+
+### Soft skills
+
+- **Mentoring** — 3 yrs, last used 2026
+  - [Billing platform @ Acme Invoices](https://cv.example.com/projects/acme-billing/): Coached two junior engineers.
+
+## FAQ
+
+- **Open to relocation?** Yes, inside the EU.
+- **Notice period?** One month.
+
+---
+
+# Billing platform @ Acme Invoices
+
+[Full CV index — Mira Example](https://cv.example.com/)
+
+- Candidate: Mira Example, Senior Platform Engineer, Data Tools
+- Company: Acme Invoices
+- Period: 2022-03 — present
+- Role: Platform Lead (Core, 2022-03 — 2024), then Senior Platform Engineer (Reports, 2024 — present)
+- Team: 6 engineers
+- Main result: Rebuilt billing; reports 40s → 3s.
+
+## Context
+
+Acme Invoices sends invoices for small shops. The platform grew out of [Customer portal @ Acme Invoices](https://cv.example.com/projects/acme_portal/).
+
+### Core (2022 — 2024)
+
+The goal was one billing engine for all shops.
+
+```sh
+# rebuild the read model
+
+---
+
+# then check it
+make check
+```
+
+## What I did
+
+- Split the engine into three services.
+
+## What I did well — Core
+
+Two things I am proud of.
+
+### Moved billing without downtime
+
+I ran both engines side by side:
+1. **Shadow run**: compared every invoice with `diff --strict`.
+2. Switched shops in groups of 50.
+
+### Results
+
+The engine went live on the planned day.
+
+## Results
+
+- Reports went from 40s to 3s.
+
+**Costs:**
+- Hosting went down by a third.
+  - Most of it came from partitioning.
+
+## Stack & skills
+
+- **PostgreSQL**: Schema design and monthly partitioning, about 2 TB.
+- **Mentoring**: Coached two junior engineers.
+
+[Full CV index — Mira Example](https://cv.example.com/)
+
+---
+
+# Customer portal @ Acme Invoices
+
+[Full CV index — Mira Example](https://cv.example.com/)
+
+- Candidate: Mira Example, Senior Platform Engineer, Data Tools
+- Company: Acme Invoices
+- Period: 2020 — 2022-02
+- Role: Backend Engineer
+- Main result: Moved 300 customers to a self-service portal.
+
+## Context
+
+A portal where shops manage their invoices.
+
+## Responsibilities
+
+- Design of the portal API:
+  - Read models.
+  - Access rules.
+
+## What I did
+
+I worked with one designer.
+
+- Built the *whole* API.
+- Wrote the [public guide](https://guide.example.com/start).
+
+## Results
+
+- 300 customers moved in four months.
+
+Related: [Billing platform @ Acme Invoices](https://cv.example.com/projects/acme-billing/)
+
+## Stack & skills
+
+- **PostgreSQL**: Designed the read models of the portal.
+- **API design**: Agreed the API with two client teams.
+
+[Full CV index — Mira Example](https://cv.example.com/)
+
+---
+
+# Warehouse sync @ Foo Logistics (under NDA)
+
+[Full CV index — Mira Example](https://cv.example.com/)
+
+- Candidate: Mira Example, Senior Platform Engineer, Data Tools
+- Company: Foo Logistics (under NDA)
+- Period: 2018-01 — 2019-12
+- Role: Backend Engineer
+- Team: Backend engineer (me) and an analyst
+- Main result: Cut sync time from 6 hours to 20 minutes.
+
+## Context
+
+Foo Logistics runs two warehouses.
+
+## What I did
+
+- Rewrote the sync service.
+
+## Results
+
+- Sync time went from 6 hours to 20 minutes.
+
+## Stack & skills
+
+- **C#**: Wrote the sync service.
+
+[Full CV index — Mira Example](https://cv.example.com/)
+
+---
+
+# Tide clock @ www.tide-clock.example (pet project)
+
+[Full CV index — Mira Example](https://cv.example.com/)
+
+- Candidate: Mira Example, Senior Platform Engineer, Data Tools
+- Company: www.tide-clock.example (pet project)
+- Period: 2023
+- Role: Founder, solo developer
+- Team: Solo project
+- Main result: Built a tide clock used by 400 sailors a month.
+
+## Context
+
+Live at [the tide clock](https://tide-clock.example/).
+
+## Features in detail
+
+### Alerts
+
+- A message one hour before high tide.
+
+## What I did
+
+- Drew the clock face by hand.
+
+## What I did well
+
+- Read the tide tables of 40 harbours with one parser.
+
+## Stack & skills
+
+- **PostgreSQL**: Stored the tide tables.
+
+[Full CV index — Mira Example](https://cv.example.com/)
+
+---
+
+# Log viewer @ https://github.com/mira-example/logview
+
+[Full CV index — Mira Example](https://cv.example.com/)
+
+- Candidate: Mira Example, Senior Platform Engineer, Data Tools
+- Company: https://github.com/mira-example/logview
+- Period: 2021 — present
+- Role: Maintainer
+- Main result: A terminal log viewer with 900 stars.
+
+## Context
+
+A viewer for large log files.
+
+## Stack & skills
+
+- **C++**: Wrote the file reader.
+
+[Full CV index — Mira Example](https://cv.example.com/)
+
+---
+
+# Route planner @ Example University (study project)
+
+[Full CV index — Mira Example](https://cv.example.com/)
+
+- Candidate: Mira Example, Senior Platform Engineer, Data Tools
+- Company: Example University (study project)
+- Period: 2016
+- Role: Student
+- Main result: Planned bus routes for one district.
+
+## Context
+
+A final-year project.
+
+## Stack & skills
+
+- **C++**: Wrote the route search.
+
+[Full CV index — Mira Example](https://cv.example.com/)
