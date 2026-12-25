@@ -414,8 +414,11 @@ test("amounts with any unit, and numbers in words", () => {
   assert.deepEqual(source("Doubled the use, halved the time"), [0.5, 2, 50, 100]);
   assert.deepEqual(source("three hundred thousand orders, six teams"), [6, 3e5]);
   assert.deepEqual(source("two, three teams"), [2, 3]);
-  assert.deepEqual(values("$2B, $10B, 2.5B"), [[2e9], [1e10], [2.5, 2.5e9]]);
+  assert.deepEqual(values("$2B, $10B, 2.5B"), [[2e9], [1e10], [2.5e9]]);
   assert.deepEqual(values("5FTE, 3GHz, 5Gbps, $5D"), [[5], [3], [5], [5]]);
+  // "5m" may be minutes, "5M" and "5B" are not five.
+  assert.deepEqual(values("5M users, 5B requests"), [[5e6], [5e9]]);
+  assert.deepEqual(source("thirty first-line engineers, twenty second videos"), [1, 2, 20, 30]);
   assert.deepEqual(values("B2B and 3D"), []);
   // The factor belongs to the digits: "5 million" does not give a million too.
   assert.deepEqual(source("5 million users, 40 thousand orders, 10+ million"), [5e6, 1e7, 4e4].sort((a, b) => a - b));
@@ -585,6 +588,9 @@ test("an edit is judged by the words a failure of a section is about", async (t)
   // GEN-08 quotes another bullet: the edit stays.
   const other = await run((cv) => ({ rule: "GEN-08", place: "/experience", quote: cv.experience[0].bullets[0].text, reason: "Weak." }));
   assert.deepEqual([other.reverted, rule(other, "GEN-08").places?.find(({ place }) => place === "/experience")?.result], [null, "fail"]);
+  // GEN-02 had passed on the edited words, but fails for another line.
+  const order = await run((cv) => ({ rule: "GEN-02", place: "cv", quote: cv.summary[0].text, reason: "Another line." }), [{ rule: "GEN-02", place: "cv", result: "pass", quote: "Moved six product teams", reason: "Fine." }]);
+  assert.deepEqual([order.reverted, rule(order, "GEN-02").result], [null, "fail"]);
   // GEN-13 had passed on words the edit took out.
   const problem = "problem:";
   const lost = await run((cv) => ({ rule: "GEN-13", place: problem, quote: cv.summary[0].text, reason: "Does not show it." }), [{ rule: "GEN-13", place: problem, result: "pass", quote: "Moved six product teams", reason: "Shows it." }]);

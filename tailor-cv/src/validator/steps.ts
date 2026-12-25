@@ -257,7 +257,8 @@ function brokenEdits(edits: NonNullable<CvReport["edits"]>, before: CvReport, no
   const broken = new Map<string, string>();
   for (const [key, { places, quote, reason }] of failuresOf(now)) {
     if (old.has(key)) continue;
-    const held = passed.get(key);
+    // Only a check whether something is there rests on the words it passed on.
+    const held = /^\S+ (?:keyword|context|problem|industry|market):/.test(key) ? passed.get(key) : undefined;
     const near = edits.filter(({ place, before: old, after }) => (held && hasQuote(old, held) && !hasQuote(after, held)) || (quote === null ? places.some((at) => at === place || at.startsWith(`${place}/`) || place.startsWith(`${at}/`)) : hasQuote(after, quote)));
     for (const { place } of near) if (!broken.has(place)) broken.set(place, reason);
   }

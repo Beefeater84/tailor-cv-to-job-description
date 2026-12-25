@@ -23,7 +23,7 @@ export function numbersIn(text: string): FoundNumber[] {
     const base = Number(`${digits.replace(/\D/g, "")}${fraction ? `.${fraction}` : ""}`);
     const factor = SCALE[(scale ?? "").toLowerCase()] ?? 1;
     // "1.234" may be a fraction or a thousand, "5m" minutes, metres or millions: both readings are kept.
-    const others = [...(/^\d{1,3}\.\d{3}$/.test(digits) ? [Number(digits) * factor] : []), ...(/^[mb]$/i.test(scale ?? "") && !money ? [base] : [])];
+    const others = [...(/^\d{1,3}\.\d{3}$/.test(digits) ? [Number(digits) * factor] : []), ...(scale === "m" && !money ? [base] : [])];
     return [{ text: whole.trim(), values: [...others, base * factor] }];
   });
 }
@@ -43,7 +43,7 @@ const OTHERS = new Map(
   ] as [string[], number[]][]).flatMap(([words, values]) => words.map((word) => [word, values] as const)),
 );
 
-const SEPARATE = new RegExp(`(?<!\\p{L})(${TENS.join("|")})\\s+(?=(?:${SMALL.slice(1, 10).join("|")})-\\p{L})`, "gu");
+const SEPARATE = new RegExp(`(?<!\\p{L})(${TENS.join("|")})\\s+(?=(?:${SMALL.slice(1, 10).join("|")})-\\p{L}|(?:${ORDINALS.join("|")})(?!\\p{L}))`, "gu");
 
 /** The numbers written in words: "twenty-five", "two million", "a hundred", "third", "doubled". */
 function numberWords(text: string): number[] {
