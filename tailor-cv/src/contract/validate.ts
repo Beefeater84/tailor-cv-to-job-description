@@ -1,34 +1,13 @@
 // Checks a value against the candidate profile contract: the schema in `contract/profile.schema.json`, then the references between objects.
-import { Ajv } from "ajv";
-import type { ErrorObject } from "ajv";
-import addFormatsModule from "ajv-formats";
 import schema from "../../contract/profile.schema.json" with { type: "json" };
+import { compileSchema } from "../json-schema.ts";
 import { ProfileError } from "./error.ts";
 import type { CandidateProfile } from "./types.ts";
 
 /** The JSON Schema of the candidate profile, as stored in `contract/profile.schema.json`. */
 export const PROFILE_SCHEMA = schema;
 
-// ajv-formats is CommonJS with `exports.default`; under NodeNext its default import is typed as the module.
-const addFormats = addFormatsModule as unknown as typeof addFormatsModule.default;
-
-const ajv = new Ajv({ allErrors: true, strict: true, allowUnionTypes: true });
-addFormats(ajv, ["date", "date-time", "email", "uri"]);
-const check = ajv.compile<CandidateProfile>(schema);
-
-// Composite keywords whose failure is already reported by the errors of their branches.
-const SUMMARY_KEYWORDS = new Set(["if", "anyOf"]);
-
-function describe(error: ErrorObject): string {
-  const at = error.instancePath || "/";
-  if (error.keyword === "additionalProperties") {
-    return `${at}: unknown key "${String(error.params.additionalProperty)}"`;
-  }
-  if (error.keyword === "required") return `${at}: missing key "${String(error.params.missingProperty)}"`;
-  if (error.keyword === "const") return `${at}: must be ${JSON.stringify(error.params.allowedValue)}`;
-  if (error.keyword === "enum") return `${at}: must be one of ${JSON.stringify(error.params.allowedValues)}`;
-  return `${at}: ${error.message ?? error.keyword}`;
-}
+const check = compileSchema(schema);
 
 /** Ids of the profile with the path of each, in document order. */
 function collectIds(profile: CandidateProfile): { id: string; at: string }[] {
@@ -102,11 +81,10 @@ function checkReferences(profile: CandidateProfile): string[] {
  * Throws ProfileError listing every violation of the failed step.
  */
 export function validateProfile(value: unknown): CandidateProfile {
-  if (!check(value)) {
-    const errors = (check.errors ?? []).filter((error) => !SUMMARY_KEYWORDS.has(error.keyword));
-    throw new ProfileError(errors.map(describe));
-  }
-  const violations = checkReferences(value);
+  const errors = check(value);
+  if (errors.length > 0) throw new ProfileError(errors);
+  const profile = value as CandidateProfile;
+  const violations = checkReferences(profile);
   if (violations.length > 0) throw new ProfileError(violations);
-  return value;
+  return profile;
 }

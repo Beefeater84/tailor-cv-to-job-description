@@ -35,7 +35,9 @@ export function readIndexCv(text: string, options: { location: string | null; re
     reader: INDEX_CV_READER,
     source: { ...source, source_updated: document.updated, ...estimateSize(normalizeText(text)) },
     extractedBy: "rule",
+    agent: null,
     unmapped,
+    dropped: [],
     warnings,
   });
   return { profile, coverage };

@@ -23,6 +23,7 @@ The agent runs locally on the user's machine (ADR `3-local-agent-playwright-user
 - **Test data (vacancy examples)**: `vacancy-reader/examples/index.yaml` and `vacancy-reader/examples/<site>/<company>-<role>/{expected.md,page.html}`. Layout in `decisions/6-vacancy-reader-module.md`. `expected.md` is the human-reviewed reference extracted vacancy document (Markdown with YAML front matter) that the site rule must reproduce from `page.html` (ADR `10-site-parsing-rule-format`).
 - **Contract validation, vacancy reader**: `ajv` and `ajv-formats` check `vacancy.json` against `vacancy-reader/contract/vacancy.schema.json` (ADR `8-vacancy-output-contract`).
 - **Contract validation, candidate profile**: `ajv` and `ajv-formats` check the profile against `tailor-cv/contract/profile.schema.json`, then code checks the references between objects (ADR `30-candidate-profile-contract`).
+- **PDF text**: `pdfjs-dist` (Mozilla's PDF.js) extracts the text of an uploaded PDF CV in `tailor-cv/src/cv-reader/pdf-cv/`. No OCR.
 - **PDF rendering**: an HTML and CSS template printed with headless Chromium through Playwright, in the module `pdf-creator/` (planned, #61).
 
 ## Database Schema
@@ -40,6 +41,7 @@ vacancy URLs, collected into a group
 
 source CV (llms-full.txt)
   → CV reader: npm run cv:read in tailor-cv/
+    or a PDF: npm run cv:pdf-prepare → the connected agent extracts → npm run cv:pdf-accept
   → data/profile/profile.json (profile contract v1, see tailor-cv/contract/README.md) + coverage.json
 
 vacancy.json
@@ -62,7 +64,7 @@ npm run lint
 npm test
 ```
 
-The writer module `tailor-cv/` has the same checks. `npm test` validates the profile example and the reference checks of the profile contract, and runs the CV reader on a synthetic index CV, offline.
+The writer module `tailor-cv/` has the same checks. `npm test` validates the profile example and the reference checks of the profile contract, and runs the CV reader on a synthetic index CV and on PDFs of invented candidates with a stored agent answer, offline.
 
 ```bash
 cd tailor-cv && npm ci

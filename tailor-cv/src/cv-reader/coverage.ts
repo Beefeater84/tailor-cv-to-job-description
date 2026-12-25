@@ -1,8 +1,9 @@
 // The coverage report of a CV reader: what it found for each block of the profile. The same for every kind of source.
+import type { AgentRun } from "../agent-step/index.ts";
 import type { CandidateProfile, ProfileSource } from "../contract/index.ts";
 
 /** Version of the report, `<major>.<minor>`. */
-export const COVERAGE_VERSION = "1.0";
+export const COVERAGE_VERSION = "1.1";
 
 export type BlockId =
   | "P-01"
@@ -34,7 +35,7 @@ export interface BlockCoverage {
   name: string;
   /**
    * `found`: every field the agent would otherwise ask about has a value. `partial`: the block has facts, but some
-   * fields are empty or a part of the source meant for the block is in `unmapped`. `missing`: no facts at all.
+   * fields are empty or a part of the source meant for the block is in `unmapped` or `dropped`. `missing`: no facts at all.
    */
   status: "found" | "partial" | "missing";
   /** null for a missing block. */
@@ -66,8 +67,12 @@ export interface CoverageReport {
   report_version: typeof COVERAGE_VERSION;
   reader: { name: string; version: string };
   source: SourceCoverage;
+  /** The model and its token use as the agent reported them; null when the reader uses no model. */
+  agent: AgentRun | null;
   blocks: BlockCoverage[];
   unmapped: UnmappedText[];
+  /** What a model returned and the source does not show. It is not in the profile. */
+  dropped: UnmappedText[];
   warnings: string[];
 }
 
@@ -76,7 +81,9 @@ export interface CoverageInput {
   reader: CoverageReport["reader"];
   source: SourceCoverage;
   extractedBy: ExtractedBy;
+  agent: AgentRun | null;
   unmapped: UnmappedText[];
+  dropped: UnmappedText[];
   warnings: string[];
 }
 
@@ -170,10 +177,10 @@ function blockFacts(profile: CandidateProfile): Record<BlockId, { name: string }
 
 /** Builds the coverage report from the profile a reader made and what the reader could not place. */
 export function buildCoverage(input: CoverageInput): CoverageReport {
-  const { profile, reader, source, extractedBy, unmapped, warnings } = input;
+  const { profile, reader, source, extractedBy, agent, unmapped, dropped, warnings } = input;
   const blocks = Object.entries(blockFacts(profile)).map(([id, facts]): BlockCoverage => {
     const block = id as BlockId;
-    const complete = facts.gaps.length === 0 && !unmapped.some((text) => text.block === block);
+    const complete = facts.gaps.length === 0 && ![...unmapped, ...dropped].some((text) => text.block === block);
     const status = facts.empty ? "missing" : complete ? "found" : "partial";
     return {
       block,
@@ -184,5 +191,5 @@ export function buildCoverage(input: CoverageInput): CoverageReport {
       gaps: facts.gaps,
     };
   });
-  return { report_version: COVERAGE_VERSION, reader, source, blocks, unmapped, warnings };
+  return { report_version: COVERAGE_VERSION, reader, source, agent, blocks, unmapped, dropped, warnings };
 }

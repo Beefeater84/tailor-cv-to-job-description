@@ -1,2 +1,5 @@
 # Example snapshots are compared as text; keep stored bytes unchanged.
 vacancy-reader/examples/** -text
+
+# Binary files.
+*.pdf binary

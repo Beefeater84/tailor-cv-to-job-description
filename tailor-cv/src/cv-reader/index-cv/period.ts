@@ -1,5 +1,6 @@
 // Periods and roles of a project section.
 import type { Period } from "../../contract/index.ts";
+import { byMostRecent, compare, monthKey } from "../month.ts";
 
 const MONTH = String.raw`\d{4}(?:-(?:0[1-9]|1[0-2]))?`;
 const PERIOD = String.raw`${MONTH}(?:\s+[—–-]\s+(?:${MONTH}|present))?`;
@@ -7,13 +8,6 @@ const PERIOD_ONLY = new RegExp(String.raw`^(${MONTH})(?:\s+[—–-]\s+(${MONTH}
 const DATED_ROLE = new RegExp(String.raw`^([^()]+?)\s+\((?:[^()]+,\s+)?(${PERIOD})\)$`);
 /** Between roles: "then", or a comma or "and" after the bracket with the dates. */
 const ROLE_SEPARATOR = /(?<=\))\s*[,;]\s*(?:(?:then|and)\s+)?|(?<=\))\s+(?:then|and)\s+|,?\s+then\s+/;
-
-/** A month as a sortable number; a year alone is its first month as a start and its last month as an end. */
-export function monthKey(month: string, edge: "start" | "end"): number {
-  if (month === "present") return Number.POSITIVE_INFINITY;
-  const [year = "0", number = edge === "start" ? "1" : "12"] = month.split("-");
-  return Number(year) * 12 + Number(number);
-}
 
 /** Reads "YYYY[-MM] — YYYY[-MM]", "YYYY[-MM] — present" or one "YYYY[-MM]"; null when it is anything else. */
 export function parsePeriod(text: string): Period | null {
@@ -44,16 +38,6 @@ export function parseRoles(text: string, projectPeriod: Period): { roles: DatedT
     roles.push({ title: match[1], period });
   }
   return { roles: roles.sort(byMostRecent), readable: true };
-}
-
-/** Sorts by end, then by start, the latest first. */
-export function byMostRecent(a: { period: Period }, b: { period: Period }): number {
-  const end = compare(monthKey(b.period.end, "end"), monthKey(a.period.end, "end"));
-  return end || compare(monthKey(b.period.start, "start"), monthKey(a.period.start, "start"));
-}
-
-function compare(a: number, b: number): number {
-  return a === b ? 0 : a < b ? -1 : 1;
 }
 
 /** One period over two that overlap, whatever their order; null when there is time between them. */

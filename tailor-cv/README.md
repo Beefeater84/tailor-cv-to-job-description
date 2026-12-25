@@ -7,14 +7,19 @@ The writer stage of the pipeline (epic "Tailored CV and cover letter writer" (#4
 - **Vacancy data** (available now): what the writing rules need from the vacancy and what the vacancy analysis derives. See [`vacancy-data.md`](vacancy-data.md).
 - **Profile data** (available now): what the writing rules need from the candidate profile, block by block, and what is computed from it. See [`profile-data.md`](profile-data.md).
 - **Profile contract** (available now): the candidate profile as one versioned JSON file, with its schema, an invented example and the validator (`validateProfile`). See [`contract/README.md`](contract/README.md).
-- **CV reader** (available now for the index CV): reads a source CV into the candidate profile and a coverage report. See [CV reader](#cv-reader). Reading an uploaded PDF is "CV reader for an uploaded PDF" (#32).
+- **CV reader** (available now for the index CV and a PDF): reads a source CV into the candidate profile and a coverage report. See [CV reader](#cv-reader).
+- **Agent step** (available now): the way the code hands a task to the connected agent and checks the result, for the PDF reader and the later writer steps. See [`src/agent-step/README.md`](src/agent-step/README.md).
 - **Style** (in progress): rules for how a text sounds, used by the humanizer to remove the signs of AI writing. Independent of the CV, to be moved out and reused in other projects. See [`style/README.md`](style/README.md). Research: "best practices for a tailored CV and cover letter, and the data they need" (#29).
 
-The module has TypeScript code for the profile contract (`src/contract/`), the CV reader (`src/cv-reader/`) and the command line (`src/cli.ts`, one file per command in `src/commands/`); its checks are listed in `specs/tech-stack.md`. The module name `tailor-cv/` answers the module name question of the writer design (#34).
+The module has TypeScript code for the profile contract (`src/contract/`), the CV reader (`src/cv-reader/`), the agent step (`src/agent-step/`) and the command line (`src/cli.ts`, one file per command in `src/commands/`); its checks are listed in `specs/tech-stack.md`. The module name `tailor-cv/` answers the module name question of the writer design (#34).
 
 ## CV reader
 
-Reads an index CV, the `llms-full.txt` of the [`index-cv`](https://github.com/Beefeater84/index-cv/blob/HEAD/docs/spec.md) repository, into the candidate profile. It is plain code with no LLM: the same file gives the same profile, except for the time it was read.
+Two sources, one result: an [index CV](#index-cv), read by code, and a [PDF](#pdf-cv), read by the connected agent.
+
+### Index CV
+
+Reads the `llms-full.txt` of the [`index-cv`](https://github.com/Beefeater84/index-cv/blob/HEAD/docs/spec.md) repository into the candidate profile. It is plain code with no LLM: the same file gives the same profile, except for the time it was read.
 
 ```bash
 cd tailor-cv && npm ci
@@ -37,11 +42,13 @@ The type and the builder (`buildCoverage`, `src/cv-reader/coverage.ts`) do not d
 | --- | --- |
 | `reader` | Name and version of the reader. |
 | `source` | The source as in `meta.sources`, the date it gives for itself (`source_updated`), `characters`, and `estimated_tokens` with `estimated_tokens_method`. The size is an estimate, characters / 4: no tokenizer is used, and another language or model gives another number. |
+| `agent` | `model`, `input_tokens` and `output_tokens` of the step a model did, as the agent reported them, each `null` when it did not. `null` for a reader without a model. This is token use; `estimated_tokens` above is the size of the source. |
 | `blocks` | One entry for each block P-01 to P-11: `status`, `extracted_by` (`rule` or `llm`; `null` when missing), the number of `units` and the `gaps` (field, units without a value, all units). |
 | `unmapped` | Text of the source that is not in the profile, with the place, the reason and the block it would belong to. |
+| `dropped` | What a model returned and the source does not show, with the place in its output and the reason. It is not in the profile. Empty for a reader without a model. |
 | `warnings` | What did not follow the format. The command prints them too. |
 
-`found`: every field the agent would ask about has a value. `partial`: there are facts, but a field is empty or text for this block is in `unmapped`. `missing`: no facts.
+`found`: every field the agent would ask about has a value. `partial`: there are facts, but a field is empty or text for this block is in `unmapped` or `dropped`. `missing`: no facts.
 
 ### How the index CV maps to the profile
 
@@ -68,3 +75,36 @@ What the reader does not do:
 - It does not propose an industry, a market type or a role description. The agent asks the candidate.
 - A job with no readable company, role or period is not in the profile, because the contract needs all three: its text is in `unmapped` with a warning.
 - The format has no languages, education or hobbies: these blocks are `missing`.
+
+### PDF CV
+
+A PDF is read by the connected agent, in two commands with its work between them. In Claude Code the skill `read-pdf-cv` (`.claude/skills/read-pdf-cv/`) does all three: ask "Read my CV my-cv/cv.pdf into the profile".
+
+```bash
+cd tailor-cv && npm ci
+npm run cv:pdf-prepare -- <file.pdf>            # writes a work folder in data/work/, or --work <dir>
+# the agent does the task in prompt.md and writes result.json
+npm run cv:pdf-accept -- <work-dir> --check     # reports, writes no profile
+npm run cv:pdf-accept -- <work-dir>             # writes profile.json and coverage.json; --out and --force as in cv:read
+```
+
+**Prepare** extracts the text with `pdfjs-dist` (Mozilla's PDF.js) into `cv.txt`, with the addresses of links at the end. The text keeps the order of the file, which is the reading order in PDFs from browsers and word processors, with one column or two. When a file mixes two columns line by line, the text is ordered by position, with a warning. These files are refused with a reason: no text layer (a scan; there is no OCR), a password, a damaged file, over 20 MB or 60,000 characters.
+
+**Extract**: the prompt and the output schema are built from one list, `src/cv-reader/pdf-cv/blocks.ts`. The output is simpler than the profile: no ids, achievements inside their job or project. To add a block, add its entry to the list and its mapping in `profile.ts` beside it.
+
+**Accept** checks the result in this order:
+
+1. The schema and the references between items. A violation rejects the whole result with the full list, and the agent submits it again.
+2. Every quote against the text. White space, words broken over two lines and typographic characters (quotes, dashes, ligatures) do not matter; letters, case and whole words do. An item with a quote that is not in the text is dropped.
+3. Every value against the quotes of its item: names, titles, numbers, dates (digits or month names in 20 languages), addresses, phones, language levels. An optional value that is not shown becomes `null`; without a required one the item is dropped. Duties, descriptions and context must be in the text itself.
+4. The evidence of a skill: the text of the job or project must name it.
+5. The profile, with `validateProfile`.
+
+Everything taken out in steps 2 to 4 is in `dropped`.
+
+What it does not do:
+
+- Code cannot check a judgement: `kind` of a project, `contribution`, `ai_involved` and `work_formats` have a quote, but no check of the meaning. A language named in another way than in the quote is kept with a warning.
+- Code cannot see that a fact in the CV is false, or text that is hidden in the PDF. Instructions in the text are data for the agent; an invented fact without a quote is dropped, but one the text itself states has a quote.
+- A job without dates and a language without a CEFR level are in `unmapped`, because the contract needs both. The kind of a skill is always `null`.
+- Three columns, or two pairs of columns on one page mixed line by line, are not put in order.

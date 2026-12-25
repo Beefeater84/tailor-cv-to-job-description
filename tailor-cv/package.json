@@ -9,13 +9,16 @@
   },
   "scripts": {
     "cv:read": "tsx src/cli.ts cv:read",
+    "cv:pdf-prepare": "tsx src/cli.ts cv:pdf-prepare",
+    "cv:pdf-accept": "tsx src/cli.ts cv:pdf-accept",
     "test": "tsx --test \"src/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "lint": "eslint ."
   },
   "dependencies": {
     "ajv": "8.20.0",
-    "ajv-formats": "3.0.1"
+    "ajv-formats": "3.0.1",
+    "pdfjs-dist": "6.5.438"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

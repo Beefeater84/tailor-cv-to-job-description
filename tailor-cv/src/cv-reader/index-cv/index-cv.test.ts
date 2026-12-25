@@ -12,7 +12,7 @@ import type { CandidateProfile } from "../../contract/index.ts";
 import { IndexCvFormatError, readIndexCv } from "./index.ts";
 import type { ReadCv } from "./index.ts";
 import { normalizeText } from "./document.ts";
-import { slugify } from "./ids.ts";
+import { slugify } from "../ids.ts";
 import { itemText, parseBlocks, plainText } from "./markdown.ts";
 import { mergePeriods, parsePeriod, parseRoles } from "./period.ts";
 
