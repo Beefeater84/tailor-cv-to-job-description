@@ -10,7 +10,7 @@ The candidate profile is the only source of facts about the candidate for the CV
 - **Example:** [`examples/profile.example.json`](examples/profile.example.json), an invented candidate.
 - **Code:** `src/contract/`: `validateProfile`, `ProfileError`, `serializeProfile`, `PROFILE_VERSION`, `PROFILE_SCHEMA` and the TypeScript types (`CandidateProfile` and its parts).
 
-Where the profile file is stored is decided in "Profile from the chat" (#48).
+The profile file is `data/profile/profile.json` (ADR `specs/decisions/34-vacancy-groups-and-writer-pipeline.md`).
 
 ## Fields (v1.0)
 

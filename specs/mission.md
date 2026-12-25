@@ -12,7 +12,7 @@ The problem it solves: a generic CV hides the experience that matters for a give
 ## Target Audience
 
 - Primary user: the candidate (the repository owner), applying for jobs.
-- Interaction: the user passes a vacancy URL and receives the PDFs. The interface (CLI, chat, bot, other) is not decided yet.
+- Interaction: the user passes vacancy URLs, groups them and receives a PDF CV per group. The interface is Claude Code for now, with a local page for the groups planned (ADR `decisions/34-vacancy-groups-and-writer-pipeline.md`).
 - Indirect readers of the output: recruiters, hiring managers and ATS systems that read the produced CV and cover letter.
 
 ## Terms

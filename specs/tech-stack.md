@@ -66,7 +66,7 @@ npm test
 
 ## Smoke Tests
 
-None yet. The planned end-to-end check: run the agent on one real vacancy URL and verify that it produces two PDFs, that the CV follows the design sample, and that every fact in the CV can be found in the candidate profile.
+None yet. The planned end-to-end check: run the agent on a group of real vacancy URLs and verify that it produces a PDF CV, that the CV follows the design sample, and that every fact in the CV can be found in the candidate profile.
 
 ## Constraints
 

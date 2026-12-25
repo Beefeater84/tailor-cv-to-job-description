@@ -1,6 +1,6 @@
 # tailor-cv
 
-The writer stage of the pipeline (epic "Tailored CV and cover letter writer" (#4)): it takes the vacancy from the vacancy reader and the candidate profile, and writes a CV and a cover letter tailored to that vacancy. The module holds the files of this epic.
+The writer stage of the pipeline (epic "Tailored CV and cover letter writer" (#4)): it takes a group of one or more vacancies from the vacancy reader and the candidate profile, and writes a CV tailored to the group. The cover letter is optional. The module holds the files of this epic.
 
 - **Sources** (available now): recruiter and career materials the writing rules are based on. See [`sources/README.md`](sources/README.md).
 - **Writing rules** (in progress): how the agent tailors the CV and the cover letter to a vacancy, built from the sources and grouped by section of the tailored CV. Every rule names the sources it comes from. See [`rules/README.md`](rules/README.md).
