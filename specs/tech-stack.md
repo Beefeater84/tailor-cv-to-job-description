@@ -16,7 +16,7 @@ The agent runs locally on the user's machine (ADR `3-local-agent-playwright-user
 
 ## Key Dependencies
 
-- **Default source CV**: `https://cv.tony-m.dev/llms-full.txt`, built and deployed by the `index-cv` repository (`Beefeater84/index-cv`, S3 + CloudFront). Plain text in the llmstxt.org style: summary, projects, skills with evidence. A short index is at `https://cv.tony-m.dev/llms.txt`.
+- **Default source CV**: `https://cv.tony-m.dev/llms-full.txt`, built and deployed by the `index-cv` repository (`Beefeater84/index-cv`, S3 + CloudFront). Plain text in the llmstxt.org style: summary, projects, skills with evidence. Read into the candidate profile by `tailor-cv/src/cv-reader/` with plain code, no LLM and no extra dependency. A short index is at `https://cv.tony-m.dev/llms.txt`.
 - **LLM, vacancy reader**: Anthropic API, Claude Haiku 5.5 (`claude-haiku-5-5`), key `ANTHROPIC_API_KEY` (environment or `vacancy-reader/.env`). Used only as the fallback for a vacancy from a site without a rule (ADR `12-llm-fallback-extraction`).
 - **LLM, writer**: the connected agent under the user's subscription, Claude Code for now. The code of `tailor-cv/` calls no LLM API (ADR `34-vacancy-groups-and-writer-pipeline`).
 - **Vacancy pages**: job description pages on the internet, opened with **Playwright** using the user's browser session (ADR `3-local-agent-playwright-user-session`). Text is extracted with per-site parsing rules (ADR `3-site-parsing-rules-from-examples`): one declarative TypeScript rule per site in `vacancy-reader/rules/<site>.ts`, run on the saved HTML with a static parser (ADR `10-site-parsing-rule-format`). A site without a rule goes to an LLM fallback (ADR `12-llm-fallback-extraction`).
@@ -37,6 +37,12 @@ Main flow, from the project diagram:
 vacancy URLs, collected into a group
   → Vacancy reader: fetch each page, parse it
   → vacancy.json (vacancy contract v1, see vacancy-reader/contract/README.md)
+
+source CV (llms-full.txt)
+  → CV reader: npm run cv:read in tailor-cv/
+  → data/profile/profile.json (profile contract v1, see tailor-cv/contract/README.md) + coverage.json
+
+vacancy.json
   → Writer: + candidate profile (from the source CV, e.g. llms-full.txt ~150 KB, and the candidate's answers in the chat)
             + CV rules
             analysis per vacancy → merged requirements → match → confirmation → writing → validator → humanizer → validator
@@ -56,7 +62,7 @@ npm run lint
 npm test
 ```
 
-The writer module `tailor-cv/` has the same checks. `npm test` validates the profile example and the reference checks of the profile contract.
+The writer module `tailor-cv/` has the same checks. `npm test` validates the profile example and the reference checks of the profile contract, and runs the CV reader on a synthetic index CV, offline.
 
 ```bash
 cd tailor-cv && npm ci

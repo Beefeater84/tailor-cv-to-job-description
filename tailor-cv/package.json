@@ -8,6 +8,7 @@
     "node": ">=24"
   },
   "scripts": {
+    "cv:read": "tsx src/cli.ts cv:read",
     "test": "tsx --test \"src/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "lint": "eslint ."
