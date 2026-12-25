@@ -28,7 +28,9 @@ function coverageOf(change: (profile: CandidateProfile) => void, unmapped: Unmap
       ...estimateSize("text"),
     },
     extractedBy: "llm",
+    agent: { model: null, input_tokens: null, output_tokens: null },
     unmapped,
+    dropped: [],
     warnings: [],
   });
   return Object.fromEntries(blocks.map((block) => [block.block, block]));

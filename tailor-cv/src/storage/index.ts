@@ -1,6 +1,6 @@
 // The storage of `data/`: vacancies, groups and the results of the writer's steps. Every function takes the data root
 // first (`defaultDataRoot()`), so tests and the groups page can use their own.
-export { StorageError, defaultDataRoot, isSafeId, readUnlessBroken } from "./files.ts";
+export { StorageError, defaultDataRoot, isSafeId, readUnlessBroken, writeJsonTogether } from "./files.ts";
 export type { StorageErrorCode } from "./files.ts";
 export {
   readAnalysis,

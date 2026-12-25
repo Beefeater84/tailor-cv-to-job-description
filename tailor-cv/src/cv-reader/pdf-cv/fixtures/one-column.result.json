@@ -1,0 +1,126 @@
+{
+  "agent": { "model": "test-model", "input_tokens": null, "output_tokens": null },
+  "output": {
+    "person": {
+      "name": "Mira Holt",
+      "title": "Frontend Engineer",
+      "level": "Senior",
+      "quotes": ["MIRA HOLT", "Senior Frontend Engineer"]
+    },
+    "search": {
+      "target_roles": [],
+      "apply_locations": [],
+      "relocation": null,
+      "region": "EU",
+      "work_formats": ["remote"],
+      "current_city": "Lisbon, Portugal",
+      "time_zone": null,
+      "quotes": ["Lisbon, Portugal", "Open to remote roles in the EU."]
+    },
+    "contacts": {
+      "phone": "+351 555 010 199",
+      "email": "mira.holt@example.com",
+      "linkedin": "https://www.linkedin.com/in/mira-holt-example",
+      "github": null,
+      "quotes": ["mira.holt@example.com · +351 555 010 199", "https://www.linkedin.com/in/mira-holt-example"]
+    },
+    "jobs": [
+      {
+        "ref": "job1",
+        "company": "Northwind Logistics",
+        "industry": null,
+        "market_types": [],
+        "roles": [
+          {
+            "title": "Senior Frontend Engineer",
+            "period": { "start": "2021-03", "end": "present" },
+            "description": null,
+            "duties": [
+              "Lead the front-end of the dispatcher console, a TypeScript and React application for 1,200 dispatchers.",
+              "Review code of a team of four engineers."
+            ],
+            "quotes": ["Mar 2021 – Present\nSenior Frontend Engineer"]
+          }
+        ],
+        "projects": [],
+        "achievements": [
+          {
+            "result": "Cut the page load time by 35%",
+            "number": "35%",
+            "number_context": null,
+            "measure": "page load time",
+            "contribution": null,
+            "own_part": null,
+            "how": "moving the route table to server-side rendering and streaming the reference data",
+            "ai_involved": null,
+            "quotes": [
+              "Cut the page load time by 35% by moving the route table to server-side rendering and streaming the reference data."
+            ]
+          }
+        ],
+        "quotes": ["Northwind Logistics"]
+      },
+      {
+        "ref": "job2",
+        "company": "Blue Fern Studio",
+        "industry": null,
+        "market_types": [],
+        "roles": [
+          {
+            "title": "Frontend Developer",
+            "period": { "start": "2018-06", "end": "2021-02" },
+            "description": null,
+            "duties": ["Built online shops for small retailers with Vue and Node.js."],
+            "quotes": ["06/2018 – 02/2021", "Frontend Developer"]
+          }
+        ],
+        "projects": [],
+        "achievements": [],
+        "quotes": ["Blue Fern Studio"]
+      }
+    ],
+    "projects": [
+      {
+        "ref": "project1",
+        "name": "Tide Tables",
+        "kind": "open_source",
+        "context": "a command line tool that prints tide times",
+        "period": { "start": "2020", "end": "2020" },
+        "result": null,
+        "link": "https://github.com/mira-holt-example/tide-tables",
+        "achievements": [],
+        "quotes": [
+          "Tide Tables (open source, 2020): a command line tool that prints tide times. https://github.com/mira-holt-example/tide-tables"
+        ]
+      }
+    ],
+    "period_notes": [],
+    "skills": [
+      { "name": "TypeScript", "used_in": ["job1"], "quotes": ["TypeScript, React, Vue, Node.js, GraphQL"] },
+      { "name": "Vue", "used_in": ["job2"], "quotes": ["TypeScript, React, Vue, Node.js, GraphQL"] },
+      { "name": "GraphQL", "used_in": [], "quotes": ["TypeScript, React, Vue, Node.js, GraphQL"] }
+    ],
+    "languages": [
+      { "name": "Portuguese", "level": "native", "quotes": ["Portuguese (native)"] },
+      { "name": "English", "level": "C1", "quotes": ["English (C1)"] },
+      { "name": "Spanish", "level": null, "quotes": ["Spanish (fluent)"] }
+    ],
+    "qualifications": [
+      {
+        "title": "MSc in Computer Science",
+        "institution": "University of Porto",
+        "year": "2018",
+        "quotes": ["MSc in Computer Science, University of Porto, 2018"]
+      }
+    ],
+    "certifications": [],
+    "hobbies": [],
+    "unmapped": [
+      {
+        "block": null,
+        "reason": "the summary has no block",
+        "text": "Frontend engineer who makes slow products fast."
+      }
+    ]
+  }
+}

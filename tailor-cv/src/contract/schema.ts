@@ -6,9 +6,6 @@ import addFormatsModule from "ajv-formats";
 // ajv-formats is CommonJS with `exports.default`; under NodeNext its default import is typed as the module.
 const addFormats = addFormatsModule as unknown as typeof addFormatsModule.default;
 
-const ajv = new Ajv({ allErrors: true, strict: true, allowUnionTypes: true });
-addFormats(ajv, ["date", "date-time", "email", "uri"]);
-
 // Composite keywords whose failure is already reported by the errors of their branches.
 const SUMMARY_KEYWORDS = new Set(["if", "anyOf"]);
 
@@ -49,8 +46,13 @@ export function consumerSchema(schema: SchemaObject): SchemaObject {
   return relaxed;
 }
 
-/** Returns the check of a schema: every violation of a value, an empty list when it matches. */
+/**
+ * Returns the check of a schema: every violation of a value, an empty list when it matches. Each schema is compiled on
+ * its own, so two with the same `$id`, or one inside another, do not collide.
+ */
 export function compileSchema(schema: SchemaObject): (value: unknown) => string[] {
+  const ajv = new Ajv({ allErrors: true, strict: true, allowUnionTypes: true });
+  addFormats(ajv, ["date", "date-time", "email", "uri"]);
   const check = ajv.compile(schema);
   return (value) => {
     if (check(value)) return [];

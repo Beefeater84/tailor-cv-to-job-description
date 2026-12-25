@@ -21,7 +21,7 @@ export function slugify(text: string, words = 8): string {
 export class IdAllocator {
   readonly #used = new Set<string>();
 
-  next(prefix: "job" | "prj" | "ach" | "skill", slug: string): string {
+  next(prefix: "job" | "prj" | "ach" | "skill" | "note", slug: string): string {
     const base = `${prefix}-${slug}`;
     let id = base;
     for (let n = 2; this.#used.has(id); n++) id = `${base}-${n}`;

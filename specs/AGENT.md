@@ -28,6 +28,7 @@ Add a row for each module or doc area when it appears (writer, PDF creator, CV r
 | The vacancy contract (`vacancy.json`) or the input of the writer | `vacancy-reader/contract/README.md`, `decisions/8-vacancy-output-contract.md` |
 | The candidate profile contract (`profile.schema.json`), its validator or a producer of the profile | `tailor-cv/contract/README.md`, `decisions/30-candidate-profile-contract.md`, `tailor-cv/profile-data.md` |
 | The CV reader (`tailor-cv/src/cv-reader/`), its coverage report or the `tailor-cv` command line | `tailor-cv/README.md` ("CV reader"), `tailor-cv/contract/README.md`; for the index CV also `docs/spec.md` in the `Beefeater84/index-cv` repository |
+| A step the connected agent runs (prompt, work folder, accept) in `tailor-cv/src/agent-step/` | `tailor-cv/src/agent-step/README.md`, `decisions/34-vacancy-groups-and-writer-pipeline.md` |
 | Vacancy groups, the writer's steps, `data/`, the tailored CV contract (`cv.json`), or who runs an LLM step | `decisions/34-vacancy-groups-and-writer-pipeline.md`, `tailor-cv/contract/writer.md` |
 | `pdf-creator/`, the layout of the CV or the PDF report contract (`pdf-report.json`) | `pdf-creator/README.md`, `pdf-creator/contract/README.md`; the LAYOUT rules in the comments of the epic "PDF creator" (#5) |
 | Checking or scoring a tailored CV, `report.json`, the humanizer | `decisions/43-validator-checks-and-score.md` |

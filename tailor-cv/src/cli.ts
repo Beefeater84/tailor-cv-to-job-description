@@ -1,6 +1,8 @@
 // tailor-cv CLI. Run with tsx, e.g. `npm run cv:read -- <url-or-path>`.
 import { UsageError } from "./commands/command.ts";
 import type { Command } from "./commands/command.ts";
+import { cvPdfAccept } from "./commands/cv-pdf-accept.ts";
+import { cvPdfPrepare } from "./commands/cv-pdf-prepare.ts";
 import { cvRead } from "./commands/cv-read.ts";
 import { vacancyAdd } from "./commands/vacancy-add.ts";
 import { vacancyList } from "./commands/vacancy-list.ts";
@@ -24,6 +26,8 @@ import { cvSave } from "./commands/cv-save.ts";
 
 const COMMANDS: Command[] = [
   cvRead,
+  cvPdfPrepare,
+  cvPdfAccept,
   vacancyAdd,
   vacancyList,
   vacancyAnswer,
