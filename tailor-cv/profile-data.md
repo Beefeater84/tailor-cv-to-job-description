@@ -2,7 +2,7 @@
 
 What the writer needs from the candidate profile, based on the **Needs**, **Rule**, **Check** and **Limits** fields of the rule cards in [`rules/`](rules/README.md). It is the checklist of the CV reader and of the agent's questions to the candidate: for each block, what it holds, which rules use it, whether the tailored CV needs it, and what happens when it is missing. Task: "Candidate profile data the writing rules need" (#41). The decisions behind it are in `specs/decisions/42-vacancy-analysis-input.md`. The vacancy side is in [`vacancy-data.md`](vacancy-data.md).
 
-Terms (source CV, candidate profile, tailored CV) are defined in `specs/mission.md`. The machine-readable form of these blocks (ids, origins, links, validation) is the profile contract in [`contract/README.md`](contract/README.md), decided in "Candidate profile contract" (#30). Where the profile file is stored is decided in "Profile from the chat" (#48).
+Terms (source CV, candidate profile, tailored CV) are defined in `specs/mission.md`. The machine-readable form of these blocks (ids, origins, links, validation) is the profile contract in [`contract/README.md`](contract/README.md), decided in "Candidate profile contract" (#30). The profile file is `data/profile/profile.json` (ADR `specs/decisions/34-vacancy-groups-and-writer-pipeline.md`).
 
 ## Principles
 

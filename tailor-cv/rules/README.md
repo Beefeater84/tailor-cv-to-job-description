@@ -1,6 +1,6 @@
 # rules
 
-The writing rules of the CV writer: how the agent tailors a CV and a cover letter to one vacancy. They are built from the materials in [`../sources/`](../sources/README.md), and every rule names the sources it comes from.
+The writing rules of the CV writer: how the agent tailors a CV to a group of vacancies or to one vacancy, and a cover letter to one vacancy. They are built from the materials in [`../sources/`](../sources/README.md), and every rule names the sources it comes from.
 
 These rules describe how the agent writes. They are not project decisions: ADRs, feature descriptions and other decisions about this project live in `specs/`.
 
@@ -8,7 +8,7 @@ The format below is a draft. It is tried on the first sources and changed as the
 
 ## Who uses the rules
 
-`tailor-cv` works in four steps, in this order; each reads the rules in its own way.
+Four roles of `tailor-cv` use the rules, each in its own way. The full order of the steps, with the merge, the match, the confirmation and the second run of the validator after the humanizer, is in `specs/decisions/34-vacancy-groups-and-writer-pipeline.md`.
 
 | Step | Does | Uses |
 |---|---|---|

@@ -114,12 +114,12 @@ npm ci
 ## How the full agent will work
 
 ```
-vacancy URL
-  → Vacancy reader   → description, requirements, source_url
-  → Writer           + your full CV
-                     + CV and cover letter rules
-                     + CV design sample
-  → PDF creator      → CV.pdf, cover-letter.pdf
+vacancy URLs, collected into a group
+  → Vacancy reader   → vacancy.json for each vacancy
+  → Writer           + your profile (from your full CV)
+                     + CV rules
+  → PDF creator      + CV design sample
+                     → CV.pdf for the group
 ```
 
 ## Project docs

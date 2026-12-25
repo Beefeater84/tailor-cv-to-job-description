@@ -106,6 +106,6 @@ Each item: what it is, the rules that use it, where it comes from, whether the t
 - New fields the writer needs: none. Seniority is derived in the analysis (V-02); a seniority field would only make it more reliable. Location, work format and compensation (#39) serve comparing and filtering vacancies, not the writer.
 - The split of the vacancy text into responsibilities and requirements is done in the analysis (V-05, V-06), not as contract fields.
 
-## Not decided yet
+## Group of vacancies
 
-- **Job family mode** (3–5 vacancies of one role, GEN-02): how the candidate gives the group, how the items are merged, and which artifact the analysis saves for the writer and for a later session. Decided in the writer design (#34), see the open question "Input of the writer" in `rules/general.md`. A starting point: requirements shared by all vacancies first, then the others (GEN-02); keywords and languages as a union; problems merged; the flags by majority; one question to the candidate per group, not per vacancy.
+The analysis is done per vacancy. For a group (GEN-02) the items are merged: requirements that mean the same become one, with the number of vacancies that ask for it; those that more vacancies ask for come first, and with equal numbers must-have before nice-to-have. Keywords and languages are a union, the problems are merged, the flags (V-11, V-12) go by majority. The candidate is asked once per group. The decision: `specs/decisions/34-vacancy-groups-and-writer-pipeline.md`.
