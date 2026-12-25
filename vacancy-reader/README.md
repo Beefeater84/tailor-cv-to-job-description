@@ -4,6 +4,7 @@ The vacancy reader stage of the pipeline: it takes a vacancy URL and turns it in
 
 - **Fetching** (available now): open a vacancy page in headless Chromium and save the rendered HTML.
 - **Parsing** (available now): site rules that extract the vacancy from a fetched or saved page into the extracted vacancy document, and an LLM fallback for a site without a rule. See [`rules/README.md`](rules/README.md).
+- **Runs page** (available now): a local, read-only web page with all fetch runs, `npm run ui`. See [below](#npm-run-ui----flags).
 - **Output contract** (available now): `vacancy.json`, the versioned data format the next stages read. See [`contract/README.md`](contract/README.md).
 
 The stack is TypeScript on Node 24 with npm and Playwright (`specs/decisions/6-typescript-node-stack.md`). The module layout is described in `specs/decisions/6-vacancy-reader-module.md`.
@@ -91,6 +92,36 @@ Prints the job's `status.json`. A `succeeded` job always has `extraction`: `runn
 
 Lists all jobs, newest first, one line each: `<id>  <status>  <url>`.
 
+### `npm run ui -- [flags]`
+
+Starts the runs page, a local read-only web server, and prints its address. Open it in a browser and stop the server with Ctrl+C.
+
+```bash
+npm run ui
+# Runs page: http://127.0.0.1:4780/
+# Runs folder: C:\...\vacancy-reader\runs
+# Press Ctrl+C to stop.
+```
+
+| Flag | Environment variable | Default | Meaning |
+| --- | --- | --- | --- |
+| `--port <port>` | `VACANCY_READER_UI_PORT` | `4780` | Port to listen on; `0` takes any free port. A taken port is an error (exit code 1). |
+| `--runs <folder>` | `VACANCY_READER_UI_RUNS_DIR` | `runs/` of the module | Runs folder to show. A relative path starts at `vacancy-reader/`. Only the page uses it: `fetch` always writes to `runs/`. |
+
+A flag wins over the environment variable. The variables can also be set in `vacancy-reader/.env`.
+
+**The list.** Every run shows its status, full URL, site, whether the site has a rule, how the vacancy was extracted, the creation date (local time) and a link to its files. Runs are newest first, either grouped by site (the site with the newest run first) or as one flat list. The filters are by status (several can be chosen) and "Sites without a rule", which shows the rules to add next. View and filters are kept in the URL (`?view=flat&status=failed,crashed&rule=none`), so a view can be reloaded or opened in another tab.
+
+- `crashed` is computed as in `npm run status`.
+- `unreadable` exists only on this page: `status.json` is broken. Site and date then come from the job id.
+- The rule flag is `extraction.has_rule` of the run. A run whose extraction did not get to the rule lookup (it did not run, is still running or stopped before) shows whether the site has a rule now. "No rule (added since)" means that the run had no rule, but the site has one now.
+
+**The run page** (`/runs/<job-id>`) shows the details with the full error, the folder path with a copy button, and the files of the folder. Every file opens as plain text; `page.html` is a third-party page and is never rendered.
+
+Both pages ask the server for changes every 2 seconds, so a run that starts or finishes shows up without a reload.
+
+**Security.** The server listens on `127.0.0.1` only, answers only `GET` and `HEAD`, never writes, and refuses a request whose `Host` is not `127.0.0.1:<port>` or `localhost:<port>` (DNS rebinding). Data from the run folders is untrusted: it enters the page only as text, and only `http` and `https` URLs become links. Code: `src/ui/`, with the browser files in `src/ui/public/` (plain HTML, CSS and JS, no build step). Decision: `specs/decisions/18-runs-page-local-server.md`.
+
 ### `npm run match -- <url>`
 
 Tells which site a vacancy URL belongs to and which rule file applies. It looks at the host only (lower case, `www.` stripped), does not open the page and does not run the rule.
@@ -163,7 +194,7 @@ Runs the rule tests with `node:test`: one test per example in `examples/index.ya
 | `http_error` | The server answered 4xx or 5xx. `page.html` is still saved. |
 | `timeout` | Navigation or `--wait-for` timed out. `page.html` holds whatever had loaded, if anything. |
 | `failed` | Navigation or browser error (for example, DNS failure). The message is in `error`. |
-| `crashed` | Reported by `status` and `jobs` only: the job is stored as `queued` or `running`, but its worker is gone (or never started within 60 seconds). The same word is used for a dead extraction, see `extraction.status` below; it is never stored. |
+| `crashed` | Reported by `status`, `jobs` and the runs page only: the job is stored as `queued` or `running`, but its worker is gone (or never started within 60 seconds). The same word is used for a dead extraction, see `extraction.status` below; it is never stored. |
 
 ## `runs/` layout
 

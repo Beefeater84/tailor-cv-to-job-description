@@ -6,6 +6,7 @@ Each choice below is recorded as an ADR in `specs/decisions/` when it is made, a
 
 - Language: TypeScript. Runtime: Node 24. Package manager: npm (ADR `6-typescript-node-stack`).
 - Browser automation: Playwright, headless Chromium.
+- Vacancy reader runs page: `node:http` server bound to 127.0.0.1, with plain HTML, CSS and browser JS, no framework and no build step (ADR `18-runs-page-local-server`).
 - Each pipeline stage is its own top-level module with its own `package.json`. The vacancy reader is `vacancy-reader/` (ADR `6-vacancy-reader-module`). The writer is `tailor-cv/`.
 - Open: agent SDK or framework, and the form of the agent (standalone app, Claude Code skill, hosted service).
 

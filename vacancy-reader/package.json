@@ -15,6 +15,7 @@
     "match": "tsx src/cli.ts match",
     "extract": "tsx src/cli.ts extract",
     "rules:check": "tsx src/cli.ts rules:check",
+    "ui": "tsx src/cli.ts ui",
     "test": "tsx --test \"src/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "lint": "eslint ."
