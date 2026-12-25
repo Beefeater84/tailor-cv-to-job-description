@@ -19,15 +19,17 @@ A rule is checked as a whole or place by place. A place is a bullet, a job, a sk
 |---|---|---|
 | `pass` | the Check holds | 1 |
 | `fail` | the Check does not hold, and the profile has what is needed to fix it | 0 |
-| `missing_fact` | the profile lacks the fact, and the candidate was asked and did not give it | 0 |
-| `not_asked` | the profile lacks the fact, and there is no record of the question | 0 |
+| `missing_fact` | the Check does not hold because the profile lacks the fact, and the candidate was asked and did not give it | 0 |
+| `not_asked` | the Check does not hold because the profile lacks the fact, and there is no record that the candidate was asked | 0 |
 | `not_applicable` | the vacancies and the profile give the rule nothing to work on, for example SKILL-03 when no vacancy names a language | left out |
 | `overridden` | the candidate overrode the rule here after a warning (GEN-10) | left out, listed in the report |
 | `pending` | needs the rendered file, which does not exist yet | left out until then |
 
 - `not_applicable` is decided from the vacancies and the profile, never from what is absent in the CV. A CV gains nothing by leaving a section out.
-- A rule with places has the share of its counted places that pass. It is shown as `partial` when some pass and some do not. Only rules with a place can be `partial`.
-- Only places with `fail` go back to the writer. `not_asked` goes to the candidate as a question. `missing_fact` goes nowhere: rewriting cannot fix it.
+- A rule with places has the share of its counted places that pass. It is shown as `partial` when some pass and some do not. Only rules with a place can be `partial`; GEN-05 is the one exception, and its `partial` counts 0.5.
+- A test of the whole CV or of a whole section inside a rule with places makes the whole rule `fail`: the order of the skills in GEN-12, the total of STYLE-01, the position of the section in SKILL-01.
+- Where asking the candidate satisfies the Check of a card (EXP-04, GAP-01, GEN-13), a recorded question is a `pass`, whatever the answer.
+- Only places with `fail` go back to the writer. `not_asked` is shown to the candidate as a question with the report and does not stop the run. `missing_fact` goes nowhere: rewriting cannot fix it.
 - An override covers the places that cite its `refs` or, without refs, the places the agent matches to its `subject`. The rest of the rule is judged as usual.
 - The candidate's skipped questions are recorded, also those about the profile, each with its date and the unit or field it asked for. `confirmation.json` gets these items in #58.
 
@@ -80,12 +82,12 @@ That the CV says nothing the profile does not hold is checked before any rule. C
 3. The PDF is made and the `pending` checks get their results. When a line count or the first page fails, the writer gets the measured excess once, and steps 1 to 3 run for the changed texts without a further return from step 3.
 4. What still fails is in the report.
 
-This narrows ADR 34 in two points: a `blocked` CV gets no PDF, and there is one return after the PDF.
+This changes ADR 34 in three points: a `blocked` CV gets no PDF, there is one return after the PDF, and `confirmation.json` also records the questions about the profile that the candidate skipped.
 
 ### Over-optimization (GEN-12)
 
 - **Backing:** each term of the vacancy in the CV cites a profile unit or a recorded confirmation. Code.
-- **Context:** each must-have term in the CV (its `priority` in `requirements.json`), except languages, is used in an experience bullet or a project. Code finds the term and its known variants; the agent decides when only the meaning matches.
+- **Context:** each term in the CV that comes from a must-have requirement (`priority` in `requirements.json`) of the kind `skill` or `competency` is used in an experience bullet or a project. Code finds the term and its known variants; the agent decides when only the meaning matches.
 - **Own words:** a run of 8 or more words in a row inside one text, that is also in a vacancy of the group, fails. Skills and competencies are not checked for this. Case and punctuation are ignored. Names of technologies, job titles and the vacancy's keywords count as one word each. Code.
 - **Order:** the skills fail when five or more stand next to each other in the CV and also next to each other, in the same order, among the skills of one vacancy. An order that follows from how many vacancies ask for each skill is not a failure. Code.
 
@@ -111,6 +113,6 @@ They are first guesses. #59 tries them on real CVs, locally, and changes the fil
 ## Consequences
 
 - `report.json` holds the result of each rule with its evidence, both scores, the verdict and the hash of the `cv.json` it judged.
-- The humanizer gets texts and the style rules only. It does not see the CV rules or the score, so `style/` stays reusable.
+- The humanizer gets the texts, the style rules and the style findings only. It does not see the CV rules or the score, so `style/` stays reusable.
 - A new card needs an entry in the table above in code. A test fails when a card has no check.
 - The open questions "Mirroring the vacancy" and "Region and the balance of the readers" of `tailor-cv/rules/general.md` are answered here with first values.
