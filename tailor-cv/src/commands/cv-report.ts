@@ -1,6 +1,9 @@
 // `cv:report`: show the last check of the CV of a group.
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import type { ReportPlace } from "../contract/index.ts";
-import { StorageError, groupStatus, readReport } from "../storage/index.ts";
+import { groupDir } from "../storage/files.ts";
+import { StorageError, groupStatus, readPdfReport, readReport } from "../storage/index.ts";
 import { printStep, storageCommand } from "./storage-command.ts";
 
 function line(rule: string, { place, quote, reason, result }: ReportPlace): string {
@@ -16,6 +19,9 @@ export function printReport(root: string, groupId: string): void {
   console.log(`verdict: ${verdict}${preliminary ? " (preliminary: some checks need the PDF)" : ""}`);
   console.log(`score: CV rules ${shown(scores.cv)}, style ${shown(scores.style)} (from 0 to 100, to compare versions of this CV only)`);
   console.log(`repairs: writer ${rounds.writer}, humanizer ${rounds.humanizer}, after the PDF ${rounds.after_pdf}`);
+  if (existsSync(join(groupDir(root, groupId), "CV.pdf")) && readPdfReport(root, groupId) === null) {
+    console.log("CV.pdf in the folder of the group is not a print of this CV: do not send it.");
+  }
   const print = (title: string, lines: string[]): void => {
     if (lines.length > 0) console.log(`${title}:\n${lines.join("\n")}`);
   };

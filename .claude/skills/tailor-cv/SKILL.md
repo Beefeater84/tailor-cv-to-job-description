@@ -119,7 +119,7 @@ Follow `next` without a stop for the candidate. Code counts the rounds, so the l
 | `next` | Do |
 |---|---|
 | `check` | `cv:check`. **Do not judge your own text**: when it writes a work folder, start a subagent for it (Agent tool, a fresh one, not a fork). Tell it only: the path of the folder, to read `prompt.md` and every file there and do the task from them alone, to write `result.json`, and to run `npm run step:accept -- "<folder>"` in `tailor-cv/` until it is accepted, five times at most. Say nothing about the CV and what you think of it. When you cannot start one, judge it yourself and say so in the report. |
-| `rewrite` | `cv:prepare --from-report`: correct the named places, as the writer. A finding that needs a fact the profile does not have goes into `unchanged`: never invent one to get a pass. |
+| `rewrite` | `cv:prepare --from-report`: correct the named places, as the writer. A finding that needs a fact the profile does not have goes into `unchanged` with its `id`: never invent one to get a pass. |
 | `humanize` | `cv:humanize`: change the wording of the named texts, not what they say. |
 | `pdf` | The printed command makes `CV.pdf` and `pdf-report.json` (run `npm ci` and `npm run setup` in `pdf-creator/` first when `node_modules` is missing). Then ask `group:status` again. |
 | `blocked` | Repairs are used up and a text still says more than the profile. No PDF. Show the candidate the text and what is missing, and ask: give the fact, or take the line out. |
@@ -129,7 +129,7 @@ After an answer to a question of the report: a new fact goes into the profile (`
 
 **Report** to the candidate, in their language, after `npm run cv:report -- <group-id>`:
 
-1. Where the CV is: `groups/<group-id>/CV.pdf`, or why there is none.
+1. Where the CV is: `groups/<group-id>/CV.pdf`, or why there is none. When `cv:report` says that the file is not a print of this CV, say so.
 2. The verdict in plain words. The score only compares versions of this CV: it is not a chance of an interview. Leave it out when there is nothing to compare it with.
 3. What still fails, the heaviest first, and the questions for the candidate, joined where they are about one thing.
 4. The summary and the first bullets; which wanted requirements the CV shows and which gaps stay; what changed since the last CV when there was one (the previous one is in `history/`).

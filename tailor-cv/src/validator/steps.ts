@@ -48,6 +48,8 @@ interface CheckMeta extends WriterMeta {
   cv: string;
   /** Hash of the open questions: another set means other cards or other answers of the candidate. */
   questions: string;
+  /** Hash of what the candidate had been asked. */
+  asked: string;
 }
 
 interface HumanizeMeta extends WriterMeta {
@@ -98,6 +100,8 @@ interface State {
   groupId: string;
   cv: TailoredCv;
   cvHash: string;
+  /** What the candidate had been asked when the verdicts were made. */
+  askedHash: string;
   context: CheckContext;
   cards: RuleCard[];
   checks: PlannedCheck[];
@@ -132,9 +136,10 @@ function load(root: string, groupId: string): State {
   const cv = readCv(root, groupId) as TailoredCv;
   const previous = readUnlessBroken(() => readReport(root, groupId));
   // An answer of the candidate can change only what a missing fact has decided.
-  const asked = previous?.questions_sha256 === questionsHash(readConfirmation(root, groupId));
+  const askedHash = questionsHash(readConfirmation(root, groupId));
+  const asked = previous?.questions_sha256 === askedHash;
   const verdicts = (previous?.verdicts ?? []).filter(({ result }) => asked || !["not_asked", "missing_fact"].includes(result));
-  return { groupId, cv, cvHash: cvFileHash(root, groupId) as string, previous, verdicts, ...plan(root, groupId, cv, cvDraft(cv)) };
+  return { groupId, cv, cvHash: cvFileHash(root, groupId) as string, askedHash, previous, verdicts, ...plan(root, groupId, cv, cvDraft(cv)) };
 }
 
 const openQuestions = ({ checks, verdicts }: State): Question[] => checks.flatMap(({ question }) => (question && !verdictFor(question, verdicts) ? [question] : []));
@@ -163,7 +168,7 @@ export async function prepareCheck(root: string, groupId: string, options: Prepa
   const { requirements, match, profile } = context;
   return prepareWriterStep(root, checkStep(checkInstructions(cards, questions)), {
     ...options,
-    meta: { id: groupId, inputs: stepInputs(root, "cv", groupId), cv: state.cvHash, questions: setOf(questions) },
+    meta: { id: groupId, inputs: stepInputs(root, "cv", groupId), cv: state.cvHash, questions: setOf(questions), asked: state.askedHash },
     inputs: [
       jsonInput("checks.json", "what to judge.", questions.map(({ rule, place, about, results }) => ({ rule, place, about, results }))),
       jsonInput("cv.json", "the CV.", cvDraft(cv)),
@@ -187,6 +192,7 @@ function checkVerdicts(given: Judgement[], questions: Question[], { asked, profi
     if (!question.results.includes(entry.result)) violations.push(`${at}/result: ${name(entry)} takes ${question.results.join(", ")}`);
     const { quote, result, reason } = entry;
     if (quote !== null && !question.texts.some((text) => hasQuote(text, quote))) violations.push(`${at}/quote: ${JSON.stringify(quote)} is not in the text of this check`);
+    if (quote === null && result === "fail" && question.needs_quote) violations.push(`${at}/quote: quote the words that fail, without them nobody can fix it`);
     if (quote === null && entry.rule === null) violations.push(`${at}/quote: quote the words of the text`);
     if (result === "missing_fact" && !asked.some(({ date }) => reason.includes(date))) violations.push(`${at}/reason: name the date of the question in asked.json; without one the result is "not_asked"`);
     if (result === "overridden" && !profile.decisions?.some(({ id, kind, rule }) => kind === "override" && rule === entry.rule && reason.includes(id))) {
@@ -212,32 +218,44 @@ export async function acceptCheck(root: string, dir: string): Promise<CvReport> 
     const { result, quote, reason } = output.verdicts.find(({ rule, place }) => rule === question.rule && place === question.place) as Judgement;
     return { key: question.key, sha256: verdictHash(question, result, quote), result, quote, reason };
   });
-  return finish(root, { ...state, verdicts: [...state.verdicts, ...fresh] }, save.usage ?? null);
+  // A question recorded since then makes the report stale: what the judge missed may be answered now.
+  return finish(root, { ...state, askedHash: meta.asked, verdicts: [...state.verdicts, ...fresh] }, save.usage ?? null);
+}
+
+interface Failure {
+  places: string[];
+  /** For a check of more than one text: the words it is about. */
+  quote: string | null;
+  reason: string;
 }
 
 /** Failures that an edit of the humanizer can have caused, with the texts they are about. */
-function failuresOf({ rules, unbacked }: Pick<CvReport, "rules" | "unbacked">): Map<string, { places: string[]; reason: string }> {
-  const found = new Map<string, { places: string[]; reason: string }>();
-  for (const { place, reason } of unbacked ?? []) found.set(`null ${place}`, { places: [place], reason });
+function failuresOf({ rules, unbacked }: Pick<CvReport, "rules" | "unbacked">): Map<string, Failure> {
+  const found = new Map<string, Failure>();
+  for (const { place, reason } of unbacked ?? []) found.set(`null ${place}`, { places: [place], quote: null, reason });
   for (const { rule, places } of rules) {
     // GEN-05 repeats the failures of other rules.
     if (rule === "GEN-05" || rule === "LAYOUT-03") continue;
-    for (const { place, at, result, reason, checked_by } of places ?? []) {
+    for (const { place, whole, at, result, quote, reason, checked_by } of places ?? []) {
       if (result !== "fail" || checked_by === "pdf") continue;
-      found.set(`${rule} ${place}`, { places: place.startsWith("/") ? [place.replace(/#.*$/, "")] : (at ?? []), reason: `${rule}: ${reason ?? "fails"}` });
+      const single = place.startsWith("/") && !whole;
+      found.set(`${rule} ${place}`, { places: single ? [place.replace(/#.*$/, "")] : (at ?? []), quote: single ? null : quote, reason: `${rule}: ${reason ?? "fails"}` });
     }
   }
   return found;
 }
 
-/** The edits that broke something: those at the place of a new failure, or all when it has none of them. */
+/**
+ * The edits that broke something: those at the place of a new failure, or with the words it quotes. A new failure about
+ * another text stays in the report: no edit is to blame for it.
+ */
 function brokenEdits(edits: NonNullable<CvReport["edits"]>, before: CvReport, now: Pick<CvReport, "rules" | "unbacked">): Map<string, string> {
   const old = failuresOf(before);
   const broken = new Map<string, string>();
-  for (const [key, { places, reason }] of failuresOf(now)) {
+  for (const [key, { places, quote, reason }] of failuresOf(now)) {
     if (old.has(key)) continue;
-    const near = edits.filter(({ place }) => places.some((at) => at === place || at.startsWith(`${place}/`) || place.startsWith(`${at}/`)));
-    for (const { place } of near.length > 0 ? near : edits) if (!broken.has(place)) broken.set(place, reason);
+    const near = edits.filter(({ place, after }) => (quote === null ? places.some((at) => at === place || at.startsWith(`${place}/`) || place.startsWith(`${at}/`)) : hasQuote(after, quote)));
+    for (const { place } of near) if (!broken.has(place)) broken.set(place, reason);
   }
   return broken;
 }
@@ -248,7 +266,7 @@ function setText(draft: CvDraft, place: string, text: string): void {
 
 /** Writes the report. Edits of the humanizer that broke a rule are taken back first. */
 function finish(root: string, state: State, usage: Usage | null, now = new Date()): CvReport {
-  const { groupId, cv, cvHash, context, cards, checks, previous, verdicts } = state;
+  const { groupId, cv, cvHash, askedHash, context, cards, checks, previous, verdicts } = state;
   const { used, ...evaluation } = evaluate(checks, context, cards, verdicts, previous?.declined ?? []);
   const report: CvReport = {
     schema_version: WRITER_VERSION,
@@ -256,7 +274,7 @@ function finish(root: string, state: State, usage: Usage | null, now = new Date(
     created_at: now.toISOString(),
     usage,
     cv_sha256: cvHash,
-    questions_sha256: questionsHash(readConfirmation(root, groupId)),
+    questions_sha256: askedHash,
     pdf_sha256: context.pdf?.pdf.sha256 ?? null,
     ...evaluation,
     rounds: previous?.rounds ?? { writer: 0, humanizer: 0, after_pdf: 0 },
@@ -371,9 +389,8 @@ export async function acceptHumanize(root: string, dir: string): Promise<Humaniz
   const declined = flagged.flatMap(({ place, reason }, i) =>
     meta.findings
       .filter(({ ids }) => ids.includes(output.flagged?.[i]?.id ?? ""))
-      .map(({ rule }) => ({ by: "humanizer" as const, rule, place, sha256: hashOf(valueAt(cvDraft(cv), place)), reason })),
+      .map(({ rule }) => ({ by: "humanizer" as const, rule, check: null, place, sha256: hashOf(valueAt(cvDraft(cv), place)), reason })),
   );
-  if (edits.length > 0) saveCv(root, meta.id, draft, { ...save, revision: true });
   const reverted = [...(report.reverted ?? []), ...refused];
   const all = [...(report.declined ?? []), ...declined];
   saveReport(root, {
@@ -384,6 +401,8 @@ export async function acceptHumanize(root: string, dir: string): Promise<Humaniz
     reverted: reverted.length > 0 ? reverted : null,
     declined: all.length > 0 ? all : null,
   });
+  // After the report: an edit nobody has a record of could not be taken back.
+  if (edits.length > 0) saveCv(root, meta.id, draft, { ...save, revision: true });
   // With an unchanged CV the report only has to take in the flags, which needs no agent.
   if (edits.length === 0) await prepareCheck(root, meta.id);
   return { groupId: meta.id, edited: edits.map(({ place }) => place), refused: refused.map(({ place, reason }) => ({ place, reason })), flagged };

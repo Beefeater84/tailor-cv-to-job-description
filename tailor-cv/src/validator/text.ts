@@ -48,50 +48,16 @@ export function valueAt(value: unknown, pointer: string): unknown {
     .reduce<unknown>((at, key) => (at !== null && typeof at === "object" && Object.hasOwn(at, key) ? (at as Record<string, unknown>)[key] : undefined), value);
 }
 
+/** Every string in a value with its JSON pointer. */
+export function pointersOf(value: unknown, at = ""): [string, string][] {
+  if (typeof value === "string") return [[at, value]];
+  return value !== null && typeof value === "object" ? Object.entries(value).flatMap(([key, child]) => pointersOf(child, `${at}/${key}`)) : [];
+}
+
 /** Every string in a value, in order. */
 export function textsIn(value: unknown): string[] {
   if (typeof value === "string") return [value];
   return value !== null && typeof value === "object" ? Object.values(value).flatMap(textsIn) : [];
-}
-
-const NUMBER_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
-const SCALE: Record<string, number> = { k: 1e3, thousand: 1e3, m: 1e6, mn: 1e6, million: 1e6, bn: 1e9, billion: 1e9 };
-
-/** A number in a text: as it is written, and the values it may stand for ("40k" is 40000, "5m" is 5 or 5000000). */
-export interface FoundNumber {
-  text: string;
-  values: number[];
-}
-
-/**
- * The numbers of a text. "40,000", "40 000" and "40000" are one number. A digit that belongs to a name ("B2B", "S3",
- * "ES2022") is none.
- */
-export function numbersIn(text: string): FoundNumber[] {
-  const pattern = /(?<![\p{L}\d.,_])(\d{1,3}(?:[,.'\u00a0\u202f ]\d{3})+(?![\d])|\d+)(?:([.,])(\d+))?(?:(\+?)[ \u00a0-]?(k|m|mn|bn|thousand|million|billion)(?![\p{L}\d]))?/giu;
-  return [...text.matchAll(pattern)].flatMap(([whole, digits = "", , fraction, , scale], n, all) => {
-    const end = (all[n]?.index ?? 0) + whole.length;
-    // "3D", "5G": a letter directly behind makes it a name, but "300ms", "12x", "6h" are amounts.
-    if (!scale && /^[\p{L}]/u.test(text.slice(end)) && !/^(?:x|h|hrs?|s|ms|min|mins|gb|mb|tb|kb|pt|px|%|st|nd|rd|th|pp|usd|eur)(?![\p{L}\d])/iu.test(text.slice(end))) return [];
-    const base = Number(`${digits.replace(/\D/g, "")}${fraction ? `.${fraction}` : ""}`);
-    const factor = SCALE[(scale ?? "").toLowerCase()] ?? 1;
-    // "1.234" may be a fraction or a thousand, "5m" minutes, metres or millions: both readings are kept.
-    const others = [...(/^\d{1,3}\.\d{3}$/.test(digits) ? [Number(digits) * factor] : []), ...(scale === "m" && !/[$€£]\s?$/.test(text.slice(0, all[n]?.index)) ? [base] : [])];
-    return [{ text: whole.trim(), values: [...others, base * factor] }];
-  });
-}
-
-/** Every number a source text gives, also written as a word. */
-export function sourceNumbers(texts: string[]): Set<number> {
-  const found = new Set<number>();
-  for (const text of texts) {
-    // Dates: "2023-04" is a year and a month.
-    for (const { values } of numbersIn(text.replace(/(?<=\d)[-–—/](?=\d)/g, " | "))) values.forEach((value) => found.add(value));
-    NUMBER_WORDS.forEach((word, value) => {
-      if (new RegExp(`(?<!\\p{L})${word}(?!\\p{L})`, "iu").test(text)) found.add(value);
-    });
-  }
-  return found;
 }
 
 /** Words in lower case without punctuation; "C#", "C++" and "Node.js" stay whole. */

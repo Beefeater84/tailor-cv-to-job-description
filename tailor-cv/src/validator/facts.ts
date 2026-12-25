@@ -4,7 +4,8 @@ import { isBacked } from "../profile/changes.ts";
 import type { Check, CheckContext, Outcome } from "./check.ts";
 import { PASS, fail } from "./check.ts";
 import type { Line } from "./text.ts";
-import { numbersIn, offsetIn, sourceNumbers, unitTexts, zoneOffsets } from "./text.ts";
+import { numbersIn, sourceNumbers } from "../text/numbers.ts";
+import { offsetIn, unitTexts, wordsOf, zoneOffsets } from "./text.ts";
 
 const same = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
 
@@ -37,7 +38,9 @@ function locationFact({ cv, profile: { search } }: CheckContext): Outcome {
   const { city, time_zone: zone, work_format: format } = cv.header.location;
   if (city !== null) {
     const places = [search.current_city, ...(search.apply_locations ?? [])].filter((place) => place !== null);
-    if (!places.some((place) => same(place, city) || hasTerm(place, city) || hasTerm(city, place))) return fail("The profile names no such city.", city);
+    // "Lisbon (Portugal)" and "Lisbon, Portugal" are one place.
+    const plain = (place: string): string => wordsOf(place).join(" ");
+    if (!places.some((place) => same(place, city) || hasTerm(plain(place), plain(city)) || hasTerm(plain(city), plain(place)))) return fail("The profile names no such city.", city);
   }
   if (zone !== null) {
     if (search.time_zone === null) return fail("The profile has no time zone.", zone);
@@ -49,7 +52,8 @@ function locationFact({ cv, profile: { search } }: CheckContext): Outcome {
     const formats: [RegExp, string][] = [
       [/\bremote/i, "remote"],
       [/\bhybrid/i, "hybrid"],
-      [/\bon[- ]?site|\boffice/i, "on_site"],
+      // The office days of a hybrid job are no job on site.
+      [/\bhybrid/i.test(format) ? /\bon[- ]?site only/i : /\bon[- ]?site|\boffice/i, "on_site"],
     ];
     const wrong = formats.find(([pattern, name]) => pattern.test(format) && !(search.work_formats as string[] | null)?.includes(name));
     if (wrong) return fail(`The profile does not name the work format "${wrong[1]}".`, format);

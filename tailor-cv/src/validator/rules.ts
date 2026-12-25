@@ -7,7 +7,8 @@ import { byMostRecent, monthKey } from "../profile/month.ts";
 import type { Ask, Check, CheckContext, Outcome } from "./check.ts";
 import { PASS, askedAbout, fail, lacking, skip } from "./check.ts";
 import { unbackedNumbers } from "./facts.ts";
-import { WORDED, commonRun, copiedRun, namesIn, numbersIn, textsIn, wordsOf } from "./text.ts";
+import { WORDED, commonRun, copiedRun, namesIn, textsIn, wordsOf } from "./text.ts";
+import { numbersIn } from "../text/numbers.ts";
 import type { Line } from "./text.ts";
 
 type Part = Partial<Omit<Check, "rule" | "place">> & { place: string };
@@ -328,7 +329,7 @@ export const RULE_CHECKS: Record<string, RuleCheck> = {
       if (bullets.length === 0) return noBullets(context);
       return bullets.map((line) => {
         const found = phrases.find((phrase) => hasTerm(line.text, phrase));
-        return { ...at(line), code: found ? fail(`"${found}" says a duty, not a result.`, quoted(line.text, found)) : PASS, ask: askLine(line, { allow: DATA_GAPS }), factual: true };
+        return { ...at(line), code: found ? fail(`"${found}" says a duty, not a result.`, quoted(line.text, found)) : PASS, ask: askLine(line, { allow: DATA_GAPS }), factual: "also_code" };
       });
     },
   },
@@ -447,7 +448,7 @@ export const RULE_CHECKS: Record<string, RuleCheck> = {
 
   "HEADER-03": {
     judge: "Do the candidate's real titles, levels and work support this title and its level, and is it close to the title of the vacancies?",
-    places: ({ lines, requirements }) => lines.filter(({ kind }) => kind === "title").map((line) => whole(line.at, PASS, { units: line.units, ask: askLine(line, { hint: `The title the group aims at: ${requirements.target_title}.` }), factual: true })),
+    places: ({ lines, requirements }) => lines.filter(({ kind }) => kind === "title").map((line) => whole(line.at, PASS, { units: line.units, ask: askLine(line, { hint: `The title the group aims at: ${requirements.target_title}.` }) })),
   },
 
   "PROJ-01": {
@@ -528,7 +529,7 @@ export const RULE_CHECKS: Record<string, RuleCheck> = {
           if (part === "achieved" && !profile.achievements) return lacking(asked, { field: "achievements" }, "achievement");
           return fail(`The summary does not say the part "${part}".`);
         };
-        return whole(`part:${part}`, code(), { at: ["/summary"], factual: true });
+        return whole(`part:${part}`, code(), { at: ["/summary"] });
       });
       const sorted = parts.every((part, i) => i === 0 || order.indexOf(parts[i - 1] ?? "who") <= order.indexOf(part));
       const text = cv.summary.map((line) => line.text).join(" ");

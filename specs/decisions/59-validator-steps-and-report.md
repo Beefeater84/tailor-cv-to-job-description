@@ -26,10 +26,10 @@ ADR 43 decided the results, the score, who runs which check and the order of the
 ### How the repairs end
 
 - Two returns to the writer, two runs of the humanizer. A round that changes nothing ends its loop.
-- After the humanizer nothing goes back to the writer: an edit that breaks a rule or a fact is taken back, and listed in `reverted`.
+- After the humanizer nothing goes back to the writer: an edit that breaks a rule or a fact is taken back, and listed in `reverted`. A new failure about a text that was not edited stays in the report.
 - The one return after the PDF starts both counters again. It also carries the excess over the page limit, as a finding with the rule `PAGE-LIMIT`, which is no card and not in the score.
-- "A fact is missing" from the writer or the humanizer turns a `fail` into `not_asked` or `missing_fact`, only for rules where a repair can need a fact, and never for a text that is not backed.
-- A change the candidate asks for starts all counters again.
+- "A fact is missing" from the writer or the humanizer turns a `fail` into `not_asked` or `missing_fact`, only for rules where a repair can need a fact, and never for a text that is not backed, a title, or a failure where code has seen the fact in the profile. One answer is about one finding.
+- A change the candidate asks for starts all counters again; a wish that changes nothing does not.
 - `blocked` is an end state for the candidate: give the fact, or ask for another line.
 
 ### The humanizer
@@ -38,7 +38,8 @@ ADR 43 decided the results, the score, who runs which check and the order of the
 
 ### Numbers
 
-- Code fails a number that no cited unit gives, also when the unit says it in words or in another notation ("40k"). Allowed besides: the total years, a year more when a date is known only as a year, and the count of the jobs or projects the text cites.
+- Code fails a number that no cited unit gives. A number the unit says in words ("two million", "third", "doubled") or in another notation ("40k") is given. Allowed besides: the total years, a year more when a date is known only as a year, and the count of the jobs or projects the text cites.
+- Digits with any unit behind them are a number ("900rps"), not one digit in a name ("5G", "2FA").
 - A number word in the CV ("six teams") is left to the judge.
 
 ### Places that differ from the table of ADR 43

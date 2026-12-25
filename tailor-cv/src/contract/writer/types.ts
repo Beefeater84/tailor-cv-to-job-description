@@ -346,6 +346,8 @@ export interface Unbacked {
 export interface Declined {
   by: "writer" | "humanizer";
   rule: string | null;
+  /** Which check of the rule, when several can fail at the place; see `checkName`. */
+  check: string | null;
   place: string;
   /** Hash of what stood at the place. */
   sha256: string;

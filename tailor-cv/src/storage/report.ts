@@ -67,12 +67,18 @@ export function saveReport(root: string, report: CvReport): CvReport {
   return report;
 }
 
+/** A PDF that is gone or replaced takes its checks with it. */
+function pdfChange(checked: string | null, now: string | null): string[] {
+  if (checked === now) return [];
+  return [now === null ? "the PDF it is about is gone or has changed" : "there is a new PDF"];
+}
+
 /** Why a report is not about the current files, in words. Empty when it is current. */
 export function reportChanges(root: string, report: CvReport): string[] {
   return [
     ...(report.cv_sha256 === cvFileHash(root, report.group_id) ? [] : ["cv.json changed"]),
     ...(report.edits ? ["the edits of the humanizer are not checked"] : []),
     ...(report.questions_sha256 === questionsHash(readUnlessBroken(() => readConfirmation(root, report.group_id))) ? [] : ["the candidate was asked more"]),
-    ...((readPdfReport(root, report.group_id)?.pdf.sha256 ?? report.pdf_sha256) === report.pdf_sha256 ? [] : ["there is a new PDF"]),
+    ...pdfChange(report.pdf_sha256, readPdfReport(root, report.group_id)?.pdf.sha256 ?? null),
   ];
 }

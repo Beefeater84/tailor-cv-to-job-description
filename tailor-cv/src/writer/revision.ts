@@ -14,11 +14,28 @@ export interface Finding {
   reason: string;
   /** Other places where the same thing can be fixed instead: a missing term fits in the skills or in a bullet. */
   or_at?: string[];
+  /** Which check of the rule it is, when several can fail at one place: "skill:mreq-react". */
+  check?: string;
+  /** Given by code to every finding of a task: "f1". */
+  id?: string;
+}
+
+/** A finding the writer cannot fix. */
+export interface Unchanged {
+  place: string;
+  reason: string;
+  /** The id of the finding; needed when several are about the place. */
+  id?: string;
+}
+
+/** The findings an answer is about. */
+export function findingsOf<F extends Pick<Finding, "place" | "or_at" | "id">>(findings: F[], { place, id }: Pick<Unchanged, "place" | "id">): F[] {
+  return findings.filter((finding) => [finding.place, ...(finding.or_at ?? [])].includes(place) && (id === undefined || finding.id === id));
 }
 
 export interface Revision {
   changes: { place: string; value: unknown }[];
-  unchanged: { place: string; reason: string }[] | null;
+  unchanged: Unchanged[] | null;
 }
 
 const PLACE = { type: "string", pattern: "^(/[a-z_0-9]+)+$" };
@@ -29,7 +46,7 @@ const FINDINGS_SCHEMA = {
   minItems: 1,
   items: {
     type: "object",
-    properties: { rule: { type: ["string", "null"], pattern: "\\S" }, place: PLACE, quote: { type: ["string", "null"], pattern: "\\S" }, reason: TEXT, or_at: { type: "array", minItems: 1, items: PLACE } },
+    properties: { rule: { type: ["string", "null"], pattern: "\\S" }, place: PLACE, quote: { type: ["string", "null"], pattern: "\\S" }, reason: TEXT, or_at: { type: "array", minItems: 1, items: PLACE }, check: TEXT, id: TEXT },
     required: ["rule", "place", "quote", "reason"],
     additionalProperties: false,
   },
@@ -60,7 +77,7 @@ export const REVISION_SCHEMA = {
       description: "Findings that cannot be fixed with the facts of the profile; null when there are none.",
       items: {
         type: "object",
-        properties: { place: PLACE, reason: { ...TEXT, description: "Which fact is missing." } },
+        properties: { place: PLACE, reason: { ...TEXT, description: "Which fact is missing." }, id: { ...TEXT, description: "The id of the finding; needed when several findings are about the place." } },
         required: ["place", "reason"],
         additionalProperties: false,
       },
@@ -97,7 +114,7 @@ export function checkFindings(value: unknown, cv: TailoredCv): Finding[] {
 }
 
 /** The CV with the changes made. Only the named places can change. Throws ContractError with every violation. */
-export function applyRevision(cv: TailoredCv, findings: Pick<Finding, "place" | "or_at">[], { changes, unchanged }: Revision): CvDraft {
+export function applyRevision(cv: TailoredCv, findings: Pick<Finding, "place" | "or_at" | "id">[], { changes, unchanged }: Revision): CvDraft {
   const draft = structuredClone(cvDraft(cv));
   const violations: string[] = [];
   changes.forEach(({ place }, i) => {
@@ -108,10 +125,16 @@ export function applyRevision(cv: TailoredCv, findings: Pick<Finding, "place" | 
       violations.push(`${at}: "${place}" is changed twice`);
     }
   });
-  for (const { place, or_at } of findings) {
+  unchanged?.forEach((entry, i) => {
+    const about = findingsOf(findings, entry);
+    if (about.length === 0) violations.push(`/unchanged/${i}: there is no such finding about "${entry.place}"`);
+    else if (about.length > 1) violations.push(`/unchanged/${i}: ${about.length} findings are about "${entry.place}": give the id of one, and an entry for each (${about.map(({ id }) => id).join(", ")})`);
+  });
+  for (const finding of findings) {
+    const { place, or_at } = finding;
     const places = [place, ...(or_at ?? [])];
-    const answered = places.some((at) => changes.some((change) => isUnder(change.place, at) || isUnder(at, change.place)) || unchanged?.some((entry) => entry.place === at));
-    if (!answered) violations.push(`/changes: nothing is said about "${place}": change it or put it in unchanged`);
+    const answered = places.some((at) => changes.some((change) => isUnder(change.place, at) || isUnder(at, change.place))) || unchanged?.some((entry) => findingsOf([finding], entry).length > 0);
+    if (!answered) violations.push(`/changes: nothing is said about "${place}"${finding.id ? ` (${finding.id})` : ""}: change it or put it in unchanged`);
   }
   if (violations.length > 0) throw new ContractError("Revision of cv.json", violations);
 

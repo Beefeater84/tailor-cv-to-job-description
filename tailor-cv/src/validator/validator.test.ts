@@ -12,25 +12,30 @@
 // - an override by refs takes the place out, one by subject is for the judge;
 // - the PDF: pending rules get their result, one return to the writer, a report about other files is ignored;
 // - scores, weights in the EU, warnings; a wish of the candidate starts the rounds again;
+// - a title nobody backs and a skill the profile has cannot be declined; one answer is about one finding;
+// - a PDF that is gone or replaced is made again; a question asked during a check is not lost;
+// - only the edits a failure is about are taken back;
 // - numbers, copied words, regions, time zones.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { cvDraft } from "../contract/index.ts";
 import type { CvReport, TailoredCv } from "../contract/index.ts";
-import { currentInputs, groupStatus, readCv, readReport, recordProfileQuestions } from "../storage/index.ts";
+import { currentInputs, groupStatus, hashOf, readCv, readReport, recordProfileQuestions } from "../storage/index.ts";
 import { GROUP, exampleRoot } from "../storage/testing.ts";
 import type { Loose } from "../storage/testing.ts";
 import { ruleCards } from "../writer/cards.ts";
 import { acceptCvRevision, nextStep, prepareCv, writerStepOf } from "../writer/index.ts";
 import { planChecks } from "./evaluate.ts";
 import { RULE_CHECKS, acceptCheck, acceptHumanize, prepareCheck, prepareHumanize } from "./index.ts";
+import { checkName, declinedAt } from "./repairs.ts";
 import { NOT_CHECKED } from "./rules.ts";
 import { answer, changeCv, check, input, verdicts } from "./testing.ts";
 import type { Planted } from "./testing.ts";
-import { copiedRun, isEuRegion, numbersIn, offsetIn, sourceNumbers, zoneOffsets } from "./text.ts";
+import { copiedRun, isEuRegion, offsetIn, zoneOffsets } from "./text.ts";
+import { numbersIn, sourceNumbers } from "../text/numbers.ts";
 
 const failed = (report: CvReport): string[] => report.rules.filter(({ places }) => places?.some(({ result }) => result === "fail")).map(({ rule }) => rule);
 const rule = (report: CvReport, id: string) => report.rules.find((entry) => entry.rule === id) ?? assert.fail(id);
@@ -130,7 +135,7 @@ test("planted violations the judge finds are reported with their quote", async (
   const dir = dirOf(await prepareCheck(root, GROUP));
   const asked = new Set((input(dir, "checks.json") as Loose[]).map((entry) => entry.rule).filter((id) => id !== null));
   for (const id of ["GEN-02", "GEN-04", "GEN-08", "GEN-13", "EXP-06", "HEADER-03", "PROJ-01", "SKILL-02", "SUM-01", "SUM-02", "STYLE-04"]) assert.ok(asked.has(id), id);
-  answer(dir, { verdicts: verdicts(dir, [...asked].map((id): Planted => ({ rule: id as string, place: "" }))) });
+  answer(dir, { verdicts: verdicts(dir, [...asked].map((id): Planted => ({ rule: id as string, place: "", ...(id === "GEN-11" ? { quote: "Senior Frontend Engineer" } : {}) }))) });
   const report = await acceptCheck(root, dir);
   assert.deepEqual([...asked].filter((id) => !failed(report).includes(id as string)), []);
   assert.equal(rule(report, "GEN-04").places?.find(({ place }) => place === BULLET)?.quote, cvOf(root).experience[0].bullets[1].text);
@@ -397,6 +402,20 @@ test("numbers", () => {
   assert.ok([4, 2023, 6, 12].every((number) => sourceNumbers(["a team of four", "2023-06", "12%"]).has(number)));
 });
 
+test("amounts with any unit, and numbers in words", () => {
+  const values = (value: string): number[][] => numbersIn(value).map((number) => number.values);
+  assert.deepEqual(values("900rps, 10yrs, 50req/s, x14 teams, 4GB, 2X"), [[900], [10], [50], [14], [4], [2]]);
+  assert.deepEqual(values("5G, 2FA, 1Password, x86, x64, 5xx, React18"), []);
+  const source = (text: string): number[] => [...sourceNumbers([text])].sort((a, b) => a - b);
+  assert.deepEqual(source("twenty product teams"), [20]);
+  assert.deepEqual(source("twenty-five shops and two million users"), [25, 2e6]);
+  assert.deepEqual(source("a hundred and five shops"), [105]);
+  assert.deepEqual(source("two dozen third-party tools"), [3, 24]);
+  assert.deepEqual(source("Doubled the use, halved the time"), [0.5, 2, 50, 100]);
+  assert.deepEqual(source("three hundred thousand orders, six teams"), [6, 3e5]);
+  assert.deepEqual(source("two, three teams"), [2, 3]);
+});
+
 test("copied words, regions and time zones", () => {
   const source = "We need a person who can own the checkout from cart to payment with Google Tag Manager Server Side every day";
   assert.match(copiedRun("I own the checkout, from cart to payment with care", [source], [], 8) ?? "", /own the checkout from cart to payment with/);
@@ -404,4 +423,138 @@ test("copied words, regions and time zones", () => {
   assert.equal(copiedRun("Payment with Google Tag Manager Server Side every week", [source], ["Google Tag Manager Server Side"], 5), null);
   assert.deepEqual(["EU", "Germany, the Netherlands", "Poland and Spain", "EU, UK", "Norway", "", null].map(isEuRegion), [true, true, true, false, false, false, false]);
   assert.deepEqual([zoneOffsets("Europe/Lisbon"), zoneOffsets("Nowhere"), offsetIn("CET (UTC+1)"), offsetIn("UTC-03:30"), offsetIn("CET")], [[0, 60], null, 60, -210, null]);
+});
+
+const placeOf = (report: CvReport | null, id: string, place: string): Loose => rule(report as CvReport, id).places?.find((entry) => entry.place === place);
+
+test("the writer cannot decline what needs no new fact", async (t) => {
+  const root = exampleRoot(t);
+  await check(root, [{ rule: "HEADER-03", place: "/header/title", reason: "The work does not carry it." }]);
+  const dir = dirOf(await prepareCv(root, GROUP, { fromReport: true }));
+  answer(dir, { changes: [], unchanged: input(dir, "findings.json").map(({ id, place }: Loose) => ({ id, place, reason: "No other title." })) });
+  await acceptCvRevision(root, dir);
+  const report = readReport(root, GROUP) as CvReport;
+  assert.deepEqual([rule(report, "HEADER-03").result, report.verdict], ["fail", "failed"]);
+});
+
+test("one answer of the writer is about one finding", async (t) => {
+  const root = exampleRoot(t);
+  // Two skills the profile has are taken out: code reports both at /skills.
+  changeCv(root, (d) => (d.skills = d.skills.filter((skill: Loose) => !/TypeScript|Playwright/.test(skill.text))));
+  await check(root);
+  const dir = dirOf(await prepareCv(root, GROUP, { fromReport: true }));
+  const found = input(dir, "findings.json").filter((entry: Loose) => entry.rule === "SKILL-01") as Loose[];
+  assert.equal(found.length, 2);
+  assert.notEqual(found[0].check, found[1].check);
+  answer(dir, { changes: [], unchanged: [{ place: "/skills", reason: "No such work." }] });
+  const refused = await violations(acceptCvRevision(root, dir));
+  assert.ok(refused.some((line) => /give the id of one/.test(line)), refused.join("\n"));
+  answer(dir, { changes: [], unchanged: [{ id: found[0].id, place: "/skills", reason: "No such work." }] });
+  assert.ok((await violations(acceptCvRevision(root, dir))).some((line) => line.includes(`(${found[1].id})`)));
+  // Code has seen both in the profile, so no answer makes them a missing fact.
+  answer(dir, { changes: [], unchanged: input(dir, "findings.json").map(({ id, place }: Loose) => ({ id, place, reason: "No such work." })) });
+  await acceptCvRevision(root, dir);
+  for (const { check: name } of found) assert.equal(placeOf(readReport(root, GROUP), "SKILL-01", name).result, "fail");
+});
+
+test("a decline of one judged check leaves the others open", async (t) => {
+  const root = exampleRoot(t);
+  const cv = cvOf(root);
+  const declined = [{ by: "writer" as const, rule: "GEN-13", check: "problem:a", place: "/summary", sha256: hashOf(cv.summary), reason: "None." }];
+  const about = (name: string | null) => declinedAt(declined, cv, "writer", "GEN-13", ["/summary", "/experience"], name);
+  assert.deepEqual([about("problem:a")?.reason, about("problem:b"), about(null)], ["None.", undefined, undefined]);
+  assert.deepEqual([checkName("/summary/2#12%"), checkName("/summary/2"), checkName("skill:x")], ["#12%", null, "skill:x"]);
+});
+
+test("a PDF that is gone or replaced is made again", async (t) => {
+  for (const spoil of [(path: string) => rmSync(path), (path: string) => writeFileSync(path, "other")]) {
+    const root = exampleRoot(t);
+    await check(root);
+    printPdf(root);
+    await check(root);
+    assert.equal(nextStep(root, GROUP).step, "done");
+    spoil(join(root, "groups", GROUP, "CV.pdf"));
+    assert.match(nextStep(root, GROUP).why, /gone or has changed/);
+    await check(root);
+    assert.deepEqual([nextStep(root, GROUP).step, readReport(root, GROUP)?.preliminary], ["pdf", true]);
+  }
+});
+
+test("a failure without a place needs a quote and goes to the writer", async (t) => {
+  const root = exampleRoot(t);
+  const dir = dirOf(await prepareCheck(root, GROUP));
+  answer(dir, { verdicts: verdicts(dir, [{ rule: "GEN-11", place: "cv", quote: null, reason: "Talks to an AI." }]) });
+  assert.ok((await violations(acceptCheck(root, dir))).some((line) => /quote the words that fail/.test(line)));
+  await check(root, [{ rule: "GEN-11", place: "cv", quote: "Senior Frontend Engineer", reason: "Talks to an AI." }]);
+  assert.equal(nextStep(root, GROUP).step, "rewrite");
+});
+
+test("a question recorded during the check is not lost", async (t) => {
+  const root = exampleRoot(t);
+  const planted: Planted[] = [{ rule: "EXP-02", place: BULLET, result: "not_asked", reason: "No result." }];
+  const dir = dirOf(await prepareCheck(root, GROUP));
+  const question = { id: "pq-move", unit: "ach-design-system-adoption", field: "measure", requirement_id: null, period: null, question: "What came of it?", decision: "skipped" as const, answer: null };
+  recordProfileQuestions(root, GROUP, [question], { now: new Date("2026-11-02T10:00:00Z") });
+  answer(dir, { verdicts: verdicts(dir, planted) });
+  await acceptCheck(root, dir);
+  assert.match(nextStep(root, GROUP).why, /the candidate was asked more/);
+  assert.deepEqual((input(dirOf(await prepareCheck(root, GROUP)), "checks.json") as Loose[]).map((entry) => [entry.rule, entry.place]), [["EXP-02", BULLET]]);
+});
+
+test("only a confirmation for GEN-12 backs a skill without work", async (t) => {
+  const root = exampleRoot(t);
+  editInputs(root, (profile) => Object.assign(profile.decisions[0], { kind: "override", rule: "STYLE-01", warning: "Not used." }));
+  assert.deepEqual((await check(root)).unbacked?.map(({ place }) => place), ["/skills/3"]);
+});
+
+test("a question about something else is no answer to a missing fact", async (t) => {
+  const root = exampleRoot(t);
+  const question = { id: "pq-ai", unit: "ach-design-system-adoption", field: "ai_involved", requirement_id: null, period: null, question: "Was AI used?", decision: "skipped" as const, answer: null };
+  recordProfileQuestions(root, GROUP, [question], { now: new Date("2026-11-02T10:00:00Z") });
+  await check(root, [{ rule: "EXP-02", place: BULLET, reason: "No result." }]);
+  const dir = dirOf(await prepareCv(root, GROUP, { fromReport: true }));
+  answer(dir, { changes: [], unchanged: [{ place: BULLET, reason: "The profile has none." }] });
+  await acceptCvRevision(root, dir);
+  assert.equal(placeOf(readReport(root, GROUP), "EXP-02", BULLET).result, "not_asked");
+});
+
+test("two numbers of one text keep their own verdicts", async (t) => {
+  const root = exampleRoot(t);
+  editInputs(root, (profile) => Object.assign(profile.achievements.find((entry: Loose) => entry.id === "ach-design-system-adoption"), { number: "6 teams, 9 weeks", number_context: null }));
+  changeCv(root, (d) => text(d, "Moved 6 product teams in 9 weeks to one component library."));
+  const report = await check(root, [{ rule: "EXP-04", place: `${BULLET}#9`, result: "not_asked", reason: "Against what?" }]);
+  assert.deepEqual([placeOf(report, "EXP-04", `${BULLET}#6`).result, placeOf(report, "EXP-04", `${BULLET}#9`).result], ["pass", "not_asked"]);
+});
+
+test("the location in other words", async (t) => {
+  const root = exampleRoot(t);
+  changeCv(root, (d) => Object.assign(d.header.location, { city: "Lisbon (Portugal)", work_format: "Hybrid (two days in the office) or remote" }));
+  assert.equal((await check(root)).unbacked, null);
+});
+
+test("an edit is taken back only for a failure about it", async (t) => {
+  const root = exampleRoot(t);
+  changeCv(root, (d) => text(d, "Moved six product teams to one component library — within a year."));
+  await check(root);
+  const dir = dirOf(await prepareHumanize(root, GROUP));
+  const id = (input(dir, "texts.json") as Loose[]).find((entry) => entry.text.startsWith("Moved six"))?.id;
+  answer(dir, { edits: [{ id, text: "Moved six product teams to one component library within a year." }], flagged: null });
+  await acceptHumanize(root, dir);
+  const other = cvOf(root).summary[0].text as string;
+  const report = await check(root, [{ rule: "GEN-02", place: "cv", quote: other, reason: "Another line." }]);
+  assert.deepEqual([report.reverted, rule(report, "GEN-02").result], [null, "fail"]);
+  assert.equal(cvOf(root).experience[0].bullets[1].text, "Moved six product teams to one component library within a year.");
+});
+
+test("a wish of the candidate that changes nothing keeps the rounds", async (t) => {
+  const root = exampleRoot(t);
+  await check(root, [{ rule: "GEN-04", place: BULLET, reason: "Two thoughts." }]);
+  const fix = dirOf(await prepareCv(root, GROUP, { fromReport: true }));
+  answer(fix, { changes: [{ place: `${BULLET}/text`, value: "Moved six product teams to one component library within a year." }], unchanged: null });
+  await acceptCvRevision(root, fix);
+  await check(root);
+  const dir = dirOf(await prepareCv(root, GROUP, { findings: [{ rule: null, place: BULLET, quote: null, reason: "Add the savings." }] }));
+  answer(dir, { changes: [], unchanged: [{ place: BULLET, reason: "The profile has none." }] });
+  await acceptCvRevision(root, dir);
+  assert.equal(readReport(root, GROUP)?.rounds.writer, 1);
 });

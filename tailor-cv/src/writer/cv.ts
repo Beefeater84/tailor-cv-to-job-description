@@ -23,7 +23,7 @@ import { candidateSays, requirementsInput } from "./inputs.ts";
 import { facts, skillNotes } from "./match.ts";
 import { buildInstructions } from "./prompt.ts";
 import { REVISION_SCHEMA, applyRevision, checkFindings } from "./revision.ts";
-import type { Finding, Revision } from "./revision.ts";
+import type { Finding, Revision, Unchanged } from "./revision.ts";
 import { acceptWriterStep, jsonInput, prepareWriterStep, writerStep } from "./step.ts";
 import type { PrepareOptions, Prepared, WriterMeta } from "./step.ts";
 
@@ -88,7 +88,7 @@ export async function prepareCv(root: string, groupId: string, { also = [], find
     source = repair.after_pdf ? "pdf" : "validator";
     wanted = repair.findings;
   }
-  const checked = checkFindings(wanted, cv);
+  const checked = checkFindings(wanted, cv).map((finding, i) => ({ ...finding, id: `f${i + 1}` }));
   return prepareWriterStep(root, revisionStep(buildInstructions("cv", ["revision"])), {
     ...time,
     meta: { id: groupId, inputs, cv: hashOf(cvDraft(cv)), findings: checked, source },
@@ -108,7 +108,7 @@ export async function acceptCv(root: string, dir: string): Promise<TailoredCv> {
 export interface RevisedCv {
   cv: TailoredCv;
   /** Findings that need a fact the profile does not have: questions for the candidate. */
-  unchanged: { place: string; reason: string }[];
+  unchanged: Unchanged[];
 }
 
 export async function acceptCvRevision(root: string, dir: string): Promise<RevisedCv> {

@@ -29,6 +29,7 @@ The module name `tailor-cv/` answers the module name question of the writer desi
 | `src/profile/` | The profile between the reader and the writer: changes from the chat, values computed from it, the facts it lacks, the part a step needs. No file access. |
 | `src/writer/` | The four agent steps with their prompts (`prompts/`), the rule cards (`cards.ts`), the confirmation, the rewriting of named places, and what a group needs next. |
 | `src/validator/` | The checks of every rule (`rules.ts`), whether the facts are backed (`facts.ts`), the score (`evaluate.ts`), what is repaired next (`repairs.ts`), and the steps of the judge and the humanizer. |
+| `src/text/` | Numbers in a text, for the validator and the humanizer. |
 | `src/humanizer/` | The task and the check of the humanizer: texts and style only, to be moved out together with `style/`. |
 | `src/commands/`, `src/cli.ts` | The command line, one file per command. |
 

@@ -12,7 +12,7 @@ You are the last reader before the candidate sends this CV. You have not written
 
 Give one verdict for every check, in the order of the list, with the same `rule` and `place`.
 
-- `quote`: the words of the CV the verdict rests on, copied exactly, a few words are enough. `null` when it is about something that is not there: `reason` then names what is absent, or what you looked for and did not find.
+- `quote`: the words of the CV the verdict rests on, copied exactly, a few words are enough. `null` when it is about something that is not there: `reason` then names what is absent, or what you looked for and did not find. A failure needs its quote whenever the words are in the CV.
 - `reason`: one short sentence. For a failure say what is wrong so that the writer can fix it without asking, and name the unit of the profile to use when there is one. Never suggest a fact the profile does not have.
 - `pass`: the Check of the rule holds. `fail`: it does not, and the profile has what is needed to fix it.
 - `missing_fact` and `not_asked`: it does not hold because the profile lacks the fact. `missing_fact` only when `asked.json` has a question about it; name its date.
@@ -30,7 +30,7 @@ These come first, and nothing makes up for a failure here. Put the text beside i
 - **Whose result.** A result with `contribution: "team"` stays the team's, with the candidate's `own_part`.
 - **Causes.** "By", "thanks to", "which led to" need a unit that makes the link.
 - **Size and quality.** "Large-scale", "high-traffic", "complex", "across the company", years with a technology, the number of people need their fact.
-- **Numbers.** Code has compared every number with the units. Yours is whether the number measures what the text says it does. The years of all the work together are `computed.total_years`; one more is right too when a job has a date known only as a year.
+- **Numbers.** Code has compared the numbers written in digits with the units. Yours are those in words ("dozens", "ten", "doubled"), and whether each number measures what the text says it does. The years of all the work together are `computed.total_years`; one more is right too when a job has a date known only as a year.
 - **What the candidate looks for.** The role, the level and the work format come from `search`. The type of company or team may come from the vacancies, as long as it says nothing about what the candidate has done and nothing in `search` speaks against it.
 - **Technologies and fields.** Each one is named by a cited unit, or by the job or project it belongs to. A usual other name is fine ("JS" and "JavaScript"), a neighbour is not.
 - **Title and level.** The header claims no title and no level that the real titles and the work do not carry.

@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { hasTerm } from "../contract/writer/text.ts";
-import { numbersIn } from "../validator/text.ts";
+import { numbersIn } from "../text/numbers.ts";
 
 export interface StyledText {
   id: string;

@@ -23,22 +23,34 @@ export type Repair =
   | { step: "pdf" }
   | { step: "done" };
 
-/** Whether somebody has already answered that this place cannot be fixed, and it still has the same content. */
-export function declinedAt(declined: Declined[], cv: CvDraft, by: Declined["by"], rule: string | null, places: string[]): Declined | undefined {
+/**
+ * Which check of a rule a place of the report means, when the text alone does not say it: "skill:<id>", or the number
+ * in "/summary/2#12%". null for a plain pointer, so that an answer holds when the text moves.
+ */
+export function checkName(place: string): string | null {
+  return place.startsWith("/") ? (/#.*$/.exec(place)?.[0] ?? null) : place;
+}
+
+/**
+ * Whether somebody has already answered that this place cannot be fixed, and it still has the same content. An answer
+ * of the writer is about one check: a skill the profile lacks says nothing about the next one.
+ */
+export function declinedAt(declined: Declined[], cv: CvDraft, by: Declined["by"], rule: string | null, places: string[], check: string | null = null): Declined | undefined {
   const hashes = places.map((place) => hashOf(valueAt(cv, place) ?? null));
-  return declined.find((entry) => entry.by === by && entry.rule === rule && hashes.includes(entry.sha256));
+  return declined.find((entry) => entry.by === by && entry.rule === rule && (by === "humanizer" || entry.check === check) && hashes.includes(entry.sha256));
 }
 
 const failures = (rules: ReportRule[], keep: (rule: ReportRule, place: ReportPlace) => boolean): { rule: string; place: ReportPlace; at: string[] }[] =>
   rules.flatMap((rule) => (rule.places ?? []).flatMap((place) => (place.result === "fail" && place.at && keep(rule, place) ? [{ rule: rule.rule, place, at: place.at }] : [])));
 
-function finding({ rule, place: { quote, reason }, at: [first = "", ...others] }: { rule: string; place: ReportPlace; at: string[] }): Finding {
-  return { rule, place: first, quote, reason: reason ?? "Fails its check.", ...(others.length > 0 ? { or_at: others } : {}) };
+function finding({ rule, place: { place, quote, reason }, at: [first = "", ...others] }: { rule: string; place: ReportPlace; at: string[] }): Finding {
+  const check = checkName(place);
+  return { rule, place: first, quote, reason: reason ?? "Fails its check.", ...(others.length > 0 ? { or_at: others } : {}), ...(check !== null ? { check } : {}) };
 }
 
 /** The same place and reason once: one missing term can break two rules. */
 function unique(findings: Finding[]): Finding[] {
-  return findings.filter((entry, i) => findings.findIndex((other) => other.rule === entry.rule && other.place === entry.place && other.reason === entry.reason) === i);
+  return findings.filter((entry, i) => findings.findIndex((other) => other.rule === entry.rule && other.place === entry.place && other.reason === entry.reason && other.check === entry.check) === i);
 }
 
 export function nextRepair(report: CvReport, cv: CvDraft): Repair {

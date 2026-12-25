@@ -8,8 +8,8 @@ import type { RuleCard } from "../writer/cards.ts";
 import { PASS, askedAbout, fail, worst } from "./check.ts";
 import type { Ask, Check, CheckContext, Outcome } from "./check.ts";
 import { factChecks } from "./facts.ts";
-import { declinedAt } from "./repairs.ts";
-import { isEuRegion, textsIn, valueAt } from "./text.ts";
+import { checkName, declinedAt } from "./repairs.ts";
+import { isEuRegion, pointersOf, textsIn, valueAt } from "./text.ts";
 
 /** A check the agent has to judge, as it is in the work folder. */
 export interface Question {
@@ -26,6 +26,8 @@ export interface Question {
   exists_sha256: string | null;
   /** The texts a quote can come from. */
   texts: string[];
+  /** Without a place of its own a failure is found by its quote only. */
+  needs_quote: boolean;
 }
 
 /** A check with its question, when the agent has to judge it. */
@@ -69,10 +71,12 @@ export function planChecks(context: CheckContext, cards: RuleCard[], inputs: str
       // The start is enough to find the text again; a fact is judged word by word.
       about: [check.rule !== null && text !== null && text.length > 70 ? `${text.slice(0, 70)}…` : text, ask.hint].filter((part) => part).join(" | ") || null,
       results: [...(ask === covering ? [] : (["pass"] as const)), "fail", ...(ask.allow ?? []), ...(bySubject.length > 0 ? (["overridden"] as const) : [])],
-      key: `${check.rule ?? "FACT"}${isPointer ? "" : ` ${place}`}`,
+      // A text may move; which of its numbers is meant may not.
+      key: [check.rule ?? "FACT", checkName(place)].filter((part) => part !== null).join(" "),
       sha256: hashOf({ ...judged, scope: ask.scope }),
       exists_sha256: ask.exists ? hashOf({ ...judged, scope: "any" }) : null,
       texts: texts.length > 0 ? texts : everything,
+      needs_quote: check.at.length === 0,
     };
     return { ...check, ask, question, overridden: null };
   });
@@ -103,10 +107,23 @@ export interface Evaluation extends Pick<CvReport, "verdict" | "preliminary" | "
   used: Verdict[];
 }
 
-/** The places of the lines that hold a quote. */
-function quotedAt({ lines }: CheckContext, quote: string | null): string[] {
-  return quote === null ? [] : lines.filter(({ text }) => hasQuote(text, quote)).map(({ at }) => at);
+/** The places of the lines that hold a quote; when no line does, of the other texts (a name, a school). */
+function quotedAt({ lines, cv }: CheckContext, quote: string | null): string[] {
+  if (quote === null) return [];
+  const found = lines.filter(({ text }) => hasQuote(text, quote)).map(({ at }) => at);
+  return found.length > 0 ? found : pointersOf(cv).filter(([, text]) => hasQuote(text, quote)).map(([at]) => at);
 }
+
+/** The fields of a unit whose question is about the fact a rule misses. A question with a requirement names it itself. */
+const RESULT_FIELDS = ["result", "number", "number_context", "measure", "how", "own_part"];
+const ASKED_FIELDS: Record<string, string[]> = {
+  "GEN-12": RESULT_FIELDS,
+  "EXP-02": RESULT_FIELDS,
+  "EXP-03": ["roles"],
+  "EXP-04": ["number_context"],
+  "EXP-06": RESULT_FIELDS,
+  "SUM-02": ["industry", "market_types"],
+};
 
 function placeResult(check: PlannedCheck, context: CheckContext, verdicts: Verdict[], declined: Declined[], used: Set<Verdict>): ReportPlace {
   const base = { place: check.place, whole: check.whole };
@@ -127,11 +144,11 @@ function placeResult(check: PlannedCheck, context: CheckContext, verdicts: Verdi
   const { result, quote, reason, checked_by } = worst(outcomes) ?? { ...PASS, checked_by: "code" as const };
   const places = at(result === "fail" && !check.place.startsWith("/") ? quotedAt(context, quote) : check.whole && result === "fail" ? quotedAt(context, quote).filter((place) => place.startsWith(check.place)) : []);
   // The writer or the humanizer answered that a fact is missing: a question for the candidate, not a pass.
-  const byWriter = check.factual && checked_by !== "pdf";
+  const byWriter = checked_by === "agent" ? check.factual !== false : checked_by === "code" && check.factual === "also_code";
   const byHumanizer = check.rule?.startsWith("STYLE-") ?? false;
-  const answer = result === "fail" && places && (byWriter || byHumanizer) ? declinedAt(declined, context.cv, byWriter ? "writer" : "humanizer", check.rule, places) : undefined;
+  const answer = result === "fail" && places && (byWriter || byHumanizer) ? declinedAt(declined, context.cv, byWriter ? "writer" : "humanizer", check.rule, places, checkName(check.place)) : undefined;
   if (answer) {
-    const asked = check.units.some((unit) => context.asked.some((entry) => entry.unit === unit)) || check.requirements.some((requirement) => askedAbout(context.asked, { requirement }));
+    const asked = check.units.some((unit) => context.asked.some((entry) => entry.unit === unit && (ASKED_FIELDS[check.rule ?? ""] ?? []).includes(entry.field ?? ""))) || check.requirements.some((requirement) => askedAbout(context.asked, { requirement }));
     return { ...base, at: places, result: asked ? "missing_fact" : "not_asked", checked_by, quote, reason: `${reason ?? ""} The ${answer.by}: ${answer.reason}`.trim() };
   }
   return { ...base, at: places, result, checked_by, quote, reason };

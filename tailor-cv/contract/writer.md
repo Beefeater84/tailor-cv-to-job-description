@@ -136,9 +136,9 @@ The PDF creator needs this file only. It validates it with `cv.schema.json` and 
 
 `cv:prepare <group-id> --findings <file>` gives the agent the current CV and a list of findings, and `step:accept` changes only the places they name. Code: `src/writer/revision.ts`. `--from-report` takes the findings of the last check instead of a file.
 
-A finding is `{ rule, place, quote, reason }`, with an optional `or_at`: other places where the same thing can be fixed instead. `rule` is the id of a card, or `null` when a text says more than its units. `place` is a JSON pointer into `cv.json`: `/experience/0/bullets/2`, `/summary/1`, or a list such as `/skills`. `quote` is the text it is about, or `null`.
+A finding is `{ rule, place, quote, reason }`, with an optional `or_at`: other places where the same thing can be fixed instead, and `check`: which check of the rule it is (`skill:<requirement>`). In the task every finding gets an `id`. `rule` is the id of a card, or `null` when a text says more than its units. `place` is a JSON pointer into `cv.json`: `/experience/0/bullets/2`, `/summary/1`, or a list such as `/skills`. `quote` is the text it is about, or `null`.
 
-The agent answers with `changes` (`{ place, value }`, the whole new value in the shape of that place; `null` takes an entry out of its list) and `unchanged` (`{ place, reason }`: a finding that needs a fact the profile does not have). A change outside the named places is refused, and so is a finding nobody answered. To add or reorder entries, the finding names the list. The CV must be current; the result goes through every check of `cv.json` and does not add to the history.
+The agent answers with `changes` (`{ place, value }`, the whole new value in the shape of that place; `null` takes an entry out of its list) and `unchanged` (`{ id, place, reason }`: a finding that needs a fact the profile does not have; the `id` may be left out when only one finding is about the place). A change outside the named places is refused, and so is a finding nobody answered. To add or reorder entries, the finding names the list. The CV must be current; the result goes through every check of `cv.json` and does not add to the history.
 
 ## Report: `report.json`
 
@@ -157,5 +157,5 @@ What the validator found in one `cv.json`. The decisions are `specs/decisions/43
 
 - **`place`** is a JSON pointer, one with a number (`/summary/2#12%`), or a name: `keyword:<term>`, `keyword:<term>@<pointer>`, `context:<requirement>`, `problem:<id>`, `skill:<requirement>`, `language:<name>`, `industry:<name>`, `market:<name>`, `gap:<start>..<end>`. Use `at` to find the text, not `place`.
 - **Questions for the candidate** are the places with `not_asked`, `missing_fact` those they were asked before.
-- **Stale:** when the bytes of `cv.json` are not those of `cv_sha256`, when there is a PDF of this CV that is not in the report, when the candidate was asked more, or while `edits` wait for a check. An older report stays in place until the next check: compare `cv_sha256` before you show it.
+- **Stale:** when the bytes of `cv.json` are not those of `cv_sha256`, when the PDF in the folder is not the one of the report (new, replaced or gone), when the candidate was asked more, or while `edits` wait for a check. An older report stays in place until the next check: compare `cv_sha256` before you show it.
 - The report is moved to the history together with its CV.

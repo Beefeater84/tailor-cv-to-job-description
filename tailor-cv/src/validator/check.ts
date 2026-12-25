@@ -58,8 +58,11 @@ export interface Check {
   ask: Ask | null;
   /** From the rendered file; "pending" while there is none. */
   pdf: Outcome | "pending" | null;
-  /** Whether the writer may answer that a fact is missing: true where a repair can need one. */
-  factual: boolean;
+  /**
+   * Whether the writer may answer that a fact is missing: true where a repair can need one. It answers a failure the
+   * agent found; what code fails, code has seen in the profile, but for the checks with "also_code".
+   */
+  factual: boolean | "also_code";
 }
 
 export const PASS: Outcome = { result: "pass", quote: null, reason: null };
