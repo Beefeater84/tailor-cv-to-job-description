@@ -1,0 +1,619 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/Beefeater84/tailor-cv-to-job-description/pdf-creator/contract/pdf-report.schema.json",
+  "title": "PDF report contract",
+  "description": "Facts about CV.pdf, measured on the finished file, for the validator. File: pdf-report.json beside CV.pdf. The report judges nothing. Every key is present; null means no value or nothing found; a list is never empty.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "description": "Contract version, \"<major>.<minor>\". A consumer checks the major version only and ignores unknown keys."
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the PDF was made."
+    },
+    "cv": {
+      "type": "object",
+      "description": "The cv.json the PDF was made from.",
+      "properties": {
+        "sha256": {
+          "$ref": "#/definitions/hash",
+          "description": "SHA-256 of the bytes of the file."
+        },
+        "schema_version": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "Its contract version."
+        }
+      },
+      "required": [
+        "sha256",
+        "schema_version"
+      ],
+      "additionalProperties": false
+    },
+    "pdf": {
+      "type": "object",
+      "description": "The file CV.pdf.",
+      "properties": {
+        "sha256": {
+          "$ref": "#/definitions/hash",
+          "description": "SHA-256 of the bytes of CV.pdf: the report belongs to this file only."
+        },
+        "size_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "LAYOUT-03: size of the file."
+        },
+        "page_count": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Number of pages."
+        },
+        "page_width_mm": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Width of page one."
+        },
+        "page_height_mm": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Height of page one."
+        },
+        "image_count": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "LAYOUT-03: pictures drawn in the file. The template draws none."
+        },
+        "fonts": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "description": "A font.",
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "\\S",
+                "description": "Name of the font."
+              },
+              "embedded": {
+                "type": "boolean",
+                "description": "Whether the font is inside the file."
+              }
+            },
+            "required": [
+              "name",
+              "embedded"
+            ],
+            "additionalProperties": false
+          },
+          "description": "Fonts of the text."
+        },
+        "links": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "\\S",
+            "description": "Link target."
+          },
+          "description": "Targets of the links in the file."
+        }
+      },
+      "required": [
+        "sha256",
+        "size_bytes",
+        "page_count",
+        "page_width_mm",
+        "page_height_mm",
+        "image_count",
+        "fonts",
+        "links"
+      ],
+      "additionalProperties": false
+    },
+    "page_limit": {
+      "type": "object",
+      "description": "Whether the CV fits. The CV is never made smaller or cut to fit.",
+      "properties": {
+        "max_pages": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Pages allowed, from the option --max-pages."
+        },
+        "fits": {
+          "type": "boolean",
+          "description": "Whether page_count is within max_pages."
+        },
+        "excess": {
+          "anyOf": [
+            {
+              "type": "object",
+              "description": "What stands after the last allowed page.",
+              "properties": {
+                "pages": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "Pages over the limit."
+                },
+                "lines": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Lines on them."
+                },
+                "words": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Words on them."
+                },
+                "height_mm": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Height of the text on them, from the top margin."
+                },
+                "free_mm": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Free height at the end of the last allowed page: a block that is kept together did not fit there."
+                }
+              },
+              "required": [
+                "pages",
+                "lines",
+                "words",
+                "height_mm",
+                "free_mm"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "By how much the CV does not fit; null when it fits."
+        }
+      },
+      "required": [
+        "max_pages",
+        "fits",
+        "excess"
+      ],
+      "additionalProperties": false
+    },
+    "text": {
+      "type": "object",
+      "description": "LAYOUT-03: the text extracted from the PDF.",
+      "properties": {
+        "matches_cv": {
+          "type": "boolean",
+          "description": "Whether the extracted text equals the texts of cv.json as printed, in order. Whitespace, hyphenation at a line end and invisible characters do not count."
+        },
+        "differences": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "description": "A difference.",
+            "properties": {
+              "expected": {
+                "type": "string",
+                "description": "Text of the CV that is not here; \"\" when the PDF only has more."
+              },
+              "found": {
+                "type": "string",
+                "description": "Text of the PDF here; \"\" when it is missing."
+              }
+            },
+            "required": [
+              "expected",
+              "found"
+            ],
+            "additionalProperties": false
+          },
+          "description": "Each place where they differ, in order."
+        },
+        "smallest_font_pt": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Smallest font size of the text, in points."
+        },
+        "unlinked": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "description": "A link.",
+            "properties": {
+              "path": {
+                "$ref": "#/definitions/path",
+                "description": "Where it is in cv.json."
+              },
+              "text": {
+                "type": "string",
+                "pattern": "\\S",
+                "description": "The text printed."
+              }
+            },
+            "required": [
+              "path",
+              "text"
+            ],
+            "additionalProperties": false
+          },
+          "description": "Links of the CV printed as plain text, because they are not a valid http, https, mailto or tel link."
+        }
+      },
+      "required": [
+        "matches_cv",
+        "differences",
+        "smallest_font_pt",
+        "unlinked"
+      ],
+      "additionalProperties": false
+    },
+    "hidden_text": {
+      "type": "object",
+      "description": "GEN-11: text a reader does not see.",
+      "properties": {
+        "in_pdf": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "description": "A hidden text.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Page."
+              },
+              "reason": {
+                "enum": [
+                  "invisible_mode",
+                  "transparent",
+                  "low_contrast",
+                  "tiny",
+                  "outside_page",
+                  "invisible_character"
+                ],
+                "description": "invisible_mode: drawn with an invisible text mode. transparent: opacity under 0.3. low_contrast: contrast with the white page under 3. tiny: under 6 points. outside_page: beyond the edge of the page. invisible_character: a character that shows nothing."
+              },
+              "text": {
+                "type": "string",
+                "pattern": "\\S",
+                "description": "The text; for invisible_character its code, for example U+200B."
+              }
+            },
+            "required": [
+              "page",
+              "reason",
+              "text"
+            ],
+            "additionalProperties": false
+          },
+          "description": "Hidden text found in the PDF."
+        },
+        "invisible_characters": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "description": "A character in a text.",
+            "properties": {
+              "path": {
+                "$ref": "#/definitions/path",
+                "description": "The text in cv.json."
+              },
+              "character": {
+                "type": "string",
+                "pattern": "^U\\+[0-9A-F]{4,6}$",
+                "description": "Its code."
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "How many times it is in the text."
+              }
+            },
+            "required": [
+              "path",
+              "character",
+              "count"
+            ],
+            "additionalProperties": false
+          },
+          "description": "Characters in the texts of cv.json that show nothing: zero-width characters, direction marks, tags, control characters. Some scripts and emoji need them."
+        }
+      },
+      "required": [
+        "in_pdf",
+        "invisible_characters"
+      ],
+      "additionalProperties": false
+    },
+    "top_third": {
+      "type": "object",
+      "description": "GEN-05: the top third of page one.",
+      "properties": {
+        "height_mm": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Where it ends, from the top of the page."
+        },
+        "header": {
+          "enum": [
+            "whole",
+            "partly",
+            "none",
+            null
+          ],
+          "description": "Name, title, location and contacts: whole, partly or none of it is in the top third of page one; null when a text of it was not found in the PDF or the CV has none."
+        },
+        "summary": {
+          "enum": [
+            "whole",
+            "partly",
+            "none",
+            null
+          ],
+          "description": "All lines of the summary: whole, partly or none of it is in the top third of page one; null when a text of it was not found in the PDF or the CV has none."
+        },
+        "latest_job": {
+          "anyOf": [
+            {
+              "type": "object",
+              "description": "The first job of the experience, which is the newest.",
+              "properties": {
+                "path": {
+                  "$ref": "#/definitions/path",
+                  "description": "The job in cv.json."
+                },
+                "page": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "Page where it starts."
+                },
+                "top_mm": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Where its first line starts, from the top of that page."
+                },
+                "top_third": {
+                  "enum": [
+                    "whole",
+                    "partly",
+                    "none",
+                    null
+                  ],
+                  "description": "The whole job: whole, partly or none of it is in the top third of page one; null when a text of it was not found in the PDF or the CV has none."
+                }
+              },
+              "required": [
+                "path",
+                "page",
+                "top_mm",
+                "top_third"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Where the most recent job starts; null when the CV has no job or it was not found."
+        },
+        "text": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "\\S",
+          "description": "The lines that are wholly in the top third."
+        }
+      },
+      "required": [
+        "height_mm",
+        "header",
+        "summary",
+        "latest_job",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "page_breaks": {
+      "type": "object",
+      "description": "How the pages end.",
+      "properties": {
+        "stranded_headings": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "description": "A heading.",
+            "properties": {
+              "path": {
+                "$ref": "#/definitions/path",
+                "description": "The heading in cv.json."
+              },
+              "page": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Page it stands on."
+              },
+              "text": {
+                "type": "string",
+                "pattern": "\\S",
+                "description": "Its text."
+              }
+            },
+            "required": [
+              "path",
+              "page",
+              "text"
+            ],
+            "additionalProperties": false
+          },
+          "description": "Headings at the end of a page whose content starts on the next one."
+        },
+        "last_page": {
+          "type": "object",
+          "description": "The last page.",
+          "properties": {
+            "lines": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Lines of text on it."
+            },
+            "filled_share": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "Share of the height between the margins that is used."
+            },
+            "nearly_empty": {
+              "type": "boolean",
+              "description": "True when there is more than one page and filled_share of the last one is under 0.2."
+            }
+          },
+          "required": [
+            "lines",
+            "filled_share",
+            "nearly_empty"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "stranded_headings",
+        "last_page"
+      ],
+      "additionalProperties": false
+    },
+    "texts": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Every text of cv.json that is printed, in print order. Line counts for SUM-01, EXP-03, GEN-04 and EDU-02 are here.",
+      "items": {
+        "type": "object",
+        "description": "A printed text. The numbers are null when it was not found in the PDF.",
+        "properties": {
+          "path": {
+            "$ref": "#/definitions/path",
+            "description": "The value in cv.json. For a section heading the section, for a date the period."
+          },
+          "kind": {
+            "enum": [
+              "section_heading",
+              "entry_heading",
+              "text"
+            ],
+            "description": "entry_heading: company, position or project with its dates and link."
+          },
+          "page": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "Page it starts on."
+          },
+          "end_page": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "Page it ends on."
+          },
+          "top_mm": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "Where its first line starts, from the top of the page."
+          },
+          "lines": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "Lines of the page it stands on."
+          },
+          "top_third": {
+            "enum": [
+              "whole",
+              "partly",
+              "none",
+              null
+            ],
+            "description": "The text: whole, partly or none of it is in the top third of page one; null when a text of it was not found in the PDF or the CV has none."
+          }
+        },
+        "required": [
+          "path",
+          "kind",
+          "page",
+          "end_page",
+          "top_mm",
+          "lines",
+          "top_third"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "created_at",
+    "cv",
+    "pdf",
+    "page_limit",
+    "text",
+    "hidden_text",
+    "top_third",
+    "page_breaks",
+    "texts"
+  ],
+  "additionalProperties": false,
+  "definitions": {
+    "hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256, lowercase hex."
+    },
+    "path": {
+      "type": "string",
+      "pattern": "^/",
+      "description": "JSON pointer into cv.json."
+    }
+  }
+}

@@ -1,0 +1,496 @@
+{
+  "schema_version": "1.0",
+  "created_at": "2026-12-25T10:27:15.768Z",
+  "cv": {
+    "sha256": "99431a27e7bb842620c1da1b2ed9e66f578a3f0427a8c5bd1d4b8b3d68c6931e",
+    "schema_version": "1.0"
+  },
+  "pdf": {
+    "sha256": "7276c1a68cac951435dc307465629cdc77e5bf4c5ccff6c6ed01722a0fb1124e",
+    "size_bytes": 34986,
+    "page_count": 1,
+    "page_width_mm": 209.9,
+    "page_height_mm": 297,
+    "image_count": 0,
+    "fonts": [
+      {
+        "name": "Carlito-Bold",
+        "embedded": true
+      },
+      {
+        "name": "Carlito-Italic",
+        "embedded": true
+      },
+      {
+        "name": "Carlito-Regular",
+        "embedded": true
+      }
+    ],
+    "links": [
+      "tel:+351000000000",
+      "mailto:alex@example.com",
+      "https://www.linkedin.com/in/alex-example",
+      "https://example.com/pixel-diff"
+    ]
+  },
+  "page_limit": {
+    "max_pages": 1,
+    "fits": true,
+    "excess": null
+  },
+  "text": {
+    "matches_cv": true,
+    "differences": null,
+    "smallest_font_pt": 9,
+    "unlinked": null
+  },
+  "hidden_text": {
+    "in_pdf": null,
+    "invisible_characters": null
+  },
+  "top_third": {
+    "height_mm": 99,
+    "header": "whole",
+    "summary": "whole",
+    "latest_job": {
+      "path": "/experience/0",
+      "page": 1,
+      "top_mm": 88.1,
+      "top_third": "partly"
+    },
+    "text": "Alex Example\nSenior Frontend Engineer\nLisbon, Portugal · WET (UTC+0) · Hybrid or remote · +351 000 000 000 · alex@example.com · linkedin.com/in/alex-example\nSUMMARY\nSenior Frontend Engineer with 8 years of experience in online shops (B2C) and business software (B2B).\nLeads the frontend of a checkout in TypeScript and looks after a shared component library.\nWith a team of four, raised checkout conversion by 12% in three months.\nLooking for a senior frontend role in a product team.\nCOMPETENCIES\nCheckout and payments · Design systems\nSKILLS\nPlaywright · TypeScript · A/B testing · GraphQL · English: C1\nEXPERIENCE\nExample Corp\nSenior Frontend Engineer Apr 2023 – present"
+  },
+  "page_breaks": {
+    "stranded_headings": null,
+    "last_page": {
+      "lines": 30,
+      "filled_share": 0.59,
+      "nearly_empty": false
+    }
+  },
+  "texts": [
+    {
+      "path": "/header/name",
+      "kind": "text",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 11.4,
+      "lines": 1,
+      "top_third": "whole"
+    },
+    {
+      "path": "/header/title/text",
+      "kind": "text",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 19.7,
+      "lines": 1,
+      "top_third": "whole"
+    },
+    {
+      "path": "/header/location/city",
+      "kind": "text",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 25.1,
+      "lines": 1,
+      "top_third": "whole"
+    },
+    {
+      "path": "/header/location/time_zone",
+      "kind": "text",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 25.1,
+      "lines": 1,
+      "top_third": "whole"
+    },
+    {
+      "path": "/header/location/work_format",
+      "kind": "text",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 25.1,
+      "lines": 1,
+      "top_third": "whole"
+    },
+    {
+      "path": "/header/contacts/phone",
+      "kind": "text",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 25.1,
+      "lines": 1,
+      "top_third": "whole"
+    },
+    {
+      "path": "/header/contacts/email",
+      "kind": "text",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 25.1,
+      "lines": 1,
+      "top_third": "whole"
+    },
+    {
+      "path": "/header/contacts/linkedin",
+      "kind": "text",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 25.1,
+      "lines": 1,
+      "top_third": "whole"
+    },
+    {
+      "path": "/summary",
+      "kind": "section_heading",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 31.4,
+      "lines": 1,
+      "top_third": "whole"
+    },
+    {
+      "path": "/summary/0/text",
+      "kind": "text",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 37.2,
+      "lines": 1,
+      "top_third": "whole"
+    },
+    {
+      "path": "/summary/1/text",
+      "kind": "text",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 42.2,
+      "lines": 1,
+      "top_third": "whole"
+    },
+    {
+      "path": "/summary/2/text",
+      "kind": "text",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 47,
+      "lines": 1,
+      "top_third": "whole"
+    },
+    {
+      "path": "/summary/3/text",
+      "kind": "text",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 51.7,
+      "lines": 1,
+      "top_third": "whole"
+    },
+    {
+      "path": "/competencies",
+      "kind": "section_heading",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 57.8,
+      "lines": 1,
+      "top_third": "whole"
+    },
+    {
+      "path": "/competencies/0/text",
+      "kind": "text",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 63.9,
+      "lines": 1,
+      "top_third": "whole"
+    },
+    {
+      "path": "/competencies/1/text",
+      "kind": "text",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 63.9,
+      "lines": 1,
+      "top_third": "whole"
+    },
+    {
+      "path": "/skills",
+      "kind": "section_heading",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 70,
+      "lines": 1,
+      "top_third": "whole"
+    },
+    {
+      "path": "/skills/0/text",
+      "kind": "text",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 75.8,
+      "lines": 1,
+      "top_third": "whole"
+    },
+    {
+      "path": "/skills/1/text",
+      "kind": "text",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 75.8,
+      "lines": 1,
+      "top_third": "whole"
+    },
+    {
+      "path": "/skills/2/text",
+      "kind": "text",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 75.8,
+      "lines": 1,
+      "top_third": "whole"
+    },
+    {
+      "path": "/skills/3/text",
+      "kind": "text",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 75.8,
+      "lines": 1,
+      "top_third": "whole"
+    },
+    {
+      "path": "/skills/4/text",
+      "kind": "text",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 75.8,
+      "lines": 1,
+      "top_third": "whole"
+    },
+    {
+      "path": "/experience",
+      "kind": "section_heading",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 81.9,
+      "lines": 1,
+      "top_third": "whole"
+    },
+    {
+      "path": "/experience/0/company",
+      "kind": "entry_heading",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 88.1,
+      "lines": 1,
+      "top_third": "whole"
+    },
+    {
+      "path": "/experience/0/positions/0/title",
+      "kind": "entry_heading",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 92.5,
+      "lines": 1,
+      "top_third": "whole"
+    },
+    {
+      "path": "/experience/0/positions/0/period",
+      "kind": "entry_heading",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 92.6,
+      "lines": 1,
+      "top_third": "whole"
+    },
+    {
+      "path": "/experience/0/positions/1/title",
+      "kind": "entry_heading",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 97,
+      "lines": 1,
+      "top_third": "none"
+    },
+    {
+      "path": "/experience/0/positions/1/period",
+      "kind": "entry_heading",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 97.1,
+      "lines": 1,
+      "top_third": "none"
+    },
+    {
+      "path": "/experience/0/intro/text",
+      "kind": "text",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 101.2,
+      "lines": 1,
+      "top_third": "none"
+    },
+    {
+      "path": "/experience/0/bullets/0/text",
+      "kind": "text",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 106,
+      "lines": 2,
+      "top_third": "none"
+    },
+    {
+      "path": "/experience/0/bullets/1/text",
+      "kind": "text",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 115,
+      "lines": 1,
+      "top_third": "none"
+    },
+    {
+      "path": "/experience/1/text",
+      "kind": "text",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 120.8,
+      "lines": 1,
+      "top_third": "none"
+    },
+    {
+      "path": "/experience/1/period",
+      "kind": "text",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 120.9,
+      "lines": 1,
+      "top_third": "none"
+    },
+    {
+      "path": "/experience/2/company",
+      "kind": "entry_heading",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 126.7,
+      "lines": 1,
+      "top_third": "none"
+    },
+    {
+      "path": "/experience/2/positions/0/period",
+      "kind": "entry_heading",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 127,
+      "lines": 1,
+      "top_third": "none"
+    },
+    {
+      "path": "/experience/2/positions/0/title",
+      "kind": "entry_heading",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 131.4,
+      "lines": 1,
+      "top_third": "none"
+    },
+    {
+      "path": "/experience/2/intro/text",
+      "kind": "text",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 135.6,
+      "lines": 1,
+      "top_third": "none"
+    },
+    {
+      "path": "/projects",
+      "kind": "section_heading",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 141.7,
+      "lines": 1,
+      "top_third": "none"
+    },
+    {
+      "path": "/projects/0/name",
+      "kind": "entry_heading",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 147.8,
+      "lines": 1,
+      "top_third": "none"
+    },
+    {
+      "path": "/projects/0/link",
+      "kind": "entry_heading",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 148,
+      "lines": 1,
+      "top_third": "none"
+    },
+    {
+      "path": "/projects/0/period",
+      "kind": "entry_heading",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 148.2,
+      "lines": 1,
+      "top_third": "none"
+    },
+    {
+      "path": "/projects/0/intro/text",
+      "kind": "text",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 152.3,
+      "lines": 1,
+      "top_third": "none"
+    },
+    {
+      "path": "/projects/0/bullets/0/text",
+      "kind": "text",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 157,
+      "lines": 1,
+      "top_third": "none"
+    },
+    {
+      "path": "/education",
+      "kind": "section_heading",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 163.1,
+      "lines": 1,
+      "top_third": "none"
+    },
+    {
+      "path": "/education/0/title",
+      "kind": "text",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 169.7,
+      "lines": 1,
+      "top_third": "none"
+    },
+    {
+      "path": "/education/0/institution",
+      "kind": "text",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 169.7,
+      "lines": 1,
+      "top_third": "none"
+    },
+    {
+      "path": "/education/0/year",
+      "kind": "text",
+      "page": 1,
+      "end_page": 1,
+      "top_mm": 169.9,
+      "lines": 1,
+      "top_third": "none"
+    }
+  ]
+}
