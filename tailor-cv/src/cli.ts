@@ -23,6 +23,16 @@ import { requirementsSave } from "./commands/requirements-save.ts";
 import { requirementsRefresh } from "./commands/requirements-refresh.ts";
 import { matchSave } from "./commands/match-save.ts";
 import { cvSave } from "./commands/cv-save.ts";
+import { analysisPrepare } from "./commands/analysis-prepare.ts";
+import { requirementsPrepare } from "./commands/requirements-prepare.ts";
+import { matchPrepare } from "./commands/match-prepare.ts";
+import { cvPrepare } from "./commands/cv-prepare.ts";
+import { stepAccept } from "./commands/step-accept.ts";
+import { groupOverviewCommand } from "./commands/group-overview.ts";
+import { groupAnswer } from "./commands/group-answer.ts";
+import { profileUpdate } from "./commands/profile-update.ts";
+import { profileHistory } from "./commands/profile-history.ts";
+import { profileRestore } from "./commands/profile-restore.ts";
 
 const COMMANDS: Command[] = [
   cvRead,
@@ -47,6 +57,16 @@ const COMMANDS: Command[] = [
   requirementsRefresh,
   matchSave,
   cvSave,
+  analysisPrepare,
+  requirementsPrepare,
+  matchPrepare,
+  cvPrepare,
+  stepAccept,
+  groupOverviewCommand,
+  groupAnswer,
+  profileUpdate,
+  profileHistory,
+  profileRestore,
 ];
 
 const USAGE = `Usage:\n${COMMANDS.map(({ name, usage, summary }) => `  cli.ts ${name} ${usage}\n      ${summary}`).join("\n")}`;
