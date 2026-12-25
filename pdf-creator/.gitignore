@@ -1,0 +1,6 @@
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Results of a run by hand; the pipeline writes to data/ at the root of the repository
+/out/

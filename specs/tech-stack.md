@@ -7,7 +7,7 @@ Each choice below is recorded as an ADR in `specs/decisions/` when it is made, a
 - Language: TypeScript. Runtime: Node 24. Package manager: npm (ADR `6-typescript-node-stack`).
 - Browser automation: Playwright, headless Chromium.
 - Vacancy reader runs page: `node:http` server bound to 127.0.0.1, with plain HTML, CSS and browser JS, no framework and no build step (ADR `18-runs-page-local-server`).
-- Each pipeline stage is its own top-level module with its own `package.json`. The vacancy reader is `vacancy-reader/` (ADR `6-vacancy-reader-module`). The writer is `tailor-cv/`.
+- Each pipeline stage is its own top-level module with its own `package.json`. The vacancy reader is `vacancy-reader/` (ADR `6-vacancy-reader-module`). The writer is `tailor-cv/`. The PDF creator is `pdf-creator/`.
 - Form of the agent: a Claude Code skill over the CLI of `tailor-cv/` for now (ADR `34-vacancy-groups-and-writer-pipeline`). Open: the form of the later paid service.
 
 ## Infrastructure & Deployment
@@ -24,7 +24,8 @@ The agent runs locally on the user's machine (ADR `3-local-agent-playwright-user
 - **Contract validation, vacancy reader**: `ajv` and `ajv-formats` check `vacancy.json` against `vacancy-reader/contract/vacancy.schema.json` (ADR `8-vacancy-output-contract`).
 - **Contract validation, candidate profile**: `ajv` and `ajv-formats` check the profile against `tailor-cv/contract/profile.schema.json`, then code checks the references between objects (ADR `30-candidate-profile-contract`).
 - **Contract validation, writer**: the files between the writer's steps (`tailor-cv/contract/writer.md`) are checked the same way, then against each other and the profile (ADR `34-vacancy-groups-and-writer-pipeline`).
-- **PDF rendering**: an HTML and CSS template printed with headless Chromium through Playwright, in the module `pdf-creator/` (planned, #61).
+- **PDF rendering**: an HTML and CSS template printed with headless Chromium through Playwright, in the module `pdf-creator/`. The font is Carlito (`@fontsource/carlito`, SIL Open Font License), embedded in the file. `pdf-lib` sets the metadata.
+- **PDF checks**: `pdfjs-dist` (Mozilla's PDF.js) reads the finished file for `pdf-report.json`, checked with `ajv` against `pdf-creator/contract/pdf-report.schema.json`.
 
 ## Database Schema
 
@@ -48,8 +49,8 @@ vacancy.json
             + CV rules
             analysis per vacancy → merged requirements → match → confirmation → writing → validator → humanizer → validator
   → tailored CV (cv.json); cover letter on request
-  → PDF creator: + CV design sample
-  → CV.pdf
+  → PDF creator: npm run pdf in pdf-creator/, layout after the CV design sample
+  → CV.pdf + pdf-report.json (facts for the validator, see pdf-creator/contract/README.md)
 ```
 
 ## Checks
@@ -67,6 +68,16 @@ The writer module `tailor-cv/` has the same checks. `npm test` checks the contra
 
 ```bash
 cd tailor-cv && npm ci
+npm run typecheck
+npm run lint
+npm test
+```
+
+The PDF creator `pdf-creator/` has the same checks. `npm test` prints CVs of invented candidates with Chromium and reads the PDFs back, offline; it needs `npm run setup` once.
+
+```bash
+cd pdf-creator && npm ci
+npm run setup
 npm run typecheck
 npm run lint
 npm test
