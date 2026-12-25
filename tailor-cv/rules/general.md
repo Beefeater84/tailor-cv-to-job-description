@@ -25,7 +25,7 @@ Rules for the whole CV and the whole cover letter.
 - Weight: 0.7
 - Needs: the requirements of the vacancy, or of all vacancies in the group to find what they share
 - Check: the CV names no company and no motivation for one company; in the job family mode, the requirements shared by the group come first; the cover letter is tied to one vacancy
-- Limits: see the open question "Input of the writer"
+- Limits: 3–5 vacancies is the recommended size, not a limit. How a group is formed and merged: `specs/decisions/34-vacancy-groups-and-writer-pipeline.md`
 
 ### GEN-03 — Ask the candidate to bring up matching experience
 - Applies to: the agent's dialogue with the candidate, before the CV is written
@@ -175,5 +175,3 @@ Rules for the whole CV and the whole cover letter.
 - **Photo by country** (GEN-07): the source is from the UK market. In some countries (for example Germany) a photo on a CV is still common. To decide: whether the rule depends on the vacancy's country.
 
 - **Cover letter rules.** Deferred: the cover letter is optional (GEN-14), and the sources say little about its structure and length. To build from a separate source or task; until then only GEN-02 and GEN-14 apply to it.
-
-- **Input of the writer.** GEN-02 means the CV writer takes either one vacancy or a group of vacancies, while the epic "Tailored CV and cover letter writer" (#4) describes the input as one vacancy. To decide in the writer design (#34): how the mode is chosen, how a group is formed, and how the requirements of the group are merged.
