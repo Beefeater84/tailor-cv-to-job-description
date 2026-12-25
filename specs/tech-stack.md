@@ -49,6 +49,7 @@ source CV (llms-full.txt)
 vacancy.json
   → Writer: + candidate profile (from the source CV, e.g. llms-full.txt ~150 KB, and the candidate's answers in the chat)
             + CV rules
+            (Claude Code skill tailor-cv over the commands of tailor-cv/; validator and humanizer are planned)
             analysis per vacancy → merged requirements → match → confirmation → writing → validator → humanizer → validator
   → tailored CV (cv.json); cover letter on request
   → PDF creator: npm run pdf in pdf-creator/, layout after the CV design sample
@@ -66,7 +67,7 @@ npm run lint
 npm test
 ```
 
-The writer module `tailor-cv/` has the same checks. `npm test` checks the contracts on their examples and the storage of `data/` in temporary folders, and runs the CV reader on a synthetic index CV and on PDFs of invented candidates with a stored agent answer, offline.
+The writer module `tailor-cv/` has the same checks. `npm test` checks the contracts on their examples, the storage of `data/`, the changes of the profile and the writer's steps in temporary folders with the example data as the agent, and runs the CV reader on a synthetic index CV and on PDFs of invented candidates with a stored agent answer, offline.
 
 ```bash
 cd tailor-cv && npm ci

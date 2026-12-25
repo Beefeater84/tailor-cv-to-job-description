@@ -10,7 +10,9 @@ The writer stage of the pipeline (epic "Tailored CV and cover letter writer" (#4
 - **Writer contracts** (available now): the files between the steps of the writer: vacancy analysis, group, merged requirements, match, confirmation and the tailored CV, each with a schema and a validator, and an invented group as an example. See [`contract/writer.md`](contract/writer.md).
 - **Storage** (available now): vacancies, groups and results in `data/`, see [Vacancy groups](#vacancy-groups).
 - **CV reader** (available now for the index CV and a PDF): reads a source CV into the candidate profile and a coverage report. See [CV reader](#cv-reader).
-- **Agent step** (available now): the way the code hands a task to the connected agent and checks the result, for the PDF reader and the later writer steps. See [`src/agent-step/README.md`](src/agent-step/README.md).
+- **Agent step** (available now): the way the code hands a task to the connected agent and checks the result, for the PDF reader and the writer steps. See [`src/agent-step/README.md`](src/agent-step/README.md).
+- **Writer steps** (available now): analysis, merge, match and writing of the CV, with one confirmation by the candidate between them. See [Writing a CV](#writing-a-cv).
+- **Profile from the chat** (available now): the candidate's answers and corrections go into the profile, with a history. See [Changing the profile](#changing-the-profile).
 - **Style** (in progress): rules for how a text sounds, used by the humanizer to remove the signs of AI writing. Independent of the CV, to be moved out and reused in other projects. See [`style/README.md`](style/README.md). Research: "best practices for a tailored CV and cover letter, and the data they need" (#29).
 
 The module name `tailor-cv/` answers the module name question of the writer design (#34).
@@ -23,6 +25,8 @@ The module name `tailor-cv/` answers the module name question of the writer desi
 | `src/storage/` | `data/`: ids, atomic writes, hashes and staleness, vacancies, groups, results. Import it from `src/storage/index.ts`. |
 | `src/agent-step/` | A step the connected agent runs: the work folder, the prompt, the check of the result. |
 | `src/cv-reader/` | The CV reader, for the index CV and for a PDF. |
+| `src/profile/` | The profile between the reader and the writer: changes from the chat, values computed from it, the facts it lacks, the part a step needs. No file access. |
+| `src/writer/` | The four agent steps with their prompts (`prompts/`), the rule cards (`cards.ts`), the confirmation, the rewriting of named places, and what a group needs next. |
 | `src/commands/`, `src/cli.ts` | The command line, one file per command. |
 
 No code calls an LLM: the connected agent runs the LLM steps, the code checks and saves what it gives. The checks of the module are listed in `specs/tech-stack.md`.
@@ -59,9 +63,50 @@ npm run group:status -- <group-id>
 | `match:save <group-id> <draft.json> [--after-answers]` | Checks and saves a match. |
 | `cv:save <group-id> <draft.json> [--revision]` | Checks and saves a CV; the previous one goes to `history/`. |
 
-The four `save` commands also take `--inputs <file>` (the output of `step:inputs` from before the step ran: a change since then is an error) and `--usage <file>` (`{ agent, model, input_tokens, output_tokens }`).
+The `save` commands are for a draft made elsewhere; the steps below save through `step:accept`. The four `save` commands also take `--inputs <file>` (the output of `step:inputs` from before the step ran: a change since then is an error) and `--usage <file>` (`{ agent, model, input_tokens, output_tokens }`).
 
 A command that fails prints every violation and exits with 1; wrong arguments exit with 2.
+
+## Writing a CV
+
+In Claude Code the skill `tailor-cv` (`.claude/skills/tailor-cv/`) runs all of it: ask "Write a CV for these vacancies: ..." or "Add this vacancy to the group and update the CV". The commands below are what it uses.
+
+```
+vacancy.json -> analysis -> requirements (merge) -> match -> confirmation -> [requirements, match again] -> cv.json
+```
+
+`group:status` ends with `next:`, the step the group needs now and its command. A step has two commands with the agent's work between them: `<step>:prepare` writes a work folder in `data/work/` (`prompt.md`, `schema.json`, the inputs), the agent writes `result.json` there, and `step:accept` checks it, lists every violation or saves the result. A source that changed in between is refused.
+
+| Command | Does |
+|---|---|
+| `analysis:prepare <vacancy-id> [--again]` | The task of reading one vacancy. Nothing to do when its analysis is current: it is used in every group. |
+| `requirements:prepare <group-id> [--again]` | The task of the merge. Code does it without a model for a group of one vacancy, and when every requirement already has its place. |
+| `match:prepare <group-id> [--again]` | The task of comparing the merged requirements with the whole profile (without the contacts). A match whose inputs are the same is kept. |
+| `group:overview <group-id>` | Everything for the one confirmation: requirements with counts, gaps, proposals, questions about the vacancies and the profile. Writes a file for the answers. |
+| `group:answer <group-id> <answers.json>` | Saves all answers in the right order, or nothing: the group, its vacancies, the record of the questions, then the profile. |
+| `cv:prepare <group-id> [--also <unit>]...` | The task of writing the CV. |
+| `cv:prepare <group-id> --findings <findings.json>` | The task of rewriting only the places the findings name. |
+| `step:accept <work-folder>` | Checks and saves the result of any of these steps, and prints what a rerun changed. |
+
+**The rules in the prompt.** The writing prompt is a template in `src/writer/prompts/` that takes the cards, the phrase lists and `rules/thresholds.json` when the step is prepared. Change a card, and the next prompt has it. Cards with the weight "none" and cards about the cover letter are left out.
+
+**What the writer sees of the profile** (`selectProfile`, `src/profile/view.ts`): always every job with its roles, duties and dates, every project by name, the languages, the education and the decisions; of achievements, contexts and skills only what the match names or its projects hold. The rest is listed in `left_out`, and `--also` adds a unit. The match gets every fact, so nothing is lost before somebody has compared it with the vacancies.
+
+**Size.** Each prepare command prints the characters to read and an estimate of the tokens (characters / 4). About 1,600 for an analysis and 2,000 to 5,000 for a merge of three or four vacancies. With a profile of 13 KB a match takes about 7,000 and the writing 13,000; with a synthetic profile of 198 KB, 32,000 and 24,000. The rules are about 7,000 of the writing.
+
+Contracts, the answers file and the findings: [`contract/writer.md`](contract/writer.md).
+
+## Changing the profile
+
+The candidate's answers and corrections go into `data/profile/profile.json` through a list of changes, in `group:answer` or alone:
+
+| Command | Does |
+|---|---|
+| `profile:update <changes.json> [--check]` | Makes the changes; `--check` only shows them. |
+| `profile:history` | Lists the earlier versions, newest first. |
+| `profile:restore <version>` | Brings one back. The current one goes to the history first. |
+
+Every change is validated together with the profile, logged with the old values in `profile-changes.json`, and the profile before it is kept in `history/`. When a correction replaces a number that another unit still has, the command names that unit. The format of a change is in [`contract/README.md`](contract/README.md#changes-from-the-chat).
 
 ## CV reader
 
@@ -82,7 +127,12 @@ It writes two files to `data/profile/` in the root of the repository, the place 
 - `profile.json`: the profile, checked with `validateProfile` before it is written. See [`contract/README.md`](contract/README.md).
 - `coverage.json`: the coverage report, below.
 
-An existing `profile.json` may hold the candidate's own answers, so the command stops with exit code 1 unless you add `--force`, which replaces the file. The command does not merge.
+An existing `profile.json` may hold the candidate's own answers, so the command stops with exit code 1 and lists them. Then choose:
+
+- `--keep-answers` reads the CV again and makes the logged changes again on the new profile: the answers win over the CV. An answer that no longer fits (its job is gone) is named.
+- `--force` replaces the profile and prints what was lost.
+
+Both keep the old profile in the history, so `profile:restore` brings it back. `cv:pdf-accept` works the same way.
 
 ### Coverage report
 
@@ -135,7 +185,7 @@ cd tailor-cv && npm ci
 npm run cv:pdf-prepare -- "<absolute path of the PDF>"      # writes a work folder in data/work/, or --work <dir>
 # the agent does the task in prompt.md and writes result.json
 npm run cv:pdf-accept -- "<absolute work folder>" --check   # reports, writes no profile
-npm run cv:pdf-accept -- "<absolute work folder>"           # writes profile.json and coverage.json; --out and --force as in cv:read
+npm run cv:pdf-accept -- "<absolute work folder>"           # writes profile.json and coverage.json; --out, --keep-answers and --force as in cv:read
 ```
 
 Paths are absolute, because npm runs the commands in `tailor-cv/`. `--data` and `TAILOR_CV_DATA` work as in the other commands; give both PDF commands the same `--data`. `--work` and `--out` must be in `data/` or outside the repository: anywhere else git would see personal data.
