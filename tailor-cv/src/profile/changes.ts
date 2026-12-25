@@ -313,35 +313,72 @@ export function describeChange({ change, name, before }: AppliedChange): string 
   return `${name ?? change.unit}: ${fields.join("; ")}`;
 }
 
-const numbersIn = (value: unknown): string[] => (JSON.stringify(value) ?? "").match(/\d+(?:[.,\u00a0 ]\d{3})+|\d{2,}(?:[.,]\d+)?|\d[.,]\d+/g) ?? [];
+/** Every text in a value, in order. */
+function textsIn(value: unknown): string[] {
+  if (typeof value === "string") return [value];
+  return value !== null && typeof value === "object" ? Object.values(value).flatMap(textsIn) : [];
+}
+
+/** Numbers as they are written. A digit inside a name ("S3") is none. */
+const numbersIn = (value: unknown): string[] =>
+  textsIn(value).flatMap((text) => text.match(/\d+(?:[.,\u00a0 ]\d{3})+|\d{2,}(?:[.,]\d+)?|\d[.,]\d+|(?<![\p{L}\d])\d(?!\d)/gu) ?? []);
+
+const plain = (text: string): string => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+/** A unit with the texts that can repeat a result, and the job project or side project it belongs to. */
+interface Said {
+  ref: string;
+  texts: string[];
+  projects: string[];
+}
 
 /**
- * Units that still have a number a correction took out of another unit: an index CV often says one result twice, and a
- * CV with the old and the new number contradicts itself. One line each, for the agent to check.
+ * Places that still say what a correction took back: an index CV often says one result twice, and a CV with the old
+ * and the new number contradicts itself. One line each, for the agent to check. A single digit is common, so it is
+ * looked for only in the unit itself, its project and its job.
  */
 export function oldNumbersLeft(profile: CandidateProfile, applied: AppliedChange[]): string[] {
-  const units: { ref: string; text: string }[] = [
-    ...(profile.achievements ?? []).map(({ id, result, number, number_context, measure, own_part, how }) => ({
+  const units: Said[] = [
+    ...(profile.achievements ?? []).map(({ id, project, result, number, number_context, measure, own_part, how }) => ({
       ref: id,
-      text: JSON.stringify([result, number, number_context, measure, own_part, how]),
+      texts: textsIn([result, number, number_context, measure, own_part, how]),
+      projects: [project],
     })),
     ...(profile.jobs ?? []).flatMap(({ id, roles, projects }) => [
-      { ref: id, text: JSON.stringify(roles.map(({ title, description, duties }) => [title, description, duties])) },
-      ...projects.map((project) => ({ ref: project.id, text: JSON.stringify([project.name, project.context]) })),
+      { ref: id, texts: textsIn(roles.map(({ title, description, duties }) => [title, description, duties])), projects: projects.map((project) => project.id) },
+      ...projects.map((project) => ({ ref: project.id, texts: textsIn([project.name, project.context]), projects: [project.id] })),
     ]),
-    ...(profile.projects ?? []).map(({ id, name, context, result }) => ({ ref: id, text: JSON.stringify([name, context, result]) })),
+    ...(profile.projects ?? []).map(({ id, name, context, result }) => ({ ref: id, texts: textsIn([name, context, result]), projects: [id] })),
   ];
   const found = new Set<string>();
   for (const { change, before } of applied) {
-    if (change.op !== "set" || !before) continue;
+    if ((change.op !== "set" && change.op !== "remove") || !before) continue;
+    const result = typeof before.result === "string" ? plain(before.result) : "";
+    const same = result !== "" && (change.op === "remove" || plain(String(change.fields.result ?? "")) !== result);
+    for (const { ref, texts } of units) {
+      if (same && ref !== change.unit && texts.some((text) => ` ${plain(text)} `.includes(` ${result} `))) {
+        found.add(`${ref} still says "${String(before.result)}", which the change of ${change.unit} took back`);
+      }
+    }
+    if (change.op !== "set") continue;
     // The dates of periods and roles are no results.
     const old = Object.entries(before).filter(([field]) => !["origin", "period", "roles"].includes(field)).map(([, value]) => value);
     const now = numbersIn(change.fields);
+    const own = units.find(({ ref }) => ref === change.unit);
     for (const number of new Set(numbersIn(old))) {
       if (now.includes(number)) continue;
-      for (const { ref, text } of units) {
-        if (ref !== change.unit && numbersIn(text).includes(number)) found.add(`${ref} still says ${number}, which the change of ${change.unit} replaced`);
+      for (const { ref, texts, projects } of units) {
+        const near = projects.some((id) => own?.projects.includes(id));
+        if ((number.length > 1 || near) && numbersIn(texts).includes(number)) {
+          found.add(ref === change.unit ? `${ref} still says ${number} in another field` : `${ref} still says ${number}, which the change of ${change.unit} replaced`);
+        }
       }
+    }
+    // A number given for the first time takes nothing out, but the result may say another one.
+    const entry = profile.achievements?.find(({ id }) => id === change.unit);
+    const [inResult, given] = [numbersIn(entry?.result), numbersIn(change.fields.number)];
+    if (inResult.length > 0 && given.length > 0 && !given.some((number) => inResult.includes(number))) {
+      found.add(`${change.unit} has the number "${String(change.fields.number)}", but its result says "${entry?.result}"`);
     }
   }
   return [...found];

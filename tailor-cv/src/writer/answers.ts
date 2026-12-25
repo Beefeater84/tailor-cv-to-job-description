@@ -33,7 +33,7 @@ export interface GroupAnswers {
 export interface SavedAnswers {
   /** What changed in the profile, in words. */
   profile: string[];
-  /** Other places of the profile with a number that a correction replaced. */
+  /** Places of the profile that still say what a correction took back. */
   old_numbers: string[];
   /** Questions the overview had and the answers do not mention: nobody can tell later that they were asked. */
   not_recorded: string[];

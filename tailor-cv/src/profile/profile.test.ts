@@ -147,6 +147,40 @@ test("a corrected number that another unit still has is named", (t) => {
   assert.deepEqual(oldNumbersLeft(next.profile, next.applied), ["ach-long still says 210,000, which the change of ach-short replaced"]);
 });
 
+test("a correction names every place that still says the old thing", (t) => {
+  const start = profileOf(exampleRoot(t));
+  const add = (id: string, result: string, number: string | null = null, project = "prj-checkout"): ProfileChange => ({
+    op: "add",
+    block: "achievements",
+    value: { id, project, result, number },
+    origin: "candidate",
+  });
+  const left = (added: ProfileChange[], change: ProfileChange): string[] => {
+    const { profile } = changeProfile(start, added, "2026-12-01");
+    const next = changeProfile(profile, [change], "2026-12-02");
+    return oldNumbersLeft(next.profile, next.applied);
+  };
+  const set = (fields: Record<string, unknown>): ProfileChange => ({ op: "set", unit: "ach-a", fields, origin: "candidate" });
+  // One digit counts in the same project only, and a digit in a name never.
+  assert.deepEqual(
+    left(
+      [add("ach-a", "Booking takes 2 minutes instead of 5"), add("ach-b", "2 minutes for a booking"), add("ach-s3", "Moved files to EC2"), add("ach-far", "Led 2 teams", null, "prj-design-system")],
+      set({ result: "Booking takes 3 minutes instead of 5" }),
+    ),
+    ["ach-b still says 2, which the change of ach-a replaced"],
+  );
+  assert.deepEqual(left([add("ach-a", "Moved 37 teams", "37 teams")], set({ number: "10 teams" })), [
+    "ach-a still says 37 in another field",
+    'ach-a has the number "10 teams", but its result says "Moved 37 teams"',
+  ]);
+  assert.deepEqual(left([add("ach-a", "Moved 37 teams")], set({ number: "10 teams" })), ['ach-a has the number "10 teams", but its result says "Moved 37 teams"']);
+  const twice = [add("ach-a", "Built the search alone."), add("ach-b", "Built the search alone; it is still in use")];
+  const said = ['ach-b still says "Built the search alone.", which the change of ach-a took back'];
+  assert.deepEqual(left(twice, set({ result: "Built the search with two others" })), said);
+  assert.deepEqual(left(twice, { op: "remove", unit: "ach-a", reason: "Not mine" }), said);
+  assert.deepEqual(left(twice, set({ how: "In Go" })), []);
+});
+
 test("a job without named projects gets one, for its achievements", (t) => {
   const roles = [{ title: "Tester", period: { start: "2016", end: "2017" } }];
   const { profile } = changeProfile(
