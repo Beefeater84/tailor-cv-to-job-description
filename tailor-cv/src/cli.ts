@@ -35,6 +35,7 @@ import { groupOverviewCommand } from "./commands/group-overview.ts";
 import { groupAnswer } from "./commands/group-answer.ts";
 import { profileUpdate } from "./commands/profile-update.ts";
 import { profileHistory } from "./commands/profile-history.ts";
+import { ui } from "./commands/ui.ts";
 import { profileRestore } from "./commands/profile-restore.ts";
 
 const COMMANDS: Command[] = [
@@ -73,6 +74,7 @@ const COMMANDS: Command[] = [
   profileUpdate,
   profileHistory,
   profileRestore,
+  ui,
 ];
 
 const USAGE = `Usage:\n${COMMANDS.map(({ name, usage, summary }) => `  cli.ts ${name} ${usage}\n      ${summary}`).join("\n")}`;
