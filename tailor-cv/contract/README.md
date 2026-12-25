@@ -10,7 +10,7 @@ The candidate profile is the only source of facts about the candidate for the CV
 - **Example:** [`examples/profile.example.json`](examples/profile.example.json), an invented candidate.
 - **Code:** `src/contract/`: `validateProfile`, `ProfileError`, `serializeProfile`, `PROFILE_VERSION`, `PROFILE_SCHEMA` and the TypeScript types (`CandidateProfile` and its parts).
 
-The CV reader writes the profile to `data/profile/` by default (see "CV reader" in [`../README.md`](../README.md#cv-reader)). Where the profile and its history are kept between sessions is decided in "Profile from the chat" (#48).
+The profile file is `data/profile/profile.json` (ADR `specs/decisions/34-vacancy-groups-and-writer-pipeline.md`). The CV reader writes it there: see "CV reader" in [`../README.md`](../README.md#cv-reader).
 
 ## Fields (v1.0)
 
