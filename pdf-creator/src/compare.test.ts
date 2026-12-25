@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { compareText } from "./compare.ts";
-import type { Row } from "./layout.ts";
+import type { Row, Span } from "./layout.ts";
 import type { PdfChar } from "./pdf-content.ts";
 
 const rows = (...texts: string[]): Row[] => texts.map((text, i) => ({ kind: "paragraph", spans: [{ path: `/${i}`, text }], right: null }));
@@ -34,4 +34,17 @@ test("texts after a difference are still found", () => {
   const second = cv[1]?.spans[0];
   assert.ok(second);
   assert.equal(places.get(second)?.[0]?.baseline, 40);
+});
+
+test("texts after a long missing or added block are still found", () => {
+  const block = Array.from({ length: 80 }, (_, i) => `sentence number ${i} of a long section that is not on the page`);
+  const [before, after] = ["the first line of the text", "Example University, a degree in mathematics"];
+  const cv = rows(before, ...block, after);
+  const missing = compareText(cv, page(before, after));
+  assert.equal(missing.differences.length, 1);
+  assert.equal(missing.places.get(cv.at(-1)?.spans[0] as Span)?.[0]?.baseline, 40);
+  const short = rows(before, after);
+  const added = compareText(short, page(before, ...block, after));
+  assert.equal(added.differences.length, 1);
+  assert.equal(added.places.get(short[1]?.spans[0] as Span)?.[0]?.baseline, 20 * 82);
 });

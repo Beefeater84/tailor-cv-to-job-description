@@ -52,13 +52,14 @@ test("the path of a text points to it in cv.json", () => {
   }
 });
 
-test("long items of a list become bullets, short ones stay on a line", () => {
+test("a list of mostly long items becomes bullets, else it stays on a line", () => {
   const kinds = (skills: string[]): string[] =>
     layoutCv({ ...exampleCv(), skills: skills.map(line) })
       .filter(({ spans }) => spans[0]?.path.startsWith("/skills/"))
       .map(({ kind }) => kind);
   assert.deepEqual(kinds(["TypeScript", "React"]), ["inline"]);
-  assert.deepEqual(kinds(["TypeScript", "a".repeat(61)]), ["bullet", "bullet"]);
+  assert.deepEqual(kinds(["TypeScript", "React", "a".repeat(61)]), ["inline"]);
+  assert.deepEqual(kinds(["TypeScript", "a".repeat(61), "b".repeat(61)]), ["bullet", "bullet", "bullet"]);
 });
 
 test("periods", () => {

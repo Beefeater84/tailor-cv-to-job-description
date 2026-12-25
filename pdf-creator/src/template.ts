@@ -35,6 +35,7 @@ const CSS = `
   h2 + .entry { margin-top: 2px; }
   .entry .more { font-size: 9.5pt; font-weight: 400; }
   .position { font-style: italic; margin: 0; }
+  .position .right { font-style: normal; }
   .note { margin: 2px 0; }
 `;
 

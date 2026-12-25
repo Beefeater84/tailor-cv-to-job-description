@@ -82,6 +82,7 @@ test("a CV that is too long is printed whole and reported with by how much", asy
   assert.equal(report.page_limit.fits, false);
   const { excess } = report.page_limit;
   assert.ok(excess && excess.pages === report.pdf.page_count - 1 && excess.lines > 0 && excess.words > 0 && excess.height_mm > 0);
+  assert.ok(excess.free_mm >= 0 && excess.free_mm < report.pdf.page_height_mm);
   assert.equal(report.text.matches_cv, true);
   assert.equal(report.text.smallest_font_pt, 9);
   assert.equal(report.page_breaks.stranded_headings, null);

@@ -33,7 +33,7 @@ export interface PdfReport {
   page_limit: {
     max_pages: number;
     fits: boolean;
-    excess: { pages: number; lines: number; words: number; height_mm: number } | null;
+    excess: { pages: number; lines: number; words: number; height_mm: number; free_mm: number } | null;
   };
   text: {
     matches_cv: boolean;
@@ -189,6 +189,7 @@ export function buildReport({ source, rows, pdf, content, maxPages, createdAt }:
               lines: countLines(visibleOverflow),
               words: readable(overflow).split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length,
               height_mm: mm(excessHeight),
+              free_mm: mm(Math.max(0, contentHeight - usedHeight(chars, maxPages))),
             },
     },
     text: {

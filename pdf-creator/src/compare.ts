@@ -31,8 +31,10 @@ interface Found {
 const BREAK = "\n";
 /** Characters that must agree after a difference before the texts count as in step again. */
 const IN_STEP = 8;
-/** How far a difference is searched for its end. */
+/** How far a difference is searched for its end, whatever is missing and added in it. */
 const MAX_DIFFERENCE = 1500;
+/** The same as IN_STEP after a longer difference, where a short agreement is easily by chance. */
+const IN_STEP_FAR = 24;
 
 /** Same letters, whatever way they are encoded; without characters that show nothing. */
 function plain(text: string): string[] {
@@ -90,8 +92,8 @@ function step(expected: Expected[], found: Found[], i: number, j: number): [numb
   return null;
 }
 
-function inStep(expected: Expected[], found: Found[], i: number, j: number): boolean {
-  for (let agreed = 0; agreed < IN_STEP; agreed++) {
+function inStep(expected: Expected[], found: Found[], i: number, j: number, length = IN_STEP): boolean {
+  for (let agreed = 0; agreed < length; agreed++) {
     if (i === expected.length && j === found.length) return true;
     const next = step(expected, found, i, j);
     if (!next) return false;
@@ -107,6 +109,11 @@ function resume(expected: Expected[], found: Found[], i: number, j: number): [nu
       const [a, b] = [i + k, j + skipped - k];
       if (a <= expected.length && b <= found.length && inStep(expected, found, a, b)) return [a, b];
     }
+  }
+  // A longer difference is a whole block that is missing or added.
+  for (let skipped = MAX_DIFFERENCE + 1; skipped <= Math.max(expected.length - i, found.length - j); skipped++) {
+    if (i + skipped <= expected.length && inStep(expected, found, i + skipped, j, IN_STEP_FAR)) return [i + skipped, j];
+    if (j + skipped <= found.length && inStep(expected, found, i, j + skipped, IN_STEP_FAR)) return [i, j + skipped];
   }
   return [expected.length, found.length];
 }

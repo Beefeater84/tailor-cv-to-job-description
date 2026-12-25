@@ -27,7 +27,7 @@ One column on A4 without pictures (LAYOUT-01, LAYOUT-02, comments in the epic). 
 
 - The sections follow GEN-06 under the names of GEN-04. A section that is `null` is left out.
 - A job with one position has its dates beside the company. With several positions each one has its own dates.
-- Competencies, skills and hobbies are one run of items separated by "·". When an item is longer than 60 characters, the list becomes bullets.
+- Competencies, skills and hobbies are one run of items separated by "·". When most items are longer than 60 characters, the list becomes bullets.
 - Dates are printed as `Apr 2023 – present` or `2018`.
 - Web addresses are printed without `https://` and `www.`, so that they survive when only the text is read. Only `http`, `https`, `mailto` and `tel` become links; another address stays plain text and is reported.
 - Headings stay on the page of their content, and a bullet is not split between pages.

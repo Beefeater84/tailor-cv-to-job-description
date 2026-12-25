@@ -23,11 +23,13 @@ Facts about a finished `CV.pdf`, for the validator (#59) and the groups page (#6
 | GEN-05: header and summary in the top third | `top_third.header`, `top_third.summary`: `whole`, `partly` or `none` |
 | GEN-05: where the most recent job starts | `top_third.latest_job`: `page`, `top_mm`; the third ends at `top_third.height_mm` |
 | GEN-11: hidden or tiny text | `hidden_text.in_pdf`, `hidden_text.invisible_characters`, `text.smallest_font_pt` |
-| Line counts of SUM-01, EXP-03, GEN-04, EDU-02 | `texts[].lines`, found by `path` |
+| Line counts of SUM-01, EXP-03, GEN-04 | `texts[].lines`, found by `path` |
+| EDU-02: one line per entry | `texts[].lines` and `texts[].top_mm` of the texts of the entry, see below |
 | Length, and the excess for the writer | `page_limit` |
 | Page ends | `page_breaks.stranded_headings`, `page_breaks.last_page` |
 
-- **Lines of a group of texts.** The texts of one education entry can share a line. Add up the lines only of texts that stand below each other, such as the lines of the summary.
+- **Lines of a group of texts.** The texts of one education entry can share a line, and a long title pushes the institution to the next one while each text still has one line. The entry takes one line when `lines` is 1 for all its texts and their `top_mm` differ by less than 1 mm. Add up the lines only of texts that stand below each other, such as the lines of the summary.
+- **`page_limit.excess`**: `height_mm` is the height of the text over the limit. About `height_mm` minus `free_mm` has to go, because part of the free space of the last allowed page can be used again.
 - **`text.matches_cv`** compares all printed texts in order, with the headings, dates and separators. Whitespace, a word broken at the end of a line and invisible characters do not count. After a difference the comparison goes on, so the other texts still have their places.
 - **`null` in `texts`, `header`, `summary` or `latest_job`** means that a text was not found in the PDF, or that the CV has none.
 - **`invisible_characters`** come from `cv.json`: the PDF may drop them. Some scripts and emoji need such characters, so not each one is a trick.

@@ -32,7 +32,7 @@ export interface Row {
 
 export const SEPARATOR = " · ";
 
-/** Lists with longer items are printed as bullets: a run of long items is hard to skim. */
+/** Lists with mostly longer items are printed as bullets: a run of long items is hard to skim. */
 const MAX_INLINE_ITEM = 60;
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -55,7 +55,8 @@ const lines = (kind: RowKind, path: string, items: Line[] | null): Row[] =>
   (items ?? []).map(({ text }, i) => row(kind, [{ path: `${path}/${i}/text`, text }]));
 
 function list(path: string, items: Line[]): Row[] {
-  if (items.some(({ text }) => text.length > MAX_INLINE_ITEM)) return lines("bullet", path, items);
+  const long = items.filter(({ text }) => text.length > MAX_INLINE_ITEM).length;
+  if (long * 2 > items.length) return lines("bullet", path, items);
   return [row("inline", items.map(({ text }, i) => ({ path: `${path}/${i}/text`, text })))];
 }
 

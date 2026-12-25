@@ -159,13 +159,19 @@
                   "type": "number",
                   "minimum": 0,
                   "description": "Height of the text on them, from the top margin."
+                },
+                "free_mm": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Free height at the end of the last allowed page: a block that is kept together did not fit there."
                 }
               },
               "required": [
                 "pages",
                 "lines",
                 "words",
-                "height_mm"
+                "height_mm",
+                "free_mm"
               ],
               "additionalProperties": false
             },
