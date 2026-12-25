@@ -374,6 +374,11 @@ test("the writer gets all the match names, and is told what is left out", (t) =>
   const out = refsIn(left_out);
   for (const { id } of [...(profile.achievements ?? []), ...(profile.skills ?? [])]) assert.ok(refs.has(id) !== out.has(id), id);
 
+  const cobol = (decisions: CandidateProfile["decisions"]): Loose =>
+    (selectProfile({ ...profile, decisions }, { requirements, match, also: ["skill-cobol"] }).profile as Loose).skills.find((skill: Loose) => skill.ref === "skill-cobol");
+  assert.ok(cobol(null).not_backed);
+  assert.equal(cobol([{ id: "dec-cobol", date: "2026-10-01", kind: "confirmation", rule: "GEN-12", subject: "COBOL", warning: null, refs: ["skill-cobol"] }]).not_backed, undefined);
+
   const more = selectProfile(profile, { requirements, match, also: ["skill-cobol", "prj-far"] });
   assert.ok(refsIn(more.profile).has("skill-cobol") && JSON.stringify(more.profile).includes("A long story"));
   const whole = refsIn(wholeProfile(profile).profile);

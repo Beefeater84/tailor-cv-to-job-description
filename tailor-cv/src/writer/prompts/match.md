@@ -17,6 +17,7 @@ Requirements about place, hours or permits are compared with `search`. What the 
 ## Units
 
 - Name the units by their `ref`, the strongest first: an achievement with a result, then the project or the job where the work was done, then the skill.
+- A skill marked `not_backed` shows nothing alone: such a requirement is `partial` at most, and the question is where it was used.
 - Name what shows the requirement, not everything related: usually one to four units. Do not name only the skill when an achievement or a project shows its use: the CV needs the work behind it.
 - Judge each achievement before you use it. The profile may be read from a CV by a program, so an "achievement" can be a status note or a plan. Such a text shows no result.
 - When a problem in `requirements.json` is one the candidate has solved, put that achievement first in the requirement it belongs to.

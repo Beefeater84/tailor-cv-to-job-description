@@ -97,7 +97,7 @@ Leave `shown` as it is. When the command says that something has changed since t
 - After the save, look at the places it prints with a number that a correction replaced.
 - New experience belongs to a job or a project: `add` a project to `"job-…/projects"` first when it needs one, with an `id` the achievement can name.
 - A skill alone gives the CV no line to show it in. When the candidate says what they did with it, add that as an achievement too, also without a number (`result`: what exists now, `how`: what they did). Check that no part of an answer is left only in `answer`: the writer reads the profile, not the answers.
-- A skill needs `evidence`. Without any, warn the candidate that it will be asked about in an interview; when they insist, add a `decide` of kind `confirmation` for GEN-12 with the skill in `refs`.
+- A skill needs `evidence`. Without any, warn the candidate that it will be asked about in an interview; when they insist, add a `decide` of kind `confirmation` for GEN-12 with the skill in `refs` (give the skill an `id`). Without evidence or that decision it is refused, and it does not go into the CV.
 - When the candidate wants something a rule advises against, say the risk once; if they confirm, record it with `decide`.
 
 Then `npm run group:answer -- <group-id> "<file>"`. It saves everything in the right order, or nothing and says why. "Not recorded as asked" is right for questions you did not ask, and only for those.

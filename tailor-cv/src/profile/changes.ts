@@ -1,7 +1,7 @@
 // Changes of the candidate profile from the chat (#48): the candidate's answers, corrections and decisions. Pure: the
 // storage reads, writes and keeps the history. Every changed unit gets the origin of the answer with its date.
 import { ContractError, validateProfile } from "../contract/index.ts";
-import type { CandidateProfile, Decision, Origin, ProfileQuestion } from "../contract/index.ts";
+import type { CandidateProfile, Decision, Origin, ProfileQuestion, Skill } from "../contract/index.ts";
 import { IdAllocator, slugify } from "./ids.ts";
 
 /** candidate: the candidate gave the fact. agent_confirmed: the agent proposed it and the candidate confirmed it. */
@@ -132,6 +132,11 @@ function shapeError(change: unknown): string | null {
   return "op must be set, add, remove or decide";
 }
 
+/** GEN-12: a skill needs work behind it, or the candidate's recorded decision to keep it without (GEN-10). */
+export function isBacked(skill: Pick<Skill, "id" | "evidence">, profile: CandidateProfile): boolean {
+  return Boolean(skill.evidence?.length) || (profile.decisions ?? []).some(({ refs }) => refs?.includes(skill.id));
+}
+
 export interface ChangedProfile {
   profile: CandidateProfile;
   applied: AppliedChange[];
@@ -139,9 +144,10 @@ export interface ChangedProfile {
 
 /**
  * Applies changes in order and validates the result. Throws ContractError with every violation; nothing is applied then.
+ * `replay`: changes accepted before come one by one, so a decision may follow the skill it is about.
  * References are ids or paths of the profile as it was before the changes, or ids given by an earlier "add".
  */
-export function changeProfile(before: CandidateProfile, changes: ProfileChange[], date: string): ChangedProfile {
+export function changeProfile(before: CandidateProfile, changes: ProfileChange[], date: string, { replay = false } = {}): ChangedProfile {
   const contract = "Changes of the profile";
   if (!Array.isArray(changes) || changes.length === 0) throw new ContractError(contract, ["/: must be a list with at least one change"]);
   const wrong = changes.flatMap((change, i) => shapeError(change) ? [`/${i}: ${shapeError(change)}`] : []);
@@ -156,6 +162,15 @@ export function changeProfile(before: CandidateProfile, changes: ProfileChange[]
     const entry = applyOne(profile, change, date, targets[i] ?? null, (message) => void violations.push(`/${i}: ${message}`));
     if (entry) applied.push(entry);
   });
+  if (!replay) {
+    for (const { change } of applied) {
+      const id = change.op === "add" && change.block === "skills" ? change.value.id : change.op === "set" && "evidence" in change.fields ? change.unit : null;
+      const skill = profile.skills?.find((entry) => entry.id === id);
+      if (skill && !isBacked(skill, profile)) {
+        violations.push(`/: "${skill.name}" has no evidence: name the job or project, or add a decision of kind "confirmation" for GEN-12 with "${skill.id}" in refs`);
+      }
+    }
+  }
   if (violations.length > 0) throw new ContractError(contract, violations);
   return { profile: validateProfile(profile), applied };
 }
@@ -251,7 +266,7 @@ export function replayChanges(profile: CandidateProfile, log: AppliedChange[]): 
   const lost: { change: AppliedChange; reason: string }[] = [];
   for (const entry of log) {
     try {
-      const next = changeProfile(current, [adapted(current, entry)], entry.date);
+      const next = changeProfile(current, [adapted(current, entry)], entry.date, { replay: true });
       current = next.profile;
       applied.push(...next.applied);
     } catch (error) {

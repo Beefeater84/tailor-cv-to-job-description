@@ -2,6 +2,7 @@
 // left out, achievements stand under their project, and every unit has the `ref` that match.json and cv.json name it by.
 import type { Achievement, CandidateProfile, GroupMatch, GroupRequirements, Period, Skill } from "../contract/index.ts";
 import { hasTerm } from "../contract/index.ts";
+import { isBacked } from "./changes.ts";
 import { monthKey } from "./month.ts";
 
 type View = Record<string, unknown>;
@@ -58,6 +59,7 @@ function build(profile: CandidateProfile, selection: Selection | null, notes: Sk
   const skill = (entry: Skill): View => ({
     ref: entry.id,
     ...compact(entry, ["id", "origin"]),
+    ...(isBacked(entry, profile) ? {} : { not_backed: "no evidence and no decision of the candidate" }),
     // The readers keep what the CV says about a skill in the quote: where and how it was used, other names, years.
     // Link addresses say nothing here and take a third of the text.
     ...compact({ source_says: ((entry.origin.kind === "source_cv" ? entry.origin.quote : notes.get(entry.id)) ?? null)?.replace(/\]\(https?:[^)\s]*\)/g, "]") ?? null }),

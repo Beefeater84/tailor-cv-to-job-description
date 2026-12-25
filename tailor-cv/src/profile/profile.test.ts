@@ -100,7 +100,7 @@ test("wrong changes are all listed and nothing is written", (t) => {
       change([
         { op: "set", unit: "skill-rust", fields: { name: "Rust" }, origin: "candidate" },
         { op: "set", unit: "person", fields: { salary: "100" }, origin: "candidate" },
-        { op: "add", block: "skills", value: { name: "typescript" }, origin: "candidate" },
+        { op: "add", block: "skills", value: { name: "typescript", evidence: ["prj-checkout"] }, origin: "candidate" },
         { op: "add", block: "wishes", value: { name: "x" }, origin: "candidate" },
         { op: "remove", unit: "contacts", reason: "private" },
       ]),
@@ -221,7 +221,7 @@ test("a source read again: the answers win, and what does not fit is named", (t)
     [
       { op: "set", unit: "ach-checkout-conversion", fields: { number: "14%" }, origin: "candidate" },
       { op: "set", unit: "languages/0", fields: { level: "C2" }, origin: "candidate" },
-      { op: "add", block: "skills", value: { name: "Node.js" }, origin: "candidate" },
+      { op: "add", block: "skills", value: { name: "Node.js", evidence: ["prj-checkout"] }, origin: "candidate" },
       { op: "remove", unit: "skill-playwright", reason: "Never used it" },
       { op: "set", unit: "job-sample-labs", fields: { industry: "Accounting" }, origin: "candidate" },
     ],
@@ -239,7 +239,7 @@ test("a source read again: the answers win, and what does not fit is named", (t)
   assert.equal(now.achievements?.[0]?.number, "14%");
   assert.equal(now.languages?.find(({ name }) => name === source.languages?.[0]?.name)?.level, "C2");
   const node = now.skills?.find(({ name }) => name === "Node.js");
-  assert.deepEqual([node?.evidence, node?.origin.kind], [["prj-checkout"], "candidate"]);
+  assert.deepEqual([node?.kind, node?.origin.kind], ["technology", "candidate"]);
   assert.ok(!now.skills?.some(({ name }) => name === "Playwright"));
   assert.ok(lost?.some((line) => /cannot be made again: set Sample Labs.*no unit "job-sample-labs"/.test(line)), lost?.join("\n"));
 
@@ -283,6 +283,18 @@ test("an answer that a restore undid is asked again, one that changed nothing is
   assert.deepEqual(fields(), ["github"]);
   updateProfile(root, changes, { now: new Date("2026-12-02T10:00:00.000Z") });
   assert.deepEqual(fields(), ["region", "github", "hobbies"]);
+});
+
+test("a skill without evidence needs a recorded decision", (t) => {
+  const start = profileOf(exampleRoot(t));
+  const skill: ProfileChange = { op: "add", block: "skills", value: { id: "skill-rust", name: "Rust" }, origin: "candidate" };
+  assert.match(violationsOf(() => changeProfile(start, [skill], "2026-12-01")).join(), /"Rust" has no evidence/);
+  const decision: ProfileChange = { op: "decide", kind: "confirmation", rule: "GEN-12", subject: "Rust", warning: null, refs: ["skill-rust"] };
+  const { profile, applied } = changeProfile(start, [skill, decision], "2026-12-01");
+  assert.equal(profile.skills?.at(-1)?.evidence, null);
+  assert.equal(replayChanges(start, applied).lost.length, 0);
+  const evidence: ProfileChange = { op: "set", unit: "skill-typescript", fields: { evidence: null }, origin: "candidate" };
+  assert.match(violationsOf(() => changeProfile(start, [evidence], "2026-12-01")).join(), /TypeScript/);
 });
 
 test("cv:read says which answers it would lose", async (t) => {
