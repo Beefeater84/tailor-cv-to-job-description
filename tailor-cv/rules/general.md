@@ -168,9 +168,9 @@ Rules for the whole CV and the whole cover letter.
 
 ## Open questions
 
-- **Mirroring the vacancy.** A CV that repeats the vacancy too closely (its sentences, all its skills in the same order) is a sign of AI writing (MxBZjnayQUM-en.md, section "Matching Job Descriptions and Hidden Text", 04:00). GEN-12 sets the line: the vacancy's terms are taken, its sentences and order are not. Still open: how long a run of words copied from the vacancy counts as copying, and how the validator checks it. An experiment to try (owner): the CV says openly that it was assembled for this vacancy from the candidate's index CV and links to the index CV. It will not suit every candidate.
+- **Mirroring the vacancy.** A CV that repeats the vacancy too closely (its sentences, all its skills in the same order) is a sign of AI writing (MxBZjnayQUM-en.md, section "Matching Job Descriptions and Hidden Text", 04:00). GEN-12 sets the line: the vacancy's terms are taken, its sentences and order are not. What counts as copying and how it is checked: `specs/decisions/43-validator-checks-and-score.md`. An experiment to try (owner): the CV says openly that it was assembled for this vacancy from the candidate's index CV and links to the index CV. It will not suit every candidate.
 
-- **Region and the balance of the readers** (GEN-09): for a job in the EU the human reader comes first. To decide: how much the weights of GEN-04, GEN-05, GEN-12 and the style score rise for such a vacancy, and which regions besides the EU count. The source is one company (6N6H_KQxPWE-ru.md); other companies in the EU may keep AI scoring with a human making the final decision.
+- **Region and the balance of the readers** (GEN-09): for a job in the EU the human reader comes first. First values of the weights: `specs/decisions/43-validator-checks-and-score.md`. To decide: which regions besides the EU count. The source is one company (6N6H_KQxPWE-ru.md); other companies in the EU may keep AI scoring with a human making the final decision.
 
 - **Photo by country** (GEN-07): the source is from the UK market. In some countries (for example Germany) a photo on a CV is still common. To decide: whether the rule depends on the vacancy's country.
 
