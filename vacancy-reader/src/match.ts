@@ -11,6 +11,19 @@ export interface UrlMatch {
   rulePath: string | null;
 }
 
+/** Path of the rule file of a site, or null when the site has no rule. Does not import the rule. */
+export async function findRulePath(site: string): Promise<string | null> {
+  if (!SITE_KEY_PATTERN.test(site)) return null;
+  const path = rulePath(site);
+  try {
+    await stat(path);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
+  return path;
+}
+
 /**
  * Finds the rule file for the site of a vacancy URL. Does not import the rule.
  * Throws if the URL is not a valid http/https URL.
@@ -18,15 +31,5 @@ export interface UrlMatch {
 export async function matchUrl(value: string): Promise<UrlMatch> {
   const url = parseHttpUrl(value);
   const site = siteKey(url);
-  const result: UrlMatch = { url: url.href, site, rulePath: null };
-  if (!SITE_KEY_PATTERN.test(site)) return result;
-  const path = rulePath(site);
-  try {
-    await stat(path);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return result;
-    throw error;
-  }
-  result.rulePath = path;
-  return result;
+  return { url: url.href, site, rulePath: await findRulePath(site) };
 }

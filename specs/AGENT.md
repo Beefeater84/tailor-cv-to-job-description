@@ -23,9 +23,11 @@ Add a row for each module or doc area when it appears (writer, PDF creator, CV r
 |---|---|
 | The format or content of the default source CV (`llms-full.txt`) | `docs/spec.md` in the `Beefeater84/index-cv` repository |
 | `vacancy-reader/`, vacancy examples in `vacancy-reader/examples/` or vacancy rule tests | `vacancy-reader/README.md`, `decisions/6-vacancy-reader-module.md` |
+| The runs page or another local web page (`vacancy-reader/src/ui/`) | `vacancy-reader/README.md` (`npm run ui`), `decisions/18-runs-page-local-server.md` |
 | Site parsing rules in `vacancy-reader/rules/`, the extracted vacancy document or `expected.md` of an example | `vacancy-reader/rules/README.md`, `vacancy-reader/rules/fields.md`, `decisions/10-site-parsing-rule-format.md`, `decisions/12-llm-fallback-extraction.md` |
 | The vacancy contract (`vacancy.json`) or the input of the writer | `vacancy-reader/contract/README.md`, `decisions/8-vacancy-output-contract.md` |
 | The candidate profile contract (`profile.schema.json`), its validator or a producer of the profile | `tailor-cv/contract/README.md`, `decisions/30-candidate-profile-contract.md`, `tailor-cv/profile-data.md` |
+| The CV reader (`tailor-cv/src/cv-reader/`), its coverage report or the `tailor-cv` command line | `tailor-cv/README.md` ("CV reader"), `tailor-cv/contract/README.md`; for the index CV also `docs/spec.md` in the `Beefeater84/index-cv` repository |
 | Vacancy groups, the writer's steps, `data/`, the tailored CV contract (`cv.json`), or who runs an LLM step | `decisions/34-vacancy-groups-and-writer-pipeline.md`, `tailor-cv/contract/writer.md` |
 | `tailor-cv/`, its sources in `tailor-cv/sources/` or the CV and cover letter writing rules | `tailor-cv/README.md`, `tailor-cv/sources/README.md` |
 | The stack, language, runtime or module layout | `decisions/6-typescript-node-stack.md` |

@@ -1,9 +1,45 @@
-// tailor-cv CLI. Run with tsx, e.g. `npm run group:list`.
+// tailor-cv CLI. Run with tsx, e.g. `npm run cv:read -- <url-or-path>`.
 import { UsageError } from "./commands/command.ts";
 import type { Command } from "./commands/command.ts";
-import { STORAGE_COMMANDS } from "./commands/storage.ts";
+import { cvRead } from "./commands/cv-read.ts";
+import { vacancyAdd } from "./commands/vacancy-add.ts";
+import { vacancyList } from "./commands/vacancy-list.ts";
+import { vacancyAnswer } from "./commands/vacancy-answer.ts";
+import { analysisSave } from "./commands/analysis-save.ts";
+import { groupCreate } from "./commands/group-create.ts";
+import { groupRename } from "./commands/group-rename.ts";
+import { groupDelete } from "./commands/group-delete.ts";
+import { groupAdd } from "./commands/group-add.ts";
+import { groupRemove } from "./commands/group-remove.ts";
+import { groupList } from "./commands/group-list.ts";
+import { groupStatusCommand } from "./commands/group-status.ts";
+import { groupQuestions } from "./commands/group-questions.ts";
+import { groupConfirm } from "./commands/group-confirm.ts";
+import { requirementsSave } from "./commands/requirements-save.ts";
+import { requirementsRefresh } from "./commands/requirements-refresh.ts";
+import { matchSave } from "./commands/match-save.ts";
+import { cvSave } from "./commands/cv-save.ts";
 
-const COMMANDS: Command[] = [...STORAGE_COMMANDS];
+const COMMANDS: Command[] = [
+  cvRead,
+  vacancyAdd,
+  vacancyList,
+  vacancyAnswer,
+  analysisSave,
+  groupCreate,
+  groupRename,
+  groupDelete,
+  groupAdd,
+  groupRemove,
+  groupList,
+  groupStatusCommand,
+  groupQuestions,
+  groupConfirm,
+  requirementsSave,
+  requirementsRefresh,
+  matchSave,
+  cvSave,
+];
 
 const USAGE = `Usage:\n${COMMANDS.map(({ name, usage, summary }) => `  cli.ts ${name} ${usage}\n      ${summary}`).join("\n")}`;
 

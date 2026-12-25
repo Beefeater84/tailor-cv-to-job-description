@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Run – Vacancy reader runs</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="/assets/style.css">
+    <script type="module" src="/assets/run.js"></script>
+  </head>
+  <body>
+    <main>
+      <nav><a id="back" href="/">All runs</a></nav>
+      <header class="page">
+        <h1 id="title" class="id"></h1>
+        <span id="status"></span>
+      </header>
+      <p id="connection" role="alert"></p>
+      <dl>
+        <div><dt>URL</dt><dd id="url"></dd></div>
+        <div><dt>Site</dt><dd id="site"></dd></div>
+        <div><dt>Site rule</dt><dd id="rule"></dd></div>
+        <div><dt>Extraction</dt><dd id="extraction"></dd></div>
+        <div id="extraction-error-row" hidden><dt>Extraction error</dt><dd id="extraction-error" class="error"></dd></div>
+        <div><dt>Created</dt><dd id="created"></dd></div>
+        <div><dt>Finished</dt><dd id="finished"></dd></div>
+        <div><dt>HTTP status</dt><dd id="http"></dd></div>
+        <div id="fetch-error-row" hidden><dt>Fetch error</dt><dd id="fetch-error" class="error"></dd></div>
+        <div>
+          <dt>Folder</dt>
+          <dd>
+            <span id="folder" class="path"></span>
+            <button id="copy" type="button" hidden>Copy path</button>
+            <span id="copy-result" role="status"></span>
+          </dd>
+        </div>
+      </dl>
+      <h2>Files</h2>
+      <ul id="files"></ul>
+      <noscript>This page needs JavaScript.</noscript>
+    </main>
+  </body>
+</html>

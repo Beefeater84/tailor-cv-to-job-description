@@ -8,6 +8,7 @@
     "node": ">=24"
   },
   "scripts": {
+    "cv:read": "tsx src/cli.ts cv:read",
     "vacancy:add": "tsx src/cli.ts vacancy:add",
     "vacancy:list": "tsx src/cli.ts vacancy:list",
     "vacancy:answer": "tsx src/cli.ts vacancy:answer",
