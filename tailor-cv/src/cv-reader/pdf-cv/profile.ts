@@ -32,8 +32,9 @@ import {
 import type { Span } from "./backing.ts";
 import type { AchievementItem, ExtractedCv, JobItem, RoleItem } from "./blocks.ts";
 import { findPeriod, parseDates } from "./dates.ts";
+import type { DateItem, PeriodCheck } from "./dates.ts";
 import type { HiddenText } from "./hidden-text.ts";
-import { best, isHeading, pairs, Sections, worst } from "./sections.ts";
+import { belongsToTitle, best, isHeading, pairs, Sections, worst } from "./sections.ts";
 import type { Anchor, Side, Verdict } from "./sections.ts";
 
 export interface BuiltProfile {
@@ -97,7 +98,11 @@ export function buildProfile(
   const units = new Map<string, { id: string; text: string }>();
   /** Facts whose job the layout does not show, by the name of the job. */
   const unclear = new Map<string, string[]>();
-  const roleTitles = cv.jobs.flatMap((job) => job.roles.flatMap((role) => placesIn(role.quotes, role.title)));
+  const allTitles = cv.jobs.flatMap((job) => job.roles.flatMap((role) => placesIn(role.quotes, role.title)));
+  // "Developer" inside "Senior Developer" is not the place of the title "Developer".
+  const isWhole = (place: Span): boolean =>
+    !allTitles.some((other) => other.start <= place.start && place.end <= other.end && other.end - other.start > place.end - place.start);
+  const roleTitles = allTitles.filter(isWhole);
   const sections = new Sections(text, anchorsOf(cv, text), roleTitles);
   const titleSide = sections.side(roleTitles);
   const dateSide = sections.side(
@@ -192,7 +197,8 @@ export function buildProfile(
       places.map((place) => {
         const verdict = sections.belongs(place, owner.ref);
         // A line that names the job itself, for example in a list of achievements.
-        return verdict !== "ok" && contains(text.wholeLines([place]), owner.name, { ignoreCase: true }) ? "ok" : verdict;
+        const around = sections.inParagraph(place) ? text.slice(place) : text.wholeLines([place]);
+        return verdict !== "ok" && contains(around, owner.name, { ignoreCase: true }) ? "ok" : verdict;
       }),
     );
   }
@@ -242,31 +248,55 @@ export function buildProfile(
     });
   }
 
-  /** The job a title and its dates stand under, and whether they belong together. */
-  function placeRole(job: JobItem, item: RoleItem, spans: Span[], periods: Span[]): Verdict {
+  /** Whether a title and its dates stand under their job and with each other; `reason` says what the CV shows instead. */
+  function placeRole(job: JobItem, item: RoleItem, spans: Span[], periods: Span[]): { verdict: Verdict; reason: string } {
     const line = (span: Span): number => text.lineAt(span.start);
-    // Every title of the job, and every range that may be the dates of one.
-    const titles = [...new Set(job.roles.flatMap((role) => placesIn(role.quotes, role.title)).map(line))];
     const own = (span: Span, side: Side): Verdict => sections.belongs(span, job.ref, side);
+    // Every title of the job, and every range that may be the dates of one.
+    const titles = job.roles.flatMap((role) => placesIn(role.quotes, role.title)).filter(isWhole);
     const ranges = dates.filter((date) => date.readings.some(({ to }) => to !== null) && own(date, dateSide) !== "wrong");
-    // "Title, 2020 - 2022" and "Title (2013)", also over the end of a line.
-    const adjacent = (title: Span, date: Span): boolean =>
-      /^[\s,(|·:]*$/.test(text.text.slice(Math.min(title.end, date.start), date.start)) && title.end <= date.start;
-    const titlePlaces = text.find(item.title, { ignoreCase: true }).filter((place) => inside(place, spans));
-    return best(
+    const together = (title: Span, date: Span): Verdict => {
+      if (isRightAfter(title, date)) return "ok";
+      if (titles.some((other) => other.start !== title.start && isRightAfter(other, date))) return "wrong";
+      // Lines mean nothing in a paragraph of jobs, and which job the places are of is checked by itself.
+      if (sections.inParagraph(title) || sections.inParagraph(date)) return job.roles.length === 1 ? "ok" : "unclear";
+      if (line(title) === line(date)) {
+        const [from, to] = [Math.min(title.end, date.end), Math.max(title.start, date.start)];
+        return ranges.some((range) => range.start >= from && range.end <= to) ? "unclear" : "ok";
+      }
+      if (job.roles.length === 1 && !ranges.some((range) => line(range) === line(title))) return "ok";
+      return pairs(line(title), line(date), [...new Set(titles.map(line))], ranges.map(line));
+    };
+    const places = text.find(item.title, { ignoreCase: true }).filter((place) => inside(place, spans));
+    const whole = places.filter(isWhole);
+    const titlePlaces = whole.length > 0 ? whole : places;
+    const verdict = best(
       titlePlaces.flatMap((title) =>
-        periods.map((date) =>
-          worst([
-            own(title, titleSide),
-            own(date, dateSide),
-            // Dates on the line of the title are its dates, and not those of the whole job.
-            !adjacent(title, date) && (job.roles.length > 1 || ranges.some((range) => line(range) === line(title)))
-              ? pairs(line(title), line(date), titles, ranges.map(line))
-              : "ok",
-          ]),
-        ),
+        periods.map((date) => worst([own(title, titleSide), own(date, dateSide), together(title, date)])),
       ),
     );
+    const elsewhere = (found: Span[], side: Side): boolean => found.every((place) => own(place, side) === "wrong");
+    const reason = elsewhere(titlePlaces, titleSide)
+      ? `the title "${item.title}" stands with another job in the CV, not with "${job.company}"`
+      : elsewhere(periods, dateSide)
+        ? `the dates of "${item.title}" stand with another job in the CV, not with "${job.company}"`
+        : `the dates given to "${item.title}" stand with another title or job in the CV`;
+    return { verdict, reason };
+  }
+
+  /** One date beside the title or the company, "Intern at Dune Labs, 2007" or "2007: Intern", also when the quote has dates of other jobs. */
+  function dateBeside(job: JobItem, item: RoleItem, spans: Span[]): Extract<PeriodCheck, { found: DateItem[] }> | null {
+    const names = [item.title, job.company].flatMap((name) => text.find(name, { ignoreCase: true })).filter((place) => inside(place, spans));
+    for (const date of dates.filter((date) => names.some((name) => isRightAfter(name, date) || isRightAfter(date, name)))) {
+      const read = item.period && findPeriod(text.text, [date], spans, item.period);
+      if (read?.found) return read;
+    }
+    return null;
+  }
+
+  /** "Title, 2020 - 2022" and "Title (2013)", also over the end of a line. */
+  function isRightAfter(first: Span, second: Span): boolean {
+    return first.end <= second.start && /^[\s,(|·:]*$/.test(text.text.slice(first.end, second.start));
   }
 
   function mapRole(job: JobItem, item: RoleItem, at: string): { role: Role; from: Checked } | null {
@@ -277,13 +307,14 @@ export function buildProfile(
       warnings.push(`${item.title}: the role has no dates in the CV, so it is not in the profile`);
       return null;
     }
-    const read = findPeriod(text.text, dates, from.spans, item.period);
+    // A quote may be a paragraph of several jobs: the dates of this one come first.
+    const ownDates = dates.filter((date) => sections.belongs(date, job.ref, dateSide) !== "wrong");
+    const ownRead = findPeriod(text.text, ownDates, from.spans.flatMap((span) => sections.clip(span, job.ref)), item.period);
+    const read = ownRead.found ? ownRead : (dateBeside(job, item, from.spans) ?? findPeriod(text.text, dates, from.spans, item.period));
     if (!read.found) return notRead(from, at, read, item);
     if (read.uncertain) warnings.push(`${at}/period: the dates can be read in two ways, check them`);
-    const verdict = placeRole(job, item, from.spans, read.found);
-    if (verdict === "wrong") {
-      return dropItem("P-06", at, `the title and the dates do not stand together under "${job.company}" in the CV`, item);
-    }
+    const { verdict, reason } = placeRole(job, item, from.spans, read.found);
+    if (verdict === "wrong") return dropItem("P-06", at, reason, item);
     if (verdict === "unclear") doubt(job.company, at);
     const owner = { ref: job.ref, name: job.company };
     const role: Role = {
@@ -324,7 +355,9 @@ export function buildProfile(
     from.quote = [...new Set([from.quote, ...roles.map((role) => role.from.quote)])].join("\n");
     from.spans = [...from.spans, ...roles.flatMap((role) => role.from.spans)];
     const id = ids.next("job", slugify(item.company));
-    const used = [from.quote, ...roles.flatMap(({ role }) => [role.description ?? "", ...(role.duties ?? [])])];
+    // Of a paragraph of several jobs only the part of this one shows where a skill was used.
+    const ownText = from.spans.flatMap((span) => sections.clip(span, item.ref)).map((span) => text.slice(span));
+    const used = [...ownText, ...roles.flatMap(({ role }) => [role.description ?? "", ...(role.duties ?? [])])];
 
     const projects = item.projects.flatMap((project, j): JobProject[] => {
       const place = `${at}/projects/${j}`;
@@ -402,7 +435,8 @@ export function buildProfile(
     cv.skills.forEach((item, i) => {
       const from = check("P-04", `/skills/${i}`, item);
       if (!from) return;
-      if (!namesSkill(from.quote, item.name)) {
+      // An ordinary word in lower case is a skill only as an entry of a list, which the quote alone may not show.
+      if (!contains(from.quote, item.name, { ignoreCase: true }) || !namesSkill(text.wholeLines(from.spans), item.name)) {
         dropItem("P-04", from.at, `the quotes of the item do not show its name "${item.name}"`, item);
         return;
       }
@@ -513,13 +547,12 @@ export function buildProfile(
         )
       : text.find(content, { ignoreCase: true }).filter((place) => inside(place, from.spans));
     if (places.length === 0) return dropValue(from, key, "the quotes of the item do not show it", content);
-    const others = isYear ? yearLines : cv.qualifications.flatMap((item) => (item.institution ? placesIn(item.quotes, item.institution) : [])).map(line);
     const verdict = best(
       placesIn((from.item as { quotes: string[] }).quotes, title).flatMap((name) =>
         places.map((place) => {
           if (line(place) !== line(name) && sections.isJobLine(place)) return "wrong";
           const near = Math.abs(line(place) - line(name)) <= 3;
-          return worst([near ? "ok" : "unclear", pairs(line(name), line(place), titleLines, near ? others : [])]);
+          return worst([near ? "ok" : "unclear", belongsToTitle(name, place, degreeTitles, isYear ? degreeYears : degreeIssuers)]);
         }),
       ),
     );
@@ -527,13 +560,14 @@ export function buildProfile(
     if (verdict === "unclear") doubt(title, `${from.at}/${key}`);
     return content;
   }
-  const titleLines = [
-    ...cv.qualifications.flatMap((item) => placesIn(item.quotes, item.title)),
-    ...cv.certifications.flatMap((item) => placesIn(item.quotes, item.name)),
-  ].map((place) => text.lineAt(place.start));
-
-  const degreeSpans = [...cv.qualifications, ...cv.certifications].flatMap((item) => item.quotes.flatMap((quote) => text.find(quote)));
-  const yearLines = dates.filter((date) => degreeSpans.some((span) => overlaps(span, date))).map((date) => text.lineAt(date.start));
+  const degrees = [
+    ...cv.qualifications.map(({ title, institution, quotes }) => ({ title, issuer: institution, quotes })),
+    ...cv.certifications.map(({ name, issuer, quotes }) => ({ title: name, issuer, quotes })),
+  ];
+  const degreeTitles = degrees.flatMap((item) => placesIn(item.quotes, item.title));
+  const degreeIssuers = degrees.flatMap((item) => (item.issuer ? placesIn(item.quotes, item.issuer) : []));
+  const degreeSpans = degrees.flatMap((item) => item.quotes.flatMap((quote) => text.find(quote)));
+  const degreeYears = dates.filter((date) => degreeSpans.some((span) => overlaps(span, date)));
 
   const address: Shows = (from, content) => hasAddress(text.wholeLines(from.spans), content);
   const phone: Shows = (from, content) => hasPhone(text.wholeLines(from.spans), content);
@@ -627,7 +661,7 @@ function anchorsOf(cv: ExtractedCv, text: CvText): Anchor[] {
     return text.find(name, { ignoreCase: true }).filter((place) => inside(place, spans));
   };
   const anchors = (key: string, kind: Anchor["kind"], found: Span[]): Anchor[] =>
-    found.map(({ start }) => ({ key, kind, position: start }));
+    found.map(({ start, end }) => ({ key, kind, start, end }));
   return [
     ...cv.jobs.flatMap((job) => {
       const found = places(job.quotes, job.company);

@@ -158,11 +158,19 @@ const LANGUAGE = new RegExp(
 );
 
 const NATIVE =
-  /(?<!\b(?:non|near|nearly|semi|almost|not)[\s-]?)(?:native|mother tongue|first language|bilingual|muttersprach|langue maternelle|maternelle|nativ[eoa]|matern[oa]|madrelingua|moedertaal|ojczyst|родной|рідна)/iu;
+  /(?<!\b(?:non|near|nearly|semi|almost|not)[\s-]?)(?:native|äidinkiel|modersmål|morsmål|anyanyelv|ana dil|matern[ăe]|mateřsk|mother tongue|first language|bilingual|muttersprach|langue maternelle|maternelle|nativ[eoa]|matern[oa]|madrelingua|moedertaal|ojczyst|родной|рідна)/iu;
 const CEFR = /(?<![\p{L}\p{N}])[ABC][12](?![\p{L}\p{N}])/giu;
 
+/** A level right before a language: "Native English speaker", "C1 English". It starts its part of the list. */
+const LEVEL_BEFORE = new RegExp(`(?:^|[,;.|·(&\\n]|(?<!${WORD})(?:and|und|et|y|e|и|og|och|ja))\\s*((?:${CEFR.source}|(?:${NATIVE.source})\\p{L}*)\\s+(?:in\\s+|level\\s+)?)$`, "iu");
+
+const levelsIn = (text: string): string[] => [
+  ...(text.match(CEFR) ?? []).map((level) => level.toUpperCase()),
+  ...(NATIVE.test(text) ? ["native"] : []),
+];
+
 /**
- * The levels the quotes give to a language: what stands between its name and the name of the next language. null when the
+ * The levels the quotes give to a language: right before its name, or else between it and the next language. null when the
  * quotes do not name the language at all.
  */
 export function languageLevels(cv: CvText, quotes: Span[], name: string): string[] | null {
@@ -176,14 +184,18 @@ export function languageLevels(cv: CvText, quotes: Span[], name: string): string
   const own = wanted === undefined ? cv.find(name, { ignoreCase: true }) : named.filter(({ code }) => code === wanted);
   const shown = own.filter((span) => inside(span, quotes));
   if (shown.length === 0) return null;
-  return shown.flatMap(({ end }) => {
-    const next = named.find(({ start }) => start >= end)?.start ?? cv.text.length;
-    const after = { start: end, end: Math.min(next, end + 100) };
+  const before = (position: number): string => LEVEL_BEFORE.exec(cv.text.slice(Math.max(0, position - 60), position))?.[1] ?? "";
+  return shown.flatMap(({ start, end }) => {
+    const own = before(start);
+    if (own !== "") return quotes.some((quote) => quote.start <= start - own.length && quote.end >= end) ? levelsIn(own) : [];
+    const next = named.find((other) => other.start >= end)?.start;
+    // A level right before the next language is of that one.
+    const after = { start: end, end: Math.min(next === undefined ? cv.text.length : next - before(next).length, end + 100) };
     const text = quotes
       .filter((quote) => overlaps(quote, after))
       .map((quote) => cv.slice({ start: Math.max(quote.start, after.start), end: Math.min(quote.end, after.end) }))
       .join("\n");
-    return [...(text.match(CEFR) ?? []).map((level) => level.toUpperCase()), ...(NATIVE.test(text) ? ["native"] : [])];
+    return levelsIn(text);
   });
 }
 
@@ -194,10 +206,18 @@ const ORDINARY_WORDS = new Map(
     .map((word) => [word.toLowerCase(), word]),
 );
 
-/** Whether a text names a skill. "Go" is not in "go live", and one or two letters match by case too. */
+/** Whether a text names a skill. "Go" is not in "go live", but it is in the list "python, go, sql". */
 export function namesSkill(text: string, skill: string): boolean {
   const ordinary = ORDINARY_WORDS.get(skill.toLowerCase());
-  return contains(text, ordinary ?? skill, { ignoreCase: ordinary === undefined && skill.length > 2 });
+  if (ordinary === undefined && skill.length > 2) return contains(text, skill, { ignoreCase: true });
+  return contains(text, ordinary ?? skill) || inList(text, skill);
+}
+
+/** Whether a skill is an entry of a list, with a comma or another sign of a list on one side and none missing on the other. */
+export function inList(text: string, skill: string): boolean {
+  const entry = escapeRegExp(normalizeText(skill));
+  const [before, after] = [String.raw`[,;:|/(·]\s*`, String.raw`\s*[,;|/)·]`];
+  return new RegExp(`${before}${entry}(?=${after}|\\.?(?:\\n|$))|(?:^|\\n)${entry}(?=${after})`, "iu").test(normalizeText(text));
 }
 
 /** The text of the sentence before a span, back over the breaks of lines. */

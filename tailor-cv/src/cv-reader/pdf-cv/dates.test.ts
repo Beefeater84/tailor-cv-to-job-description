@@ -70,6 +70,62 @@ test("a form with two readings is uncertain, an unknown one is a question", () =
   }
 });
 
+test("days, words for a year and other signs between two dates are read", () => {
+  const forms: [string, string, string][] = [
+    ["1 Feb 2020 – 31 Mar 2021", "2020-02", "2021-03"],
+    ["1st February 2020 to 31st March 2021", "2020-02", "2021-03"],
+    ["2019 г. – 2021 г.", "2019", "2021"],
+    ["март 2019 г. — май 2020 г.", "2019-03", "2020-05"],
+    ["март 2019 г. — настоящее время", "2019-03", "present"],
+    ["с 2019 года по 2021 год", "2019", "2021"],
+    ["02/15/2020 – 04/20/2021", "2020-02", "2021-04"],
+    ["15/02/2020 – 20/04/2021", "2020-02", "2021-04"],
+    ["2019 -- 2021", "2019", "2021"],
+    ["2019 → 2021", "2019", "2021"],
+    ["Mar 2019 -- Present", "2019-03", "present"],
+    ["2019 alkaen", "2019", "present"],
+    ["2019 – nykyinen", "2019", "present"],
+  ];
+  for (const [text, start, end] of forms) {
+    const result = read(text, start, end);
+    assert.ok(result.found && !result.uncertain, `${text}: ${start} to ${end}`);
+  }
+});
+
+test("other dates than those of the new forms are still a contradiction", () => {
+  const no: [string, string, string][] = [
+    ["1 Feb 2020 – 31 Mar 2021", "2020-03", "2021-03"],
+    ["1 Feb 2020 – 31 Mar 2021", "2020-02", "present"],
+    ["2019 г. – 2021 г.", "2019", "2022"],
+    ["02/15/2020 – 04/20/2021", "2020-03", "2021-04"],
+    ["2019 -- 2021", "2019", "present"],
+    ["2019 → 2021", "2019", "2019"],
+    ["2019 alkaen", "2019", "2019"],
+  ];
+  for (const [text, start, end] of no) {
+    const result = read(text, start, end);
+    assert.ok(!result.found && !result.unreadable, `${text}: ${start} to ${end}`);
+  }
+});
+
+test("a date with the day and the month in either order is uncertain in both readings", () => {
+  for (const [start, end] of [["2020-01", "2021-03"], ["2020-02", "2021-04"]] as const) {
+    const result = read("01/02/2020 – 03/04/2021", start, end);
+    assert.ok(result.found && result.uncertain, start);
+  }
+  const wrong = read("01/02/2020 – 03/04/2021", "2020-05", "2021-03");
+  assert.ok(!wrong.found && !wrong.unreadable);
+});
+
+test("two dates with an unknown short text between them are a question", () => {
+  for (const text of ["Q1 2019 – Q3 2020", "2019 thru to 2020", "2019 ⇒ 2020", "Spring 2019 – Autumn 2020"]) {
+    const result = read(text, "2019", "2020");
+    assert.ok(result.found || result.unreadable, text);
+    const alone = read(text, "2019", "2019");
+    assert.ok(!alone.found && alone.unreadable, `${text}: one of the two`);
+  }
+});
+
 test("a line of only dates", () => {
   assert.ok(isDateLine("Mar 2021 - Present") && isDateLine("(2019 - 2021)"));
   assert.ok(!isDateLine("Porto, 2018") && !isDateLine("Porto"));

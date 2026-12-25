@@ -308,7 +308,7 @@ export const BLOCKS: CvBlock[] = [
     title: "Languages",
     key: "languages",
     instructions:
-      'Spoken languages. The level only when the CV gives a CEFR level or says that the language is native. "Fluent" or "working proficiency" is not a CEFR level: the level is null and the candidate is asked. The quote has the name of the language and the level after it.',
+      'Spoken languages. The level only when the CV gives a CEFR level or says that the language is native. "Fluent" or "working proficiency" is not a CEFR level: the level is null and the candidate is asked. The quote has the name of the language and its level.',
     schema: list(
       object({
         name: text('The language in English, for example "German".'),

@@ -280,6 +280,188 @@ test("older jobs in one paragraph are kept, and years near a degree do not confu
   assert.deepEqual([profile.jobs?.length, dropped, warnings], [3, [], []]);
 });
 
+const PARAGRAPH =
+  "Earlier jobs: Senior Analyst at Birch Retail, 2010 – 2014; Junior Analyst at Cedar Media, 2008 – 2010; Intern at Dune Labs, 2007.";
+/** The text with a line break at the last space before each `width` characters. */
+const wrap = (text: string, width: number): string => text.replace(new RegExp(`(.{1,${width}})(?: |$)`, "g"), "$1\n").trim();
+
+/** The jobs of the paragraph, quoted either by their own part or by all of it. */
+function paragraphJobs(text: string, whole: boolean, change: (jobs: [string, Dates][]) => void = () => undefined): JobItem[] {
+  const roles: [string, Dates][] = [
+    ["Senior Analyst", ["2010", "2014"]],
+    ["Junior Analyst", ["2008", "2010"]],
+    ["Intern", ["2007", "2007"]],
+  ];
+  const parts = ["Senior Analyst at Birch Retail, 2010 – 2014", "Junior Analyst at Cedar Media, 2008 – 2010", "Intern at Dune Labs, 2007"];
+  const own = roles.map(([title]) => title);
+  change(roles);
+  return ["Birch Retail", "Cedar Media", "Dune Labs"].map((company, i) => {
+    const [title, dates] = roles[i] ?? ["", ["", ""]];
+    const partOf = (wanted: number): string => parts[wanted] ?? "";
+    const quotes = whole ? [text] : [...new Set([partOf(i), partOf(own.indexOf(title)), ...parts.filter((part) => part.includes(dates.join(" – ")))])];
+    return job(`j${i}`, company, title, dates, quotes);
+  });
+}
+
+test("jobs in one paragraph are kept wherever its lines break", () => {
+  for (const whole of [false, true]) {
+    for (let width = 18; width <= PARAGRAPH.length; width++) {
+      const text = `Acme\nBuilt the shop\n${wrap(PARAGRAPH, width)}\nEducation\nMSc in Physics`;
+      const { profile, dropped, unmapped } = build(text, { jobs: paragraphJobs(wrap(PARAGRAPH, width), whole) });
+      const questions = unmapped.filter(({ place }) => place !== "cv.txt");
+      assert.deepEqual([profile.jobs?.length, dropped, questions], [3, [], []], `${width}, ${whole ? "whole" : "part"}`);
+    }
+  }
+});
+
+test("titles and dates swapped between jobs of one paragraph are dropped", () => {
+  const swaps: [RegExp, (jobs: [string, Dates][]) => void][] = [
+    [/title "Junior Analyst" stands with another job/, ([a, b]) => { if (a && b) [a[0], b[0]] = [b[0], a[0]]; }],
+    [/dates of "Senior Analyst" stand with another job/, ([a, b]) => { if (a && b) [a[1], b[1]] = [b[1], a[1]]; }],
+    [/title "Junior Analyst" stands with another job/, ([a, b]) => { if (a && b) [a[0], a[1], b[0], b[1]] = [b[0], b[1], a[0], a[1]]; }],
+  ];
+  for (const whole of [false, true]) {
+    for (const [reason, swap] of swaps) {
+      for (const width of [30, 45, 60, 80, 200]) {
+        const text = wrap(PARAGRAPH, width);
+        const { profile, dropped } = build(text, { jobs: paragraphJobs(text, whole, swap) });
+        assert.deepEqual(profile.jobs?.map(({ company }) => company), ["Dune Labs"], `${reason} ${width} ${whole}`);
+        assert.match(dropped[0]?.reason ?? "", reason);
+      }
+    }
+  }
+});
+
+test("in any form of a paragraph no true job is lost, and no swap is kept in silence", () => {
+  type Past = [company: string, title: string, dates: Dates];
+  const past: Past[] = [
+    ["Birch Retail", "Senior Analyst", ["2010", "2014"]],
+    ["Cedar Media", "Junior Analyst", ["2008", "2010"]],
+    ["Dune Labs", "Intern", ["2007", "2007"]],
+  ];
+  const range = ([start, end]: Dates): string => (start === end ? start : `${start} – ${end}`);
+  const forms: ((job: Past) => string)[] = [
+    ([company, title, dates]) => `${title} at ${company}, ${range(dates)}`,
+    ([company, title, dates]) => `${title} at ${company} (${range(dates)})`,
+    ([company, title, dates]) => `${company}, ${title}, ${range(dates)}`,
+    ([company, title, dates]) => `${range(dates)}: ${title}, ${company}`,
+    ([company, title, dates]) => `${range(dates)} ${company}, ${title}`,
+    ([company, title, dates]) => `${title} at ${company}, ${range(dates)}, made reports for the board`,
+  ];
+  // The title and the dates of each job, by the number of the job they are of.
+  const right = [[0, 0], [1, 1], [2, 2]];
+  const swaps = [[[1, 0], [0, 1], [2, 2]], [[0, 1], [1, 0], [2, 2]], [[0, 0], [2, 1], [1, 2]], [[0, 0], [1, 2], [2, 1]]];
+  for (const form of forms) {
+    for (const separator of ["; ", ". ", ", ", " | ", " and "]) {
+      for (const width of [18, 23, 28, 33, 41, 50, 64, 90, 170]) {
+        const body = wrap(`${past.map(form).join(separator)}.`, width);
+        const read = (order: number[][]): BuiltProfile =>
+          build(`Acme\nLead, 2015 – 2020\nBuilt the shop\n${body}\nEducation\nMSc`, {
+            jobs: [
+              job("acme", "Acme", "Lead", ["2015", "2020"], ["Lead, 2015 – 2020"]),
+              ...past.map(([company], i) => {
+                const [title = 0, dates = 0] = order[i] ?? [];
+                return job(`j${i}`, company, past[title]?.[1] ?? "", past[dates]?.[2] ?? ["", ""], [body]);
+              }),
+            ],
+          });
+        const kept = read(right);
+        assert.deepEqual([kept.profile.jobs?.length, kept.dropped], [4, []], body);
+        for (const swap of swaps) {
+          const wrong = read(swap);
+          const silent = wrong.profile.jobs?.length === 4 && !/layout does not show/.test(wrong.warnings.join("\n"));
+          assert.ok(!silent, `${JSON.stringify(swap)}: ${body}`);
+          if (separator === "; ") assert.equal(wrong.profile.jobs?.length, 2, `${JSON.stringify(swap)}: ${body}`);
+        }
+      }
+    }
+  }
+});
+
+test("company-first jobs on one line are told apart, and kept with a warning when nothing parts them", () => {
+  const jobs = (text: string, titles: string[], dates: Dates[]): JobItem[] =>
+    ["Birch Retail", "Cedar Media"].map((company, i) => job(`j${i}`, company, titles[i] ?? "", dates[i] ?? ["", ""], [text]));
+  const [first, second]: Dates[] = [["2010", "2014"], ["2008", "2010"]];
+  assert.ok(first && second);
+  const line = "Birch Retail, Analyst, 2010 – 2014; Cedar Media, Tester, 2008 – 2010";
+  const right = build(line, { jobs: jobs(line, ["Analyst", "Tester"], [first, second]) });
+  assert.deepEqual([right.profile.jobs?.length, right.dropped], [2, []]);
+  assert.doesNotMatch(right.warnings.join("\n"), /layout/);
+  assert.equal(build(line, { jobs: jobs(line, ["Tester", "Analyst"], [first, second]) }).profile.jobs, null);
+  assert.equal(build(line, { jobs: jobs(line, ["Analyst", "Tester"], [second, first]) }).profile.jobs, null);
+
+  const commas = line.replace(";", ",");
+  const kept = build(commas, { jobs: jobs(commas, ["Analyst", "Tester"], [first, second]) });
+  assert.deepEqual([kept.profile.jobs?.length, kept.dropped], [2, []]);
+  assert.match(kept.warnings.join("\n"), /layout does not show/);
+});
+
+test("a job with one year is read from a quote of the whole paragraph", () => {
+  const text = "Birch Retail, Analyst, 2010 – 2014; Cedar Media, Tester, 2008 – 2010; Dune Labs, Intern, 2007";
+  const { profile, dropped, unmapped } = build(text, {
+    jobs: [
+      job("a", "Birch Retail", "Analyst", ["2010", "2014"], [text]),
+      job("b", "Cedar Media", "Tester", ["2008", "2010"], [text]),
+      job("c", "Dune Labs", "Intern", ["2007", "2007"], [text]),
+    ],
+  });
+  assert.deepEqual([profile.jobs?.length, dropped, unmapped], [3, [], []]);
+  // Also when it is the only job the agent gives.
+  const alone = build(text, { jobs: [job("c", "Dune Labs", "Intern", ["2007", "2007"], [text])] });
+  assert.deepEqual([alone.dropped.length], [0]);
+});
+
+test("two roles of one job on one line keep their own dates", () => {
+  const line = "Senior Dev 2020 – 2022, Dev 2018 – 2020";
+  const acme = (first: Dates, second: Dates): JobItem => {
+    const item = job("a", "Acme", "Senior Dev", first, [line]);
+    item.roles.push(...job("a", "Acme", "Dev", second, [line]).roles);
+    return item;
+  };
+  const right = build(`Acme\n${line}`, { jobs: [acme(["2020", "2022"], ["2018", "2020"])] });
+  assert.deepEqual([right.profile.jobs?.[0]?.roles.length, right.dropped], [2, []]);
+  const wrong = build(`Acme\n${line}`, { jobs: [acme(["2018", "2020"], ["2020", "2022"])] });
+  assert.equal(wrong.profile.jobs, null);
+});
+
+test("dates in other forms keep the job, and an unknown form is a question", () => {
+  for (const [dates, start, end] of [["1 Feb 2020 – 31 Mar 2021", "2020-02", "2021-03"], ["март 2019 г. — май 2020 г.", "2019-03", "2020-05"], ["2019 → 2021", "2019", "2021"]] as const) {
+    const { profile, dropped } = build(`Acme\nSenior Dev\n${dates}`, { jobs: [job("a", "Acme", "Senior Dev", [start, end], ["Senior Dev", dates])] });
+    assert.deepEqual([profile.jobs?.length, dropped], [1, []], dates);
+  }
+  const quarter = build("Acme\nSenior Dev\nQ1 2019 – Q3 2020", { jobs: [job("a", "Acme", "Senior Dev", ["2019-01", "2020-09"], ["Senior Dev", "Q1 2019 – Q3 2020"])] });
+  assert.deepEqual([quarter.dropped, quarter.unmapped.map(({ place }) => place)], [[], ["/jobs/0/roles/0", "/jobs/0"]]);
+  const either = build("Acme\nSenior Dev\n01/02/2020 – 20/04/2021", { jobs: [job("a", "Acme", "Senior Dev", ["2020-01", "2021-04"], ["Senior Dev", "01/02/2020 – 20/04/2021"])] });
+  assert.deepEqual([either.profile.jobs?.length, either.dropped], [1, []]);
+  assert.match(either.warnings.join("\n"), /two ways/);
+});
+
+test("a skill in lower case is kept from a list of technologies only", () => {
+  const skills = (text: string, quote: string): BuiltProfile => build(text, { skills: [{ name: "React", used_in: [], quotes: [quote] }] });
+  for (const quote of ["react", "python, react, sql"]) {
+    const { profile, dropped } = skills("Skills\npython, react, sql", quote);
+    assert.deepEqual([profile.skills?.length, dropped], [1, []], quote);
+  }
+  assert.equal(skills("We react to incidents", "react").profile.skills, null);
+});
+
+test("certificates in a mixed list keep their own years", () => {
+  const certificate = (name: string, year: string, quote: string): ExtractedCv["certifications"][number] => ({ name, issuer: null, year, quotes: [quote] });
+  for (const text of [
+    "Certificates\nAWS Developer, 2021; CKA\n2022; Scrum Master, 2019",
+    "Certificates\nAWS Developer, 2021\nCKA\n2022\nScrum Master, 2019",
+    "Certificates\nAWS Developer, 2021, Terraform Associate, CKA, 2022, Scrum Master 2019",
+  ]) {
+    const quote = text.slice(text.indexOf("\n") + 1);
+    const years = (aws: string, cka: string): BuiltProfile =>
+      build(text, { certifications: [certificate("AWS Developer", aws, quote), certificate("CKA", cka, quote), certificate("Scrum Master", "2019", quote)] });
+    const right = years("2021", "2022");
+    assert.deepEqual([right.profile.education.certifications?.map(({ year }) => year), right.dropped], [["2021", "2022", "2019"], []], text);
+    const wrong = years("2022", "2021");
+    assert.ok(wrong.dropped.length > 0, text);
+  }
+});
+
 test("a dates column read apart keeps the jobs with a warning", () => {
   const cv = "2020 – 2022\nPorto\n2017 – 2019\nLisbon\nAcme\nSenior Dev\nBuilt the shop\nBolt\nJunior Dev\nFixed the site";
   const { profile, dropped, warnings } = build(cv, {

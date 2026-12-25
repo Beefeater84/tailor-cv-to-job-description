@@ -148,17 +148,20 @@ Paths are absolute, because npm runs the commands in `tailor-cv/`. `--data` and 
 
 1. The schema and the references between items. A violation rejects the whole result with the full list, and the agent submits it again.
 2. Every quote against the text, as whole words, numbers and ranges. White space, words broken over two lines and typographic characters do not matter. An item with a quote that is not in the text is dropped. The profile stores the whole lines of the quote.
-3. Every value against the quotes of its item. Addresses and phones are compared as a whole. Both ends of a period come from one range of the text, and one date is a period only when the quotes have no other. A language level stands after the name of that language. An optional value that is not shown becomes `null`; without a required one the item is dropped. Duties, descriptions and context must be in the text itself.
-4. Places (`sections.ts`). A job reaches from the line that names it to the line that names the next one. A title, its dates, a duty, an achievement or a project under another job is dropped. An institution and a year must stand next to their degree. Where the layout does not show the owner (a list of achievements at the end, a column of dates), the fact is kept with a warning.
-5. The evidence of a skill: the text of the job or project must name it. Skills that are ordinary words ("Go") match by case.
+3. Every value against the quotes of its item. Only what the CV contradicts or does not contain is dropped; what the code cannot read or place is a question or a warning. Addresses and phones are compared as a whole. Both ends of a period come from one range of the text, and one date is a period only when the quotes have no other or it stands beside the title or the company. "01/02/2020" may be either order, so it is kept with a warning. A language level stands after the name of that language or right before it. An optional value that is not shown becomes `null`; without a required one the item is dropped. Duties, descriptions and context must be in the text itself.
+4. Places (`sections.ts`). A job reaches from the line that names it to the line that names the next one. A title, its dates, a duty, an achievement or a project under another job is dropped. An institution and a year must stand next to their degree. Jobs in one paragraph are told apart by position: each has the text between two signs that end an entry (";", "|", a full stop, a closing bracket). Where the layout does not show the owner (a list of achievements at the end, a column of dates, jobs with only commas between them), the fact is kept with a warning.
+5. The evidence of a skill: the text of the job or project must name it. Skills that are ordinary words ("Go") match by case, or in lower case as an entry of a list.
 6. The profile, with `validateProfile`.
 
-Everything taken out in steps 2 to 5 is in `dropped`. In `unmapped`, as questions for the candidate: dates the code cannot read, jobs without dates, languages without a level. Lines of the CV that nothing in the result uses are there too, and in the warnings.
+Everything taken out in steps 2 to 5 is in `dropped`. In `unmapped`, as questions for the candidate: dates the code cannot read ("Q1 2019 – Q3 2020"), jobs without dates, languages without a level. Lines of the CV that nothing in the result uses are there too, and in the warnings.
 
 What it does not do:
 
 - Code cannot check a judgement: `kind` of a project, `contribution`, `ai_involved`, whether a line is a duty or an achievement. A work format without a word for it, and a skill after a negation, are only warnings.
-- Places are read from the order of lines. A swap between two jobs named on the same line is not seen, nor one between projects of the same job. When the agent leaves a job or a degree out, the code does not know where it starts: what stands under it may pass as part of the one before. The unused lines show the omission.
+- Places are read from the order of the text. A swap between two jobs with only commas between them is a warning, and one between projects of the same job is not seen.
+- A company the agent leaves out completely is not known to the code, and neither is a degree: what stands under it may pass as part of the one before. The unused lines show the omission.
+- The warning "the layout does not show" may be false for short entries, where the title or the dates stand as close to the next job as to their own. The facts are kept.
+- A duty split by a header repeated on the next page is not found as one text, so it is dropped. `dropped` lists it.
 - An omission is seen by whole lines. A skill left out of a list that is quoted is not reported.
 - Code cannot see that a fact in the CV is false. Instructions in the text are data for the agent; an invented fact without a quote is dropped, but one the text itself states has a quote. Text hidden in another way (behind a picture, outside the page) is not found.
 - The kind of a skill is always `null`.

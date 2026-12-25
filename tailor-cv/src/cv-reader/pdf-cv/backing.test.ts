@@ -86,6 +86,29 @@ test("a level belongs to the language before it", () => {
   assert.deepEqual(levels("German, English (C1)", "German"), []);
 });
 
+test("a level before the language belongs to it", () => {
+  const levels = (text: string, name: string, quote = text): string[] | null => {
+    const cv = new CvText(text);
+    return languageLevels(cv, cv.find(quote), name);
+  };
+  assert.deepEqual(levels("Native English speaker", "English"), ["native"]);
+  assert.deepEqual(levels("Native English speaker, C1 German", "English"), ["native"]);
+  assert.deepEqual(levels("Native English speaker, C1 German", "German"), ["C1"]);
+  assert.deepEqual(levels("English (C1), native German", "English"), ["C1"]);
+  assert.deepEqual(levels("English (C1), native German", "German"), ["native"]);
+  assert.deepEqual(levels("English C1 German B2", "German"), ["B2"]);
+  assert.deepEqual(levels("English C1 German B2", "English"), ["C1"]);
+  assert.deepEqual(levels("Non-native English speaker", "English"), []);
+  assert.deepEqual(levels("suomi – äidinkieli", "Finnish"), ["native"]);
+  assert.deepEqual(levels("Svenska: modersmål", "Swedish"), ["native"]);
+});
+
+test("a skill in lower case is an entry of a list", () => {
+  for (const skill of ["React", "Go", "R"]) assert.ok(namesSkill("python, react, go, r, sql", skill), skill);
+  assert.ok(namesSkill("Stack: react, node", "React") && namesSkill("python | go", "Go"));
+  assert.ok(!namesSkill("we react to incidents, and go live", "React") && !namesSkill("we react to incidents, and go live", "Go"));
+});
+
 test("a skill that is an ordinary word matches by case", () => {
   assert.ok(namesSkill("Go, Python", "Go") && namesSkill("typescript", "TypeScript"));
   assert.ok(!namesSkill("ready to go live", "Go") && !namesSkill("ready to go live", "go"));
