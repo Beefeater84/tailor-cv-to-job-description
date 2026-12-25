@@ -2,6 +2,10 @@
 import { fileURLToPath } from "node:url";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { TextItem } from "pdfjs-dist/types/src/display/api.js";
+import { normalizeText } from "./backing.ts";
+import { isDateLine } from "./dates.ts";
+import { findHiddenText } from "./hidden-text.ts";
+import type { HiddenText } from "./hidden-text.ts";
 
 /** The file cannot be read as a CV. The message is for the user. */
 export class PdfTextError extends Error {
@@ -13,6 +17,8 @@ export interface PdfText {
   text: string;
   pages: number;
   warnings: string[];
+  /** Text a reader of the PDF does not see. It is in `text` too. */
+  hidden: HiddenText[];
 }
 
 /** A CV of ten full pages is about 30,000 characters. More than twice that is another document. */
@@ -43,6 +49,9 @@ export async function extractPdfText(bytes: Uint8Array): Promise<PdfText> {
     const links = new Set<string>();
     const empty: number[] = [];
     const reordered: number[] = [];
+    const apart: number[] = [];
+    const hidden: HiddenText[] = [];
+    const drawn = { all: 0, hidden: 0 };
     for (let number = 1; number <= document.numPages; number++) {
       const page = await document.getPage(number);
       const { items } = await page.getTextContent();
@@ -50,12 +59,17 @@ export async function extractPdfText(bytes: Uint8Array): Promise<PdfText> {
       if (read.text === "") empty.push(number);
       else pages.push(read.text);
       if (read.reordered) reordered.push(number);
+      if (read.datesApart) apart.push(number);
       const length = pages.reduce((sum, text) => sum + text.length, 0);
       if (length > MAX_CHARACTERS) {
         throw new PdfTextError(
           `The text is over the limit of ${MAX_CHARACTERS} characters: ${length} in the first ${number} of ${document.numPages} pages. Is this file a CV? Give a shorter one.`,
         );
       }
+      const found = findHiddenText(await page.getOperatorList());
+      hidden.push(...found.hidden);
+      drawn.all += found.characters;
+      drawn.hidden += found.hidden.reduce((sum, { text }) => sum + text.replace(/\s/g, "").length, 0);
       for (const { url } of (await page.getAnnotations()) as { url?: string }[]) if (url) links.add(url);
     }
 
@@ -71,15 +85,23 @@ export async function extractPdfText(bytes: Uint8Array): Promise<PdfText> {
       throw new PdfTextError("The text of the PDF is not readable: its fonts do not say which letters they show. Export the CV again with another program.");
     }
 
+    // The text layer of a scan is invisible as a whole: that is how programs for text recognition write it.
+    const layer = drawn.hidden > drawn.all / 2;
     const list = (numbers: number[]): string => numbers.join(", ");
     return {
       text: `${[body, ...(links.size > 0 ? [`Links in the file:\n${[...links].join("\n")}`] : [])].join("\n\n")}\n`,
       pages: document.numPages,
+      hidden: layer ? [] : hidden,
       warnings: [
         ...(empty.length > 0 ? [`No text on page ${list(empty)}: an image there is not read`] : []),
         ...(reordered.length > 0
           ? [`Page ${list(reordered)}: the file mixes two columns line by line, the text was put in order by position`]
           : []),
+        ...(apart.length > 0
+          ? [`Page ${list(apart)}: dates stand apart from the lines they belong to, check the dates of every job`]
+          : []),
+        ...(layer ? ["Most of the text is not visible in the PDF. It may be a scan with recognised text: check it for mistakes"] : []),
+        ...(layer ? [] : hidden.map(({ reason, text }) => `The PDF has ${reason}: ${JSON.stringify(text)}`)),
       ],
     };
   } catch (error) {
@@ -129,7 +151,7 @@ const sameLine = (a: Segment, b: Segment): boolean => Math.abs(a.y - b.y) < Math
  * The text of a page. The order of the file is the reading order in PDFs made by browsers and word processors, for one
  * column and for two. Only when a file mixes two columns line by line is the text ordered by position.
  */
-export function orderText(segments: Segment[]): { text: string; reordered: boolean } {
+export function orderText(segments: Segment[]): { text: string; reordered: boolean; datesApart: boolean } {
   const mixed = findMixedColumns(segments);
   let ordered = segments;
   if (mixed) {
@@ -150,7 +172,23 @@ export function orderText(segments: Segment[]): { text: string; reordered: boole
     const joined = previous && sameLine(previous, segment) && segment.x0 >= previous.x1 - 1;
     text += `${previous ? (joined ? " " : "\n") : ""}${segment.text}`;
   });
-  return { text, reordered: mixed !== null };
+  return { text, reordered: mixed !== null, datesApart: areDatesApart(ordered) };
+}
+
+/**
+ * Whether dates are read as a column of their own: one under another, or with one line (a place) between them while the
+ * text beside them comes elsewhere. One such date may be a coincidence.
+ */
+function areDatesApart(ordered: Segment[]): boolean {
+  const isDate = ordered.map((segment) => isDateLine(normalizeText(segment.text)));
+  const apart = ordered.filter((segment, i) => {
+    if (!isDate[i]) return false;
+    const neighbours = [ordered[i - 1], ordered[i + 1]].filter((other) => other !== undefined);
+    if (neighbours.some((other) => sameLine(segment, other))) return false;
+    if (isDate[i - 1] || isDate[i + 1]) return true;
+    return (isDate[i - 2] || isDate[i + 2]) && ordered.some((other) => other !== segment && sameLine(segment, other));
+  });
+  return apart.length >= 2;
 }
 
 /** Lines a column needs on its own, with nothing next to them in the other column. */

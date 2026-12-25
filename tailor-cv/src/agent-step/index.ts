@@ -9,6 +9,7 @@ export const PROMPT_FILE = "prompt.md";
 export const SCHEMA_FILE = "schema.json";
 export const RESULT_FILE = "result.json";
 const STATE_FILE = "step.json";
+const RESERVED = [PROMPT_FILE, SCHEMA_FILE, RESULT_FILE, STATE_FILE];
 
 /** What the agent reports about its own run. null: not reported; the code never fills it in with an estimate. */
 export interface AgentRun {
@@ -19,7 +20,7 @@ export interface AgentRun {
 
 /** A file the agent works on. */
 export interface StepInput {
-  /** File name in the work folder, for example "cv.txt". */
+  /** File name in the work folder, for example "cv.txt". No folders, and not a name the step uses itself. */
   file: string;
   /** What the file holds, one line for the prompt. */
   description: string;
@@ -44,7 +45,7 @@ export interface AgentStep<Meta, Output, Result> {
   version: string;
   /** The task, Markdown. The files, the untrusted data rules and the output format are added to it. */
   instructions: string;
-  /** JSON Schema (draft-07) of `Output`. */
+  /** JSON Schema (draft-07) of `Output`. A local `$ref` ("#/definitions/…") points into this schema. */
   outputSchema: object;
   /** Checks what a schema cannot and builds the result. Throws StepRejectedError with every violation. */
   verify(output: Output, context: StepContext<Meta>): Result;
@@ -87,7 +88,8 @@ function resultSchema(outputSchema: object): object {
         required: ["model", "input_tokens", "output_tokens"],
         additionalProperties: false,
       },
-      output: outputSchema,
+      // An id of its own keeps "#/definitions/…" inside the output schema.
+      output: { $id: "urn:agent-step:output", ...outputSchema },
     },
     required: ["agent", "output"],
     additionalProperties: false,
@@ -121,12 +123,25 @@ Code checks the file. If it is rejected, you get the full list of violations: fi
   ].join("\n\n")}\n`;
 }
 
+function checkFileNames(inputs: StepInput[]): void {
+  const seen = new Set<string>();
+  for (const { file } of inputs) {
+    // Windows and macOS do not tell "CV.txt" from "cv.txt".
+    const name = file.toLowerCase();
+    if (!/^[a-z0-9][a-z0-9._-]*$/.test(name) || name.endsWith(".")) throw new Error(`"${file}" is not a plain file name`);
+    if (RESERVED.includes(name)) throw new Error(`"${file}" is a file of the step itself`);
+    if (seen.has(name)) throw new Error(`Two inputs are named "${file}"`);
+    seen.add(name);
+  }
+}
+
 /** Writes the work folder of a step. The folder must be absent or empty. */
 export async function prepareStep<Meta, Output, Result>(
   step: AgentStep<Meta, Output, Result>,
   options: { dir: string; inputs: StepInput[]; meta: Meta; preparedAt: string },
 ): Promise<void> {
   const { dir, inputs, meta, preparedAt } = options;
+  checkFileNames(inputs);
   await mkdir(dir, { recursive: true });
   if ((await readdir(dir)).length > 0) throw new Error(`The work folder ${dir} is not empty`);
   const state: StepState = {

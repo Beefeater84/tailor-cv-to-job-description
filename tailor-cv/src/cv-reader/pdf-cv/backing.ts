@@ -1,121 +1,216 @@
-// Checks what the agent returns against the text of the CV: quotes, names, dates and addresses.
-import type { Period } from "../../contract/index.ts";
-import { monthKey } from "../month.ts";
+// The text of a CV and what counts as shown by it: passages, addresses, phones and language levels, as whole words.
 
-const LETTER = String.raw`\p{L}`;
-const WORD = String.raw`\p{L}\p{N}`;
+const WORD = String.raw`[\p{L}\p{N}]`;
+const BULLETS = /[•▪■◦●○‣∙◆➢✓]/g;
 
 /** The same text for the same characters: ligatures, typographic quotes and dashes, bullets and spaces are made equal. */
 export function normalizeText(text: string): string {
-  return text
-    .normalize("NFKC")
-    .replace(/[\u00AD\u200B-\u200D\u2060\uFEFF]/g, "")
-    .replace(/[‘’‚‛]/g, "'")
-    .replace(/[“”„‟]/g, '"')
-    .replace(/[‐‑‒–—―−]/g, "-")
-    .replace(/[•▪■◦●○‣∙◆➢✓]/g, " ")
-    .replace(/[^\S\n]*\n\s*/g, "\n")
-    .replace(/[^\S\n]+/g, " ")
-    .trim();
+  return (
+    text
+      .normalize("NFKC")
+      // A soft hyphen at the end of a line is a broken word; anywhere else it is not visible.
+      .replace(/\u00AD(?=[^\S\n]*(?:\n|$))/g, "-")
+      .replace(/[\u00AD\u200B-\u200D\u2060\uFEFF]/g, "")
+      .replace(/[‘’‚‛]/g, "'")
+      .replace(/[“”„‟]/g, '"')
+      .replace(/[‐‑‒–—―−]/g, "-")
+      .replace(BULLETS, " ")
+      .replace(/[^\S\n]*\n\s*/g, "\n")
+      .replace(/[^\S\n]+/g, " ")
+      .trim()
+  );
 }
 
-const escape = (text: string): string => text.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
+export const escapeRegExp = (text: string): string => text.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
 
-/**
- * Whether the text has the passage, as whole words. White space is all the same, and a word the PDF breaks over two
- * lines ("devel-" / "opment") matches with and without the hyphen.
- */
-export function contains(text: string, passage: string, options: { ignoreCase?: boolean } = {}): boolean {
+// A match is never a part of a word, a number, an amount, a range or an address: "9%" is not in "99.9%", "$1" not in
+// "$1,200", "C" not in "C++", "Java" not in "JavaScript", "2" not in "1-2".
+const BEFORE_WORD = String.raw`(?<!${WORD}|${WORD}[.@])`;
+const BEFORE_NUMBER = String.raw`(?<!\d[.,:/-]|[$€£¥])(?<!(?<!\d)\d{1,3} (?=\d{3}(?!\d)))`;
+const AFTER_WORD = String.raw`(?!${WORD}|\+\+|\+(?!${WORD})|#|@|\.(?!js(?!${WORD}))${WORD})`;
+const AFTER_NUMBER = String.raw`(?![.,:/-]\d| ?%| \d{3}(?!\d))`;
+
+/** The pattern of a passage in normalized text; null when the passage has no letter or digit. */
+function passagePattern(passage: string, ignoreCase: boolean): RegExp | null {
   const characters = [...normalizeText(passage).replace(/\s+/g, " ")];
-  if (!characters.some((character) => new RegExp(`[${WORD}]`, "u").test(character))) return false;
-  const letter = new RegExp(LETTER, "u");
-  const pattern = characters
-    .map((character, i) => {
-      if (character === " ") return String.raw`\s+`;
-      if (character === "-") return String.raw`-\s*`;
-      const broken = letter.test(character) && letter.test(characters[i + 1] ?? "");
-      return escape(character) + (broken ? String.raw`(?:-\n)?` : "");
-    })
-    .join("");
-  // "C" is not in "C++" or "C#", and "Java" is not in "JavaScript".
-  const start = `(?<![${WORD}])(?=[${WORD}])|(?![${WORD}])`;
-  const end = `(?<=[${WORD}])(?![${WORD}+#])|(?<![${WORD}])`;
-  return new RegExp(`(?:${start})${pattern}(?:${end})`, options.ignoreCase ? "iu" : "u").test(normalizeText(text));
+  const [first = "", last = ""] = [characters[0], characters.at(-1)];
+  const is = (kind: RegExp, character = ""): boolean => kind.test(character);
+  if (!characters.some((character) => is(/[\p{L}\p{N}]/u, character))) return null;
+  const body = characters.map((character, i) => {
+    if (character === " ") return String.raw`\s+`;
+    if (character === "-") return String.raw`-\s*`;
+    // "CI/" and "CD" on two lines.
+    if (character === "/") return String.raw`\/\n?`;
+    const inWord = is(/\p{L}/u, character) && is(/\p{L}/u, characters[i + 1]);
+    return escapeRegExp(character) + (inWord ? String.raw`(?:-\n)?` : "");
+  });
+  const start = (is(/[\p{L}\p{N}]/u, first) ? BEFORE_WORD : "") + (is(/\d/, first) ? BEFORE_NUMBER : "");
+  const end = (is(/[\p{L}\p{N}]/u, last) ? AFTER_WORD : "") + (is(/\d/, last) ? AFTER_NUMBER : "");
+  return new RegExp(start + body.join("") + end, ignoreCase ? "giu" : "gu");
 }
+
+/** A part of the normalized text, by position. */
+export interface Span {
+  start: number;
+  end: number;
+}
+
+/** Whether the text has the passage, as whole words and numbers. White space and broken words do not matter. */
+export function contains(text: string, passage: string, options: { ignoreCase?: boolean } = {}): boolean {
+  return passagePattern(passage, options.ignoreCase ?? false)?.test(normalizeText(text)) ?? false;
+}
+
+export interface CvLine extends Span {
+  /** The line as the PDF has it. */
+  raw: string;
+}
+
+/** The text of a CV with positions, so that a fact has a place and not only a match. */
+export class CvText {
+  readonly text: string;
+  readonly lines: CvLine[] = [];
+
+  constructor(source: string) {
+    const parts: string[] = [];
+    let start = 0;
+    for (const raw of source.split("\n")) {
+      const line = normalizeText(raw);
+      if (line === "") continue;
+      parts.push(line);
+      this.lines.push({ raw: raw.trim(), start, end: start + line.length });
+      start += line.length + 1;
+    }
+    this.text = parts.join("\n");
+  }
+
+  /** Every place of a passage. */
+  find(passage: string, options: { ignoreCase?: boolean } = {}): Span[] {
+    const pattern = passagePattern(passage, options.ignoreCase ?? false);
+    if (!pattern) return [];
+    return [...this.text.matchAll(pattern)].map((match) => ({ start: match.index, end: match.index + match[0].length }));
+  }
+
+  /** The number of the line at a position. */
+  lineAt(position: number): number {
+    return Math.max(0, this.lines.findLastIndex((line) => line.start <= position));
+  }
+
+  linesOf(spans: Span[]): number[] {
+    const numbers = this.lines.flatMap((line, i) => (spans.some((span) => overlaps(span, line)) ? [i] : []));
+    return numbers;
+  }
+
+  slice(span: Span): string {
+    return this.text.slice(span.start, span.end);
+  }
+
+  /** The whole lines the spans are on, as the PDF has them: what stands before and after a quote is seen with it. */
+  wholeLines(spans: Span[]): string {
+    return this.linesOf(spans).map((i) => this.lines[i]?.raw ?? "").join("\n");
+  }
+}
+
+export const overlaps = (a: Span, b: Span): boolean => a.start < b.end && b.start < a.end;
+export const inside = (inner: Span, outers: Span[]): boolean =>
+  outers.some((outer) => outer.start <= inner.start && inner.end <= outer.end);
 
 /** An address without what a CV leaves out: "https://www.linkedin.com/in/a/" is "linkedin.com/in/a". */
-const bareAddress = (url: string): string => url.replace(/^(?:https?:\/\/|mailto:)/i, "").replace(/^www\./i, "").replace(/\/$/, "");
+const bareAddress = (address: string): string =>
+  address.toLowerCase().replace(/^(?:https?:\/\/|mailto:)/, "").replace(/^www\./, "").replace(/[.:]$/, "").replace(/\/$/, "");
 
-export function containsAddress(text: string, url: string): boolean {
-  return contains(text, bareAddress(url), { ignoreCase: true });
+/** Whether whole lines of a CV have the web or email address, as a whole. */
+export function hasAddress(lines: string, address: string): boolean {
+  const text = normalizeText(lines);
+  // An address may be broken over two lines after one of its own signs.
+  return [text, text.replace(/(?<=[-/._@])\n/g, "")].some((variant) =>
+    variant.split(/[\s<>()[\],;|·"]+/).some((token) => bareAddress(token) === bareAddress(normalizeText(address))),
+  );
 }
 
-/** Phones are compared by digits: "+1 (555) 010-0199" is "+15550100199". */
-export function containsPhone(text: string, phone: string): boolean {
-  const digits = phone.replace(/\D/g, "");
-  return digits.length >= 5 && text.replace(/\D/g, "").includes(digits);
+/** Whether whole lines of a CV have the phone number, compared by digits. Dates are not a phone. */
+export function hasPhone(lines: string, phone: string): boolean {
+  const digits = (text: string): string => text.replace(/\D/g, "");
+  const wanted = digits(phone);
+  const year = String.raw`(?:\d{1,2}[./-]){0,2}(?:19|20)\d{2}`;
+  const dates = new RegExp(String.raw`^(?:${year}|(?:19|20)\d{2}(?:[./-]\d{1,2}){1,2})(?:\s*-\s*(?:${year}|(?:19|20)\d{2}(?:[./-]\d{1,2}){1,2}))?$`);
+  return [...normalizeText(lines).matchAll(/(?<![\p{L}\p{N}])\+?\(?\d[\d ()./-]*\d(?![\p{L}\p{N}])/gu)].some(
+    ([token]) => wanted.length >= 5 && digits(token) === wanted && !dates.test(token),
+  );
 }
 
+const LANGUAGE_CODES =
+  "af am ar az be bg bn bs ca cs cy da de el en es et eu fa fi fil fr ga gl gu he hi hr hu hy id is it ja ka kk km kn ko ky lb lt lv mk ml mn mr ms mt my nb ne nl no pa pl ps pt ro ru si sk sl so sq sr sv sw ta te th tl tr uk ur uz vi zh zu".split(" ");
 const LOCALES = "en de fr es it pt nl pl cs sk da nb sv fi hu ro tr bg ru uk".split(" ");
 
-/** The names of each month in the languages above, long and short, alone and next to a day. */
-const MONTH_NAMES: string[] = Array.from({ length: 12 }, (_, month) => {
-  const names = new Set<string>(month === 8 ? ["sept"] : []);
-  for (const locale of LOCALES) {
-    for (const style of ["long", "short"] as const) {
-      for (const day of [undefined, "numeric"] as const) {
-        const format = new Intl.DateTimeFormat(locale, { month: style, day, timeZone: "UTC" });
-        const name = format.formatToParts(Date.UTC(2020, month, 15)).find((part) => part.type === "month")?.value;
-        if (name && /^\p{L}{3,}\.?$/u.test(name)) names.add(name.replace(/\.$/, "").toLowerCase());
-      }
-    }
+/** The names of each language in the locales, lower case. */
+const LANGUAGES = new Map<string, string>();
+for (const locale of LOCALES) {
+  const names = new Intl.DisplayNames([locale], { type: "language", fallback: "none" });
+  for (const code of LANGUAGE_CODES) {
+    const name = names.of(code)?.normalize("NFKC").toLowerCase();
+    if (name && !LANGUAGES.has(name)) LANGUAGES.set(name, code);
   }
-  return `(?<!${LETTER})(?:${[...names].map((name) => escape(name.normalize("NFKC"))).join("|")})(?!${LETTER})`;
-});
+}
+for (const [name, code] of [["mandarin", "zh"], ["farsi", "fa"], ["norwegian", "nb"]] as const) LANGUAGES.set(name, code);
+const LANGUAGE = new RegExp(
+  `(?<!${WORD})(?:${[...LANGUAGES.keys()].sort((a, b) => b.length - a.length).map(escapeRegExp).join("|")})(?!${WORD})`,
+  "giu",
+);
 
-const oneLine = (text: string): string => normalizeText(text).replace(/\s+/g, " ");
+const NATIVE =
+  /(?<!\b(?:non|near|nearly|semi|almost|not)[\s-]?)(?:native|mother tongue|first language|bilingual|muttersprach|langue maternelle|maternelle|nativ[eoa]|matern[oa]|madrelingua|moedertaal|ojczyst|родной|рідна)/iu;
+const CEFR = /(?<![\p{L}\p{N}])[ABC][12](?![\p{L}\p{N}])/giu;
 
-/** Whether a quote gives the date "YYYY" or "YYYY-MM", in digits or with the name of the month. */
-export function containsDate(quote: string, date: string): boolean {
-  const text = oneLine(quote);
-  const [year = "", month] = date.split("-");
-  const full = String.raw`(?<!\d)${year}(?!\d)`;
-  const short = String.raw`'${year.slice(2)}(?!\d)`;
-  const has = (pattern: string): boolean => new RegExp(pattern, "iu").test(text);
-  if (month === undefined) return has(`${full}|${short}`) || has(String.raw`(?<![\d/.])\d{1,2}[/.]${year.slice(2)}(?![\d/.])`);
-  const name = MONTH_NAMES[Number(month) - 1] ?? "";
-  const number = `0?${Number(month)}`;
-  return [
-    // "Mar 2021", "March 5, 2021", and "Mar" in "Mar - Jun 2021": the next year after the name is this one.
-    String.raw`${name}(?:(?!\d{4}|'\d\d).){0,25}(?:${full}|${short})`,
-    String.raw`${full}[\s,.]{1,3}${name}`,
-    String.raw`(?<!\d)${number}\s?[./-]\s?${year}(?!\d)`,
-    String.raw`(?<!\d)${year}[./-]${number}(?!\d|[./]\d{4})`,
-    String.raw`(?<![\d/.])${number}[/.]'?${year.slice(2)}(?![\d/.])`,
-  ].some(has);
+/**
+ * The levels the quotes give to a language: what stands between its name and the name of the next language. null when the
+ * quotes do not name the language at all.
+ */
+export function languageLevels(cv: CvText, quotes: Span[], name: string): string[] | null {
+  const wanted = LANGUAGES.get(name.toLowerCase());
+  const named = [...cv.text.matchAll(LANGUAGE)].map((match) => ({
+    start: match.index,
+    end: match.index + match[0].length,
+    code: LANGUAGES.get(match[0].toLowerCase()),
+  }));
+  // A language the list does not have is found by the name the agent gives.
+  const own = wanted === undefined ? cv.find(name, { ignoreCase: true }) : named.filter(({ code }) => code === wanted);
+  const shown = own.filter((span) => inside(span, quotes));
+  if (shown.length === 0) return null;
+  return shown.flatMap(({ end }) => {
+    const next = named.find(({ start }) => start >= end)?.start ?? cv.text.length;
+    const after = { start: end, end: Math.min(next, end + 100) };
+    const text = quotes
+      .filter((quote) => overlaps(quote, after))
+      .map((quote) => cv.slice({ start: Math.max(quote.start, after.start), end: Math.min(quote.end, after.end) }))
+      .join("\n");
+    return [...(text.match(CEFR) ?? []).map((level) => level.toUpperCase()), ...(NATIVE.test(text) ? ["native"] : [])];
+  });
 }
 
-const PRESENT =
-  /(?<!\p{L})(?:present|now|current(?:ly)?|today|ongoing|to date|since|heute|aktuell|jetzt|laufend|seit|aujourd'hui|depuis|actual(?:idad|mente)?|presente|atual|oggi|heden|obecnie|nadal|настоящее|н\. ?в|сейчас|теперішній|зараз)(?!\p{L})/iu;
+/** Skills whose name is also an ordinary word, as the skill is written. They match only in this case. */
+const ORDINARY_WORDS = new Map(
+  "Access Ant Assembly Astro Basic Bash Bun Chef Dart Echo Ember Excel Express Flask Flow Flux Gin Go Grunt Gulp Hive Jest Julia Make Mercury Neon Nest Notion Oracle Parcel Pig Puppet React Realm Ruby Rust Salt Scheme Scratch Segment Shell Sketch Slack Spark Spring Storm Svelte Swift Teams Unity Vault Word Zig"
+    .split(" ")
+    .map((word) => [word.toLowerCase(), word]),
+);
 
-/** Whether a quote says that a period goes on: a word for "present", or a dash after the start with no date behind it. */
-function containsPresent(quote: string, start: string): boolean {
-  const text = oneLine(quote);
-  return PRESENT.test(text) || new RegExp(String.raw`${start.slice(0, 4)}\s?-(?!.{0,25}\d{4})`, "u").test(text);
+/** Whether a text names a skill. "Go" is not in "go live", and one or two letters match by case too. */
+export function namesSkill(text: string, skill: string): boolean {
+  const ordinary = ORDINARY_WORDS.get(skill.toLowerCase());
+  return contains(text, ordinary ?? skill, { ignoreCase: ordinary === undefined && skill.length > 2 });
 }
 
-/** What is wrong with a period of an item, given its quote; null when the quote backs it. */
-export function periodProblem(period: Period, quote: string): string | null {
-  const { start, end } = period;
-  if (monthKey(start, "start") > monthKey(end, "end")) return "the period ends before it starts";
-  if (!containsDate(quote, start)) return `the quote does not give the start "${start}"`;
-  if (end === "present") return containsPresent(quote, start) ? null : 'the quote does not say that the period goes on ("present")';
-  return containsDate(quote, end) ? null : `the quote does not give the end "${end}"`;
+/** The text of the sentence before a span, back over the breaks of lines. */
+export function isNegated(cv: CvText, span: Span): boolean {
+  const before = cv.text.slice(Math.max(0, span.start - 80), span.start).split(/[.;:!?]\s|\n\n/).at(-1) ?? "";
+  return /(?<!\p{L})(?:not|no|never|without|neither|nor|nicht|kein\p{L}*|ohne|не|нет|без|cannot|\p{L}+n't)(?!\p{L})/iu.test(before);
 }
 
-const NATIVE = /native|mother tongue|first language|bilingual|muttersprach|langue maternelle|natif|nativ[eoa]|matern[oa]|madrelingua|moedertaal|ojczyst|родной|рідна/iu;
+const WORK_FORMATS = {
+  remote: /remote|remoto|distributed|home[ -]?office|t[ée]l[ée]travail|work from home|удал[её]н|віддален|zdaln|etätyö/iu,
+  hybrid: /h[iyí]br[iy]d|híbrido|ibrido|гибрид|гібрид|hybridi/iu,
+  on_site: /on[ -]?site|in[ -]office|office|vor ort|b[üu]ro|pr[ée]sentiel|presencial|in sede|офис|офіс|stacjonarn|toimisto/iu,
+};
 
-/** Whether a quote gives a language level: the CEFR code itself, or a word for "native". */
-export function containsLevel(quote: string, level: string): boolean {
-  return level === "native" ? NATIVE.test(oneLine(quote)) : contains(quote, level, { ignoreCase: true });
-}
+/** Whether a quote has a word for the work format. */
+export const namesWorkFormat = (quote: string, format: keyof typeof WORK_FORMATS): boolean => WORK_FORMATS[format].test(quote);

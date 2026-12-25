@@ -62,6 +62,38 @@ test("a folder that is not empty is not overwritten", async () => {
   await assert.rejects(prepareStep(STEP, { dir, inputs: [], meta: { add: 0 }, preparedAt: "" }), /not empty/);
 });
 
+test("inputs need plain, different names the step does not use", async () => {
+  const at = join(root, "names");
+  const prepare = (...files: string[]): Promise<void> =>
+    prepareStep(STEP, {
+      dir: at,
+      inputs: files.map((file) => ({ file, description: "", untrusted: false, content: "" })),
+      meta: { add: 0 },
+      preparedAt: "",
+    });
+  for (const name of ["prompt.md", "schema.json", "Step.json", "result.json"]) await assert.rejects(prepare(name), /of the step itself/);
+  for (const name of ["a/b.txt", "..\\b.txt", "../b.txt", "C:b.txt", "", ".."]) await assert.rejects(prepare(name), /not a plain file name/);
+  await assert.rejects(prepare("a.txt", "A.txt"), /Two inputs/);
+  await assert.rejects(readdir(at), "nothing is written");
+});
+
+test("a schema may have local references, with and without an id", async () => {
+  const outputSchema = {
+    $schema: "http://json-schema.org/draft-07/schema#",
+    type: "object",
+    properties: { words: { $ref: "#/definitions/count" }, note: { type: "string" } },
+    required: ["words", "note"],
+    definitions: { count: { type: "integer" } },
+  };
+  for (const schema of [outputSchema, { $id: "https://example.com/count.json", ...outputSchema }]) {
+    const step = { ...STEP, outputSchema: schema };
+    await submit({ agent: AGENT, output: { words: 3, note: "" } });
+    assert.equal((await acceptStep(step, dir)).total, 13);
+    await submit({ agent: AGENT, output: { words: "3", note: "" } });
+    await assert.rejects(acceptStep(step, dir), /\/output\/words: must be integer/);
+  }
+});
+
 test("a good result is accepted with the meta and the agent's report", async () => {
   await submit(`\uFEFF${JSON.stringify({ agent: AGENT, output: { words: 3, note: "" } })}`);
   assert.deepEqual(await acceptStep(STEP, dir), { total: 13, model: "m" });

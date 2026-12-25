@@ -55,6 +55,19 @@ test("a PDF that cannot be read leaves no work folder", async () => {
   await assert.rejects(readdir(work));
 });
 
+test("personal data goes to data/ or out of the repository, by absolute paths", async () => {
+  const repository = fileURLToPath(new URL("../../../", import.meta.url));
+  const pdf = fixture("one-column.pdf");
+  await assert.rejects(cvPdfPrepare.run(["my-cv/cv.pdf"]), /absolute path/);
+  await assert.rejects(cvPdfPrepare.run([pdf, "--work", "work"]), /absolute path/);
+  await assert.rejects(cvPdfPrepare.run([pdf, "--work", join(repository, "tailor-cv", "work")]), /where git sees it/);
+  await assert.rejects(cvPdfAccept.run(["work"]), /absolute path/);
+  await assert.rejects(cvPdfAccept.run([root, "--out", "profile"]), /absolute path/);
+  await assert.rejects(cvPdfAccept.run([root, "--out", join(repository, "profile")]), /where git sees it/);
+  // Allowed: the folder is only not a work folder.
+  await assert.rejects(cvPdfAccept.run([root, "--out", join(repository, "data", "other")]), /not a prepared work folder/);
+});
+
 test("wrong arguments are a usage error", async () => {
   for (const args of [[], ["a", "b"], ["a", "--unknown"]]) {
     await assert.rejects(cvPdfPrepare.run(args), UsageError);

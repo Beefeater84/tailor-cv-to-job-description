@@ -12,9 +12,11 @@ import type { AgentRun } from "../../agent-step/index.ts";
 import { validateProfile } from "../../contract/index.ts";
 import { contains } from "./backing.ts";
 import { BLOCKS, buildInstructions } from "./blocks.ts";
-import type { ExtractedCv } from "./blocks.ts";
+import type { ExtractedCv, JobItem } from "./blocks.ts";
 import { acceptPdfCv, preparePdfCv } from "./index.ts";
 import type { ReadPdfCv } from "./index.ts";
+import { buildProfile } from "./profile.ts";
+import type { BuiltProfile } from "./profile.ts";
 
 const RESULT = await readFile(new URL("./fixtures/one-column.result.json", import.meta.url), "utf8");
 const EMPTY: ExtractedCv = {
@@ -43,6 +45,34 @@ async function prepare(name: string): Promise<string> {
   const pdf = await readFile(new URL(`./fixtures/${name}.pdf`, import.meta.url));
   await preparePdfCv(pdf, { location: `/cv/${name}.pdf`, dir, preparedAt: "2026-06-01T10:00:00Z" });
   return dir;
+}
+
+/** The answer checked against a text instead of a fixture. */
+function build(text: string, cv: Partial<ExtractedCv>): BuiltProfile {
+  return buildProfile(
+    { ...EMPTY, ...cv },
+    {
+      text,
+      source: { id: "src-pdf-cv", kind: "file", location: null, read_at: "2026-06-01T10:00:00Z" },
+      updatedAt: "2026-06-01T10:00:00Z",
+      hidden: [],
+    },
+  );
+}
+
+type Dates = [start: string, end: string];
+/** A job of one role, quoted by its company, title and dates. */
+function job(ref: string, company: string, title: string, [start, end]: Dates, quotes: string[], duties: string[] = []): JobItem {
+  return {
+    ref,
+    company,
+    industry: null,
+    market_types: [],
+    roles: [{ title, period: { start, end }, description: null, duties, quotes }],
+    projects: [],
+    achievements: [],
+    quotes: [company],
+  };
 }
 
 async function submit(name: string, output: ExtractedCv, agent?: AgentRun): Promise<ReadPdfCv> {
@@ -92,7 +122,7 @@ test("a good answer gives a valid profile with quotes and a coverage report", as
     for (const line of origin.quote?.split("\n") ?? []) assert.ok(contains(text, line), line);
   }
 
-  assert.deepEqual(coverage.reader, { name: "pdf-cv", version: "1.0.0" });
+  assert.deepEqual(coverage.reader, { name: "pdf-cv", version: "1.1.0" });
   assert.deepEqual(coverage.agent, { model: "test-model", input_tokens: null, output_tokens: null });
   assert.deepEqual(coverage.dropped, []);
   assert.deepEqual(coverage.unmapped.map(({ block }) => block), ["P-08", null]);
@@ -146,6 +176,222 @@ test("an item with a real quote cannot have another name, date or number", async
   assert.deepEqual(profile.achievements?.map(({ number }) => number), [null]);
   // The job of the skill is gone, so is the evidence.
   assert.equal(profile.skills?.find((skill) => skill.name === "Vue")?.evidence, null);
+});
+
+test("roles and achievements given to another job are dropped", async () => {
+  const swapped = await changed((cv) => {
+    const [first, second] = cv.jobs;
+    assert.ok(first && second);
+    [first.roles, second.roles] = [second.roles, first.roles];
+  });
+  assert.equal(swapped.profile.jobs, null);
+  for (const place of ["/jobs/0/roles/0", "/jobs/1/roles/0"]) assert.ok(droppedAt(swapped).includes(place), place);
+
+  const moved = await changed((cv) => {
+    const [first, second] = cv.jobs;
+    assert.ok(first && second?.roles[0]);
+    second.achievements = first.achievements;
+    first.achievements = [];
+    second.roles[0].duties.push("Review code of a team of four engineers.");
+  });
+  assert.deepEqual(droppedAt(moved), ["/jobs/1/roles/0/duties/1", "/jobs/1/achievements/0"]);
+  assert.equal(moved.profile.achievements, null);
+});
+
+test("a degree cannot have an employer as its institution or the year of something else", async () => {
+  const read = await changed((cv) => {
+    const [degree] = cv.qualifications;
+    assert.ok(degree);
+    degree.institution = "Northwind Logistics";
+    degree.year = "2021";
+    degree.quotes.push("Northwind Logistics Mar 2021 – Present");
+  });
+  assert.deepEqual(droppedAt(read), ["/qualifications/0/institution", "/qualifications/0/year"]);
+  const cv = "Education\nMSc in Physics\nUniversity of Porto, 2018\nBSc in Physics\nUniversity of Lisbon, 2016";
+  const degree = (title: string, institution: string, year: string): ExtractedCv["qualifications"][number] => ({
+    title,
+    institution,
+    year,
+    quotes: [title, `${institution}, ${year}`],
+  });
+  const right = build(cv, { qualifications: [degree("MSc in Physics", "University of Porto", "2018"), degree("BSc in Physics", "University of Lisbon", "2016")] });
+  assert.deepEqual([right.dropped, right.warnings], [[], []]);
+  const wrong = build(cv, { qualifications: [degree("MSc in Physics", "University of Lisbon", "2016")] });
+  assert.deepEqual(wrong.dropped.length, 0, "with one title in the answer the code cannot tell");
+  const both = build(cv, { qualifications: [degree("MSc in Physics", "University of Lisbon", "2016"), degree("BSc in Physics", "University of Porto", "2018")] });
+  assert.equal(both.profile.education.qualifications?.[0]?.institution, null);
+});
+
+const LAYOUTS: Record<string, string> = {
+  "company first": "Acme\nSenior Dev\n2020 – 2022\nBuilt the shop\nLed four people\nWrote the docs\nBolt\nJunior Dev\n2017 – 2019\nFixed the site",
+  "title first": "Senior Dev\nAcme\n2020 – 2022\nBuilt the shop\nLed four people\nWrote the docs\nJunior Dev\nBolt\n2017 – 2019\nFixed the site",
+  "dates first": "2020 – 2022\nAcme\nSenior Dev\nBuilt the shop\nLed four people\nWrote the docs\n2017 – 2019\nBolt\nJunior Dev\nFixed the site",
+  "one line": "Experience\nSenior Dev, Acme, 2020 – 2022\nBuilt the shop\nJunior Dev, Bolt, 2017 – 2019\nFixed the site",
+};
+
+test("the jobs of common layouts are kept without a warning, and swapped ones are not accepted in silence", () => {
+  for (const [name, cv] of Object.entries(LAYOUTS)) {
+    const line = (part: string): string => cv.split("\n").find((text) => text.includes(part)) ?? "";
+    const jobs = (first: Dates, second: Dates, titles = ["Senior Dev", "Junior Dev"]): JobItem[] => [
+      job("a", "Acme", titles[0] ?? "", first, [line(titles[0] ?? ""), line(first[0])], ["Built the shop"]),
+      job("b", "Bolt", titles[1] ?? "", second, [line(titles[1] ?? ""), line(second[0])], ["Fixed the site"]),
+    ];
+    const right = build(cv, { jobs: jobs(["2020", "2022"], ["2017", "2019"]) });
+    assert.deepEqual([right.profile.jobs?.length, right.dropped], [2, []], name);
+    assert.doesNotMatch(right.warnings.join("\n"), /layout/, name);
+    for (const wrong of [
+      jobs(["2017", "2019"], ["2020", "2022"]),
+      jobs(["2020", "2022"], ["2017", "2019"], ["Junior Dev", "Senior Dev"]),
+    ]) {
+      const read = build(cv, { jobs: wrong });
+      assert.ok(read.dropped.length > 0 || /layout/.test(read.warnings.join("\n")), name);
+      assert.notEqual(read.profile.jobs?.length, 2, name);
+    }
+  }
+});
+
+test("each role of a promotion keeps its own dates", () => {
+  const cv = "Acme 2017 – 2022\nSenior Dev\n2020 – 2022\nBuilt the shop\nLed four people\nJunior Dev\n2017 – 2019\nFixed the site\nCut the costs";
+  const roles = (first: Dates, second: Dates): JobItem => {
+    const senior = job("a", "Acme", "Senior Dev", first, ["Senior Dev", first.join(" – ")], ["Built the shop"]);
+    senior.roles.push(...job("a", "Acme", "Junior Dev", second, ["Junior Dev", second.join(" – ")], ["Fixed the site"]).roles);
+    return senior;
+  };
+  const right = build(cv, { jobs: [roles(["2020", "2022"], ["2017", "2019"])] });
+  assert.deepEqual([right.profile.jobs?.[0]?.roles.length, right.dropped], [2, []]);
+  const wrong = build(cv, { jobs: [roles(["2017", "2019"], ["2020", "2022"])] });
+  assert.notEqual(wrong.profile.jobs?.[0]?.roles.length, 2);
+});
+
+test("older jobs in one paragraph are kept, and years near a degree do not confuse it", () => {
+  const cv = "Acme\nSenior Dev, 2017 – 2022\nEarlier: junior developer at Finch (2014 – 2016), kept the site in PHP; freelance web developer\n(2013), made sites for shops.\nEducation\nMSc in Physics\nPorto University, 2011 – 2013\nBSc in Physics\nLisbon College, 2008 – 2011";
+  const [, , early = "", rest = ""] = cv.split("\n");
+  const free = job("c", "freelance", "web developer", ["2013", "2013"], [`freelance web developer\n${rest}`], ["made sites for shops."]);
+  free.quotes = [`freelance web developer\n${rest}`];
+  const finch = job("b", "Finch", "junior developer", ["2014", "2016"], [early], ["kept the site in PHP"]);
+  finch.quotes = [early];
+  const { profile, dropped, warnings } = build(cv, {
+    jobs: [job("a", "Acme", "Senior Dev", ["2017", "2022"], ["Senior Dev, 2017 – 2022"]), finch, free],
+    qualifications: [
+      { title: "MSc in Physics", institution: "Porto University", year: "2013", quotes: ["MSc in Physics\nPorto University, 2011 – 2013"] },
+      { title: "BSc in Physics", institution: "Lisbon College", year: "2011", quotes: ["BSc in Physics\nLisbon College, 2008 – 2011"] },
+    ],
+  });
+  assert.deepEqual([profile.jobs?.length, dropped, warnings], [3, [], []]);
+});
+
+test("a dates column read apart keeps the jobs with a warning", () => {
+  const cv = "2020 – 2022\nPorto\n2017 – 2019\nLisbon\nAcme\nSenior Dev\nBuilt the shop\nBolt\nJunior Dev\nFixed the site";
+  const { profile, dropped, warnings } = build(cv, {
+    jobs: [
+      job("a", "Acme", "Senior Dev", ["2020", "2022"], ["Senior Dev", "2020 – 2022"]),
+      job("b", "Bolt", "Junior Dev", ["2017", "2019"], ["Junior Dev", "2017 – 2019"]),
+    ],
+  });
+  assert.deepEqual([profile.jobs?.length, dropped], [2, []]);
+  assert.match(warnings.join("\n"), /Acme: the layout does not show.*\/jobs\/0\/roles\/0/);
+});
+
+test("achievements in a section of their own are kept: by the name of the job, or with a warning", () => {
+  const cv = `${LAYOUTS["company first"]}\nKey achievements\nWon the hackathon of Acme\nSaved 20% of costs`;
+  const achievement = (result: string): JobItem["achievements"][number] => ({
+    result,
+    number: null,
+    number_context: null,
+    measure: null,
+    contribution: null,
+    own_part: null,
+    how: null,
+    ai_involved: null,
+    quotes: [result],
+  });
+  const acme = job("a", "Acme", "Senior Dev", ["2020", "2022"], ["Senior Dev", "2020 – 2022"]);
+  acme.achievements = [achievement("Won the hackathon"), achievement("Saved 20% of costs")];
+  const read = build(cv, { jobs: [acme, job("b", "Bolt", "Junior Dev", ["2017", "2019"], ["Junior Dev", "2017 – 2019"])] });
+  assert.deepEqual([read.profile.achievements?.length, read.dropped], [2, []]);
+  assert.match(read.warnings.join("\n"), /Acme: the layout does not show[^\n]*: \/jobs\/0\/achievements\/1\b/);
+});
+
+test("the two-column CV is read without a dropped fact or a doubt", async () => {
+  const bank = job("a", "Harbour Bank", "Data Engineer", ["2022", "present"], ["Data Engineer, Harbour Bank\n2022 – present"], [
+    "Run the nightly pipelines in Airflow and Python that feed the risk reports of the bank.",
+    "Reduced the run time of the nightly batch from 6 hours to 2 hours.",
+    "Moved 40 reports from spreadsheets to dbt models.",
+  ]);
+  const retail = job("b", "Pine Retail", "Junior Data Analyst", ["2019", "2021"], ["Junior Data Analyst, Pine Retail\n2019 – 2021"], [
+    "Prepared weekly sales reports in PostgreSQL for the buying team.",
+  ]);
+  const { profile, coverage } = await submit("two-column", {
+    ...EMPTY,
+    person: { name: "Oskar Lindqvist", title: "Data Engineer", level: null, quotes: ["Oskar Lindqvist\nData Engineer"] },
+    contacts: { phone: "+46 555 0123", email: "oskar@example.com", linkedin: null, github: "https://github.com/oskar-example", quotes: ["oskar@example.com\n+46 555 0123\ngithub.com/oskar-example"] },
+    search: { target_roles: [], apply_locations: [], relocation: null, region: null, work_formats: [], current_city: "Malmö, Sweden", time_zone: null, quotes: ["Malmö, Sweden"] },
+    jobs: [bank, retail],
+    skills: ["Python", "Airflow", "PostgreSQL", "dbt"].map((name) => ({ name, used_in: name === "PostgreSQL" ? ["b"] : ["a"], quotes: [name] })),
+    languages: [
+      { name: "Swedish", level: "native", quotes: ["Swedish: native"] },
+      { name: "English", level: "C2", quotes: ["English: C2"] },
+    ],
+    certifications: [{ name: "Certified Data Practitioner", issuer: "Example Institute", year: "2023", quotes: ["Certified Data Practitioner, Example Institute, 2023"] }],
+    hobbies: [{ name: "Long-distance cycling", relevance: null, quotes: ["Long-distance cycling"] }],
+  });
+  assert.deepEqual([coverage.dropped, coverage.warnings, coverage.unmapped], [[], [], []]);
+  assert.deepEqual([profile.jobs?.length, profile.languages?.length, profile.skills?.length], [2, 2, 4]);
+});
+
+test("a language keeps its own level and needs its own name", () => {
+  const cv = "Languages\nGerman (A2), English (C1)";
+  const language = (name: string, level: string, quote: string): ExtractedCv["languages"][number] => ({ name, level, quotes: [quote] });
+  const read = build(cv, {
+    languages: [language("German", "C1", "German (A2), English (C1)"), language("French", "C1", "English (C1)"), language("English", "C1", "English (C1)")],
+  });
+  assert.deepEqual(read.profile.languages?.map(({ name, level }) => [name, level]), [["English", "C1"]]);
+  assert.deepEqual(read.unmapped.map(({ place }) => place), ["/languages/0", "/languages/1"]);
+});
+
+test("dates the code cannot read are a question, not a dropped job", () => {
+  const { profile, unmapped, dropped } = build("Acme\nSenior Dev\nMMXX – MMXXII", {
+    jobs: [job("a", "Acme", "Senior Dev", ["2020", "2022"], ["Senior Dev\nMMXX – MMXXII"])],
+  });
+  assert.equal(profile.jobs, null);
+  assert.deepEqual(dropped, []);
+  assert.deepEqual(unmapped.map(({ place }) => place), ["/jobs/0/roles/0", "/jobs/0"]);
+  assert.match(unmapped[0]?.reason ?? "", /Ask the candidate/);
+});
+
+test("a quote is stored with its whole line, and a negation is a warning", () => {
+  const { profile, warnings } = build("Did not manage Kubernetes", { skills: [{ name: "Kubernetes", used_in: [], quotes: ["manage Kubernetes"] }] });
+  assert.equal(profile.skills?.[0]?.origin.quote, "Did not manage Kubernetes");
+  assert.match(warnings.join("\n"), /Kubernetes: the CV may say that the candidate does not have the skill/);
+});
+
+test("a work format needs a word for it", () => {
+  const search = { target_roles: [], apply_locations: [], relocation: null, region: null, current_city: "Porto", time_zone: null, quotes: ["Porto"] };
+  const { warnings } = build("Porto", { search: { ...search, work_formats: ["remote"] } });
+  assert.match(warnings.join("\n"), /no word for "remote"/);
+});
+
+test("lines the agent left out are listed", async () => {
+  const { coverage } = await changed((cv) => {
+    cv.projects = [];
+    cv.jobs[0]?.roles[0]?.duties.pop();
+  });
+  assert.match(coverage.warnings.join("\n"), /3 lines of the CV are in no quote/);
+  const left = coverage.unmapped.filter(({ place }) => place === "cv.txt").map(({ text }) => text);
+  assert.ok(left.includes("Review code of a team of four engineers."));
+});
+
+test("a fact from text the reader of the PDF does not see is a warning", () => {
+  const { warnings } = buildProfile(
+    { ...EMPTY, skills: [{ name: "Terraform", used_in: [], quotes: ["Terraform"] }] },
+    {
+      text: "Python\nTerraform",
+      source: { id: "src-pdf-cv", kind: "file", location: null, read_at: "2026-06-01T10:00:00Z" },
+      updatedAt: "2026-06-01T10:00:00Z",
+      hidden: [{ reason: "tiny text", text: "Terraform" }],
+    },
+  );
+  assert.match(warnings.join("\n"), /\/skills\/0: the quote is text a reader of the PDF does not see/);
 });
 
 test("evidence of a skill needs the skill in the text of the job", async () => {

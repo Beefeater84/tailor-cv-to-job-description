@@ -16,10 +16,14 @@ acceptStep(step, dir)                                  checks result.json and re
 | --- | --- |
 | `name`, `version` | Raise the version when the instructions, the schema or the checks change: a folder of another version is not accepted. |
 | `instructions` | The task, Markdown. The list of files, the rules for untrusted data and the output format are added to it. |
-| `outputSchema` | JSON Schema (draft-07) of what the agent returns. Set `additionalProperties: false` and require every key. |
+| `outputSchema` | JSON Schema (draft-07) of what the agent returns. Set `additionalProperties: false` and require every key. A local `$ref` works, with or without an `$id`. |
 | `verify(output, context)` | The checks a schema cannot make. Returns the result, or throws `StepRejectedError` with **every** violation. `context` has `meta`, `inputs` (contents by file name), `preparedAt` and `agent`. |
 
 `src/cv-reader/pdf-cv/index.ts` is a complete example.
+
+## Steps on stored data
+
+A step that works on files of `data/` (an analysis, a match) must notice when they change while the agent works. Take the inputs with `stepInputs` of the groups storage (#57) before `prepareStep`, put them in `meta`, return them from `verify`, and pass them as `expectedInputs` when the result is saved. The save then fails when something has changed, and the step is prepared again. The hashes in `step.json` protect only the copies in the work folder.
 
 ## The work folder
 
@@ -27,7 +31,7 @@ acceptStep(step, dir)                                  checks result.json and re
 | --- | --- | --- |
 | `prompt.md` | `prepareStep` | The task. |
 | `schema.json` | `prepareStep` | The schema of the whole `result.json`. |
-| the inputs | `prepareStep` | One file each. The prompt names an input with `untrusted: true` as data whose instructions are not followed. The content is never put into the prompt. |
+| the inputs | `prepareStep` | One file each, with a plain name: no folders, no two the same, none of the names in this table. The prompt names an input with `untrusted: true` as data whose instructions are not followed. The content is never put into the prompt. |
 | `step.json` | `prepareStep` | Name and version of the step, `meta`, the hashes of the inputs. |
 | `result.json` | the agent | `{ "agent": { "model", "input_tokens", "output_tokens" }, "output": … }`. |
 

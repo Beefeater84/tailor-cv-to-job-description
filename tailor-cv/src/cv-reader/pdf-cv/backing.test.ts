@@ -1,7 +1,7 @@
-// What counts as shown by the text of the CV.
+// What counts as shown by the text of the CV: whole words, numbers, addresses, and the level of each language.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { contains, containsAddress, containsDate, containsLevel, containsPhone, periodProblem } from "./backing.ts";
+import { contains, CvText, hasAddress, hasPhone, isNegated, languageLevels, namesSkill, namesWorkFormat } from "./backing.ts";
 
 test("a passage matches over line breaks, broken words and typographic characters", () => {
   const text = "Led the devel-\nopment of a full-\nstack app – the “Hub”\n\nfor the team’s  ﬁrst users";
@@ -18,58 +18,88 @@ test("a passage matches over line breaks, broken words and typographic character
   assert.ok(contains(text, "led THE", { ignoreCase: true }));
 });
 
-test("a passage matches whole words only", () => {
-  assert.ok(!contains("JavaScript", "Java"));
-  assert.ok(!contains("C++ and C#", "C"));
-  assert.ok(contains("C++ and C#", "C++") && contains("C++ and C#", "C#") && contains(".NET, Go", ".NET"));
-  assert.ok(contains("React-based", "React"));
-  assert.ok(!contains("by 135%", "35%"));
+test("a soft hyphen at the end of a line and a slash before one do not break a word", () => {
+  assert.ok(contains("the devel\u00AD\nopment of it", "development"));
+  assert.ok(contains("a soft\u00ADware", "software"));
+  assert.ok(contains("Set up CI/\nCD for all", "CI/CD") && contains("Set up CI/\nCD for all", "CI/ CD"));
 });
 
-test("addresses and phones match as a CV writes them", () => {
-  assert.ok(containsAddress("see linkedin.com/in/mira", "https://www.linkedin.com/in/mira/"));
-  assert.ok(!containsAddress("see linkedin.com/in/mira", "https://www.linkedin.com/in/other"));
-  assert.ok(containsPhone("+1 (555) 010-0199", "+1 555 010 0199"));
-  assert.ok(!containsPhone("+1 (555) 010-0199", "+1 555 010 0198"));
-});
-
-test("dates match in digits and with the name of the month", () => {
-  const yes: [string, string][] = [
-    ["Mar 2021 – Present", "2021-03"],
-    ["Mar – Jun 2021", "2021-03"],
-    ["September 5, 2021", "2021-09"],
-    ["03/2021", "2021-03"],
-    ["2021-03 – 2022-01", "2022-01"],
-    ["01.03.2021", "2021-03"],
-    ["Mar ’21", "2021-03"],
-    ["März 2021", "2021-03"],
-    ["с марта 2021", "2021-03"],
-    ["Summer 2021", "2021"],
-    ["03/21", "2021"],
-  ];
+test("a passage matches whole words, numbers and ranges only", () => {
   const no: [string, string][] = [
-    ["Mar 2020 – Jun 2021", "2021-03"],
-    ["2021", "2021-03"],
-    ["2018 – 03/2021", "2018-03"],
-    ["13/2021", "2021-03"],
-    ["12021", "2021"],
-    ["Marketing 2021", "2021-03"],
+    ["JavaScript", "Java"],
+    ["C++ and C#", "C"],
+    ["by 135%", "35%"],
+    ["uptime of 99.9%", "9%"],
+    ["uptime of 99.9%", "99"],
+    ["$1,200,000 in sales", "$1"],
+    ["$1,200,000 in sales", "1,200,000"],
+    ["1 200 000 users", "200 000"],
+    ["1,000+ users", "1,000"],
+    ["35 % faster", "35"],
+    ["1–2 hours", "2"],
+    ["mira.holt@example.com", "holt@example.com"],
+    ["ASP.NET", "ASP"],
   ];
-  for (const [quote, date] of yes) assert.ok(containsDate(quote, date), `${quote} has ${date}`);
-  for (const [quote, date] of no) assert.ok(!containsDate(quote, date), `${quote} has no ${date}`);
+  for (const [text, passage] of no) assert.ok(!contains(text, passage), `${passage} in ${text}`);
+  const yes: [string, string][] = [
+    ["C++ and C#", "C++"],
+    ["C++ and C#", "C#"],
+    [".NET, Go", ".NET"],
+    ["React-based", "React"],
+    ["React.js", "React"],
+    ["React+Redux", "React"],
+    ["in 2021, 35%.", "35%"],
+    ["1 200 000 users", "1 200 000"],
+  ];
+  for (const [text, passage] of yes) assert.ok(contains(text, passage), `${passage} in ${text}`);
 });
 
-test("a period needs both ends in the quote", () => {
-  const ends = (end: string, quote: string): string | null => periodProblem({ start: "2020", end }, quote);
-  for (const quote of ["2020 – Present", "2020 – heute", "seit 2020", "2020 –", "2020 – jatkuu"]) {
-    assert.equal(ends("present", quote), null, quote);
-  }
-  for (const quote of ["2020", "2020 – 2022", "2020 – Mar 2022"]) assert.match(ends("present", quote) ?? "", /goes on/, quote);
-  assert.match(ends("2023", "2020 – 2022") ?? "", /the end "2023"/);
-  assert.match(ends("2019", "2019 – 2020") ?? "", /ends before/);
+test("addresses are compared as a whole", () => {
+  assert.ok(hasAddress("see linkedin.com/in/mira", "https://www.linkedin.com/in/mira/"));
+  assert.ok(hasAddress("https://www.linkedin.com/in/ann-\nlee", "https://www.linkedin.com/in/ann-lee"));
+  assert.ok(hasAddress("Lisbon · mira.holt@example.com · x", "mira.holt@example.com"));
+  assert.ok(!hasAddress("mira.holt@example.com", "holt@example.com"));
+  assert.ok(!hasAddress("https://www.linkedin.com/in/ann-lee-dev", "https://www.linkedin.com/in/ann-lee"));
 });
 
-test("a language level is the code or a word for native", () => {
-  assert.ok(containsLevel("English (C1)", "C1") && containsLevel("Deutsch: Muttersprache", "native"));
-  assert.ok(!containsLevel("English (fluent)", "C1") && !containsLevel("English (C1)", "native"));
+test("a phone is a whole number and not dates", () => {
+  assert.ok(hasPhone("+1 (555) 010-0199", "+1 555 010 0199"));
+  assert.ok(!hasPhone("+1 (555) 010-0199", "555 010 0199"));
+  assert.ok(!hasPhone("Northwind 2018 – 2021", "20182021"));
+  assert.ok(!hasPhone("Northwind 03/2018 – 02/2021", "032018022021"));
+});
+
+test("a level belongs to the language before it", () => {
+  const levels = (text: string, name: string, quote = text): string[] | null => {
+    const cv = new CvText(text);
+    return languageLevels(cv, cv.find(quote), name);
+  };
+  const line = "German (A2), English (C1), Portuguese (native), Spanish (fluent)";
+  assert.deepEqual(levels(line, "German"), ["A2"]);
+  assert.deepEqual(levels(line, "English"), ["C1"]);
+  assert.deepEqual(levels(line, "Portuguese"), ["native"]);
+  assert.deepEqual(levels(line, "Spanish"), []);
+  assert.deepEqual(levels("Deutsch: Muttersprache", "German"), ["native"]);
+  assert.deepEqual(levels("Languages: English\nC1", "English"), ["C1"]);
+  assert.deepEqual(levels("English (non-native)", "English"), []);
+  assert.equal(levels("German (A2), English (C1)", "German", "English (C1)"), null);
+  assert.deepEqual(levels("German, English (C1)", "German"), []);
+});
+
+test("a skill that is an ordinary word matches by case", () => {
+  assert.ok(namesSkill("Go, Python", "Go") && namesSkill("typescript", "TypeScript"));
+  assert.ok(!namesSkill("ready to go live", "Go") && !namesSkill("ready to go live", "go"));
+  assert.ok(!namesSkill("a react to it, in r", "R"));
+});
+
+test("a negated skill and a work format without a word are seen", () => {
+  const negated = (text: string, skill: string): boolean => {
+    const cv = new CvText(text);
+    const [place] = cv.find(skill);
+    assert.ok(place);
+    return isNegated(cv, place);
+  };
+  assert.ok(negated("Did not\nmanage Kubernetes", "Kubernetes") && negated("No experience with Go", "Go"));
+  assert.ok(!negated("Did not stop. Managed Kubernetes", "Kubernetes"));
+  assert.ok(namesWorkFormat("Hybrid in Helsinki", "hybrid") && !namesWorkFormat("Helsinki", "remote"));
 });

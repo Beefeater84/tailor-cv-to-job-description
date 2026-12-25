@@ -82,29 +82,34 @@ A PDF is read by the connected agent, in two commands with its work between them
 
 ```bash
 cd tailor-cv && npm ci
-npm run cv:pdf-prepare -- <file.pdf>            # writes a work folder in data/work/, or --work <dir>
+npm run cv:pdf-prepare -- "<absolute path of the PDF>"      # writes a work folder in data/work/, or --work <dir>
 # the agent does the task in prompt.md and writes result.json
-npm run cv:pdf-accept -- <work-dir> --check     # reports, writes no profile
-npm run cv:pdf-accept -- <work-dir>             # writes profile.json and coverage.json; --out and --force as in cv:read
+npm run cv:pdf-accept -- "<absolute work folder>" --check   # reports, writes no profile
+npm run cv:pdf-accept -- "<absolute work folder>"           # writes profile.json and coverage.json; --out and --force as in cv:read
 ```
 
-**Prepare** extracts the text with `pdfjs-dist` (Mozilla's PDF.js) into `cv.txt`, with the addresses of links at the end. The text keeps the order of the file, which is the reading order in PDFs from browsers and word processors, with one column or two. When a file mixes two columns line by line, the text is ordered by position, with a warning. These files are refused with a reason: no text layer (a scan; there is no OCR), a password, a damaged file, over 20 MB or 60,000 characters.
+Paths are absolute, because npm runs the commands in `tailor-cv/`. `--work` and `--out` must be in `data/` or outside the repository: anywhere else git would see personal data.
+
+**Prepare** extracts the text with `pdfjs-dist` (Mozilla's PDF.js) into `cv.txt`, with the addresses of links at the end. The text keeps the order of the file, which is the reading order in PDFs from browsers and word processors, with one column or two. When a file mixes two columns line by line, the text is ordered by position, with a warning. Dates read away from their jobs are a warning, and so is text a reader does not see (invisible, smaller than 3 points, or in the colour of its background), which is listed. These files are refused with a reason: no text layer (a scan; there is no OCR), a password, a damaged file, over 20 MB or 60,000 characters.
 
 **Extract**: the prompt and the output schema are built from one list, `src/cv-reader/pdf-cv/blocks.ts`. The output is simpler than the profile: no ids, achievements inside their job or project. To add a block, add its entry to the list and its mapping in `profile.ts` beside it.
 
 **Accept** checks the result in this order:
 
 1. The schema and the references between items. A violation rejects the whole result with the full list, and the agent submits it again.
-2. Every quote against the text. White space, words broken over two lines and typographic characters (quotes, dashes, ligatures) do not matter; letters, case and whole words do. An item with a quote that is not in the text is dropped.
-3. Every value against the quotes of its item: names, titles, numbers, dates (digits or month names in 20 languages), addresses, phones, language levels. An optional value that is not shown becomes `null`; without a required one the item is dropped. Duties, descriptions and context must be in the text itself.
-4. The evidence of a skill: the text of the job or project must name it.
-5. The profile, with `validateProfile`.
+2. Every quote against the text, as whole words, numbers and ranges. White space, words broken over two lines and typographic characters do not matter. An item with a quote that is not in the text is dropped. The profile stores the whole lines of the quote.
+3. Every value against the quotes of its item. Addresses and phones are compared as a whole. Both ends of a period come from one range of the text, and one date is a period only when the quotes have no other. A language level stands after the name of that language. An optional value that is not shown becomes `null`; without a required one the item is dropped. Duties, descriptions and context must be in the text itself.
+4. Places (`sections.ts`). A job reaches from the line that names it to the line that names the next one. A title, its dates, a duty, an achievement or a project under another job is dropped. An institution and a year must stand next to their degree. Where the layout does not show the owner (a list of achievements at the end, a column of dates), the fact is kept with a warning.
+5. The evidence of a skill: the text of the job or project must name it. Skills that are ordinary words ("Go") match by case.
+6. The profile, with `validateProfile`.
 
-Everything taken out in steps 2 to 4 is in `dropped`.
+Everything taken out in steps 2 to 5 is in `dropped`. In `unmapped`, as questions for the candidate: dates the code cannot read, jobs without dates, languages without a level. Lines of the CV that nothing in the result uses are there too, and in the warnings.
 
 What it does not do:
 
-- Code cannot check a judgement: `kind` of a project, `contribution`, `ai_involved` and `work_formats` have a quote, but no check of the meaning. A language named in another way than in the quote is kept with a warning.
-- Code cannot see that a fact in the CV is false, or text that is hidden in the PDF. Instructions in the text are data for the agent; an invented fact without a quote is dropped, but one the text itself states has a quote.
-- A job without dates and a language without a CEFR level are in `unmapped`, because the contract needs both. The kind of a skill is always `null`.
+- Code cannot check a judgement: `kind` of a project, `contribution`, `ai_involved`, whether a line is a duty or an achievement. A work format without a word for it, and a skill after a negation, are only warnings.
+- Places are read from the order of lines. A swap between two jobs named on the same line is not seen, nor one between projects of the same job. When the agent leaves a job or a degree out, the code does not know where it starts: what stands under it may pass as part of the one before. The unused lines show the omission.
+- An omission is seen by whole lines. A skill left out of a list that is quoted is not reported.
+- Code cannot see that a fact in the CV is false. Instructions in the text are data for the agent; an invented fact without a quote is dropped, but one the text itself states has a quote. Text hidden in another way (behind a picture, outside the page) is not found.
+- The kind of a skill is always `null`.
 - Three columns, or two pairs of columns on one page mixed line by line, are not put in order.

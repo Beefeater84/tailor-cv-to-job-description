@@ -7,13 +7,14 @@ import { buildCoverage, estimateSize } from "../coverage.ts";
 import type { CoverageReport } from "../coverage.ts";
 import { buildInstructions, OUTPUT_SCHEMA } from "./blocks.ts";
 import type { ExtractedCv } from "./blocks.ts";
+import type { HiddenText } from "./hidden-text.ts";
 import { extractPdfText } from "./pdf-text.ts";
 import { buildProfile, referenceViolations } from "./profile.ts";
 
 export { PdfTextError } from "./pdf-text.ts";
 
 /** Changes when the same source gives another profile, or the agent gets another task. */
-export const PDF_CV_READER = { name: "pdf-cv", version: "1.0.0" };
+export const PDF_CV_READER = { name: "pdf-cv", version: "1.1.0" };
 
 const TEXT_FILE = "cv.txt";
 
@@ -22,6 +23,8 @@ interface PdfCvMeta {
   location: string;
   /** Warnings of the text extraction, for the coverage report. */
   warnings: string[];
+  /** Text a reader of the PDF does not see. */
+  hidden: HiddenText[];
 }
 
 export interface ReadPdfCv {
@@ -39,7 +42,12 @@ const STEP: AgentStep<PdfCvMeta, ExtractedCv, ReadPdfCv> = {
 
     const text = inputs[TEXT_FILE] ?? "";
     const source: ProfileSource = { id: "src-pdf-cv", kind: "file", location: meta.location, read_at: preparedAt };
-    const { profile, unmapped, dropped, warnings } = buildProfile(cv, text, source, preparedAt);
+    const { profile, unmapped, dropped, warnings } = buildProfile(cv, {
+      text,
+      source,
+      updatedAt: preparedAt,
+      hidden: meta.hidden,
+    });
     validateProfile(profile);
     const coverage = buildCoverage({
       profile,
@@ -66,11 +74,11 @@ export async function preparePdfCv(
   bytes: Uint8Array,
   options: { location: string; dir: string; preparedAt: string },
 ): Promise<{ pages: number; characters: number; warnings: string[] }> {
-  const { text, pages, warnings } = await extractPdfText(bytes);
+  const { text, pages, warnings, hidden } = await extractPdfText(bytes);
   await prepareStep(STEP, {
     dir: options.dir,
     inputs: [{ file: TEXT_FILE, description: "the text of the candidate's CV.", untrusted: true, content: text }],
-    meta: { location: options.location, warnings },
+    meta: { location: options.location, warnings, hidden },
     preparedAt: options.preparedAt,
   });
   return { pages, characters: text.length, warnings };

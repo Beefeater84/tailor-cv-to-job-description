@@ -6,7 +6,8 @@ import { extractPdfText, PdfTextError } from "./pdf-text.ts";
 
 const fixture = (name: string): Promise<Uint8Array> => readFile(new URL(`./fixtures/${name}.pdf`, import.meta.url));
 
-type Line = [x: number, y: number, text: string];
+/** `style` is PDF operators before the text, for example a colour. */
+type Line = [x: number, y: number, text: string, style?: string];
 
 /** A minimal PDF that draws the lines in the given order, one list for each page. */
 function makePdf(pages: Line[][]): Uint8Array {
@@ -16,7 +17,7 @@ function makePdf(pages: Line[][]): Uint8Array {
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
   ];
   pages.forEach((lines, i) => {
-    const content = lines.map(([x, y, text]) => `BT /F 10 Tf ${x} ${y} Td (${text}) Tj ET`).join("\n");
+    const content = lines.map(([x, y, text, style = ""]) => `q ${style} BT /F 10 Tf ${x} ${y} Td ${style.includes("Tf") ? style : ""} (${text}) Tj ET Q`).join("\n");
     objects.push(
       `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Resources << /Font << /F 3 0 R >> >> /Contents ${5 + i * 2} 0 R >>`,
       `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
@@ -87,6 +88,45 @@ test("dates beside the lines they belong to stay with them", async () => {
   const { text, warnings } = await extractPdfText(makePdf([lines]));
   assert.deepEqual(warnings, []);
   inOrder(text, ["2010 - 2011 Company 1\nTitle 1\n2011 - 2012 Company 2\nTitle 2\n"]);
+});
+
+test("dates read as a column of their own are a warning", async () => {
+  const jobs = Array.from({ length: 4 }, (_, i): Line[] => [
+    [160, 700 - i * 60, `Company ${i + 1}`],
+    [160, 685 - i * 60, `Title ${i + 1} with a longer line of text`],
+  ]).flat();
+  const dates = Array.from({ length: 4 }, (_, i): Line[] => [
+    [40, 700 - i * 60, `201${i} - 201${i + 1}`],
+    [40, 685 - i * 60, "Porto"],
+  ]).flat();
+  const { warnings } = await extractPdfText(makePdf([[...dates, ...jobs]]));
+  assert.match(warnings.join(), /Page 1: dates stand apart/);
+});
+
+test("text a reader does not see is listed, visible white text is not", async () => {
+  const lines: Line[] = [
+    ...LEFT,
+    [300, 700, "Invisible skill", "3 Tr"],
+    [300, 680, "White skill", "1 1 1 rg"],
+    [300, 660, "Tiny skill", "/F 1 Tf"],
+    [300, 640, "White on a dark box", "0.1 0.1 0.3 rg 290 630 200 25 re f 1 1 1 rg"],
+    [300, 610, "Dark on the same dark", "0.1 0.1 0.3 rg 290 600 200 25 re f"],
+  ];
+  const { hidden, warnings } = await extractPdfText(makePdf([lines]));
+  assert.deepEqual(hidden, [
+    { reason: "invisible text", text: "Invisible skill" },
+    { reason: "text in the colour of its background", text: "White skill" },
+    { reason: "tiny text", text: "Tiny skill" },
+    { reason: "text in the colour of its background", text: "Dark on the same dark" },
+  ]);
+  assert.match(warnings.join("\n"), /The PDF has tiny text: "Tiny skill"/);
+  for (const name of ["one-column", "two-column", "injection"]) assert.deepEqual((await extractPdfText(await fixture(name))).hidden, []);
+});
+
+test("the text layer of a scan is one warning", async () => {
+  const { hidden, warnings } = await extractPdfText(makePdf([LEFT.map(([x, y, text]): Line => [x, y, text, "3 Tr"])]));
+  assert.deepEqual([hidden, warnings.length], [[], 1]);
+  assert.match(warnings[0] ?? "", /may be a scan/);
 });
 
 test("a page without text is a warning, a file without text is an error", async () => {

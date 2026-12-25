@@ -1,11 +1,12 @@
 // `cv:pdf-accept`: checks what the agent extracted from a PDF CV and writes profile.json and coverage.json.
-import { resolve } from "node:path";
+import { isAbsolute } from "node:path";
 import { parseArgs } from "node:util";
 import { StepRejectedError } from "../agent-step/index.ts";
 import { acceptPdfCv } from "../cv-reader/index.ts";
 import type { ReadPdfCv } from "../cv-reader/index.ts";
 import { UsageError } from "./command.ts";
 import type { Command } from "./command.ts";
+import { privateDir } from "./private-dir.ts";
 import { printCoverage, PROFILE_DIR, writeProfile } from "./profile-files.ts";
 
 function parse(args: string[]): { work: string; out: string; check: boolean; force: boolean } {
@@ -26,8 +27,8 @@ function parse(args: string[]): { work: string; out: string; check: boolean; for
   })();
   const [work, ...rest] = positionals;
   if (!work || rest.length > 0) throw new UsageError("Give one work folder made by cv:pdf-prepare");
-  if (values.out === "") throw new UsageError("--out needs a directory");
-  return { work: resolve(work), out: resolve(values.out ?? PROFILE_DIR), check: values.check, force: values.force };
+  if (!isAbsolute(work)) throw new UsageError(`Give the absolute path of the work folder, not "${work}"`);
+  return { work, out: values.out === undefined ? PROFILE_DIR : privateDir("--out", values.out), check: values.check, force: values.force };
 }
 
 export const cvPdfAccept: Command = {

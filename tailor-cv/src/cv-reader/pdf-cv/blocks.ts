@@ -213,6 +213,8 @@ export const BLOCKS: CvBlock[] = [
     instructions: `Every job, the most recent first. A promotion is a new role in the same job.
 
 - A role without dates in the CV has the period null. Never estimate a date.
+- The first quote of a job is the line that names the company above the job, not a mention in another place.
+- The quotes of a role are the line of its title and the line of its dates, with the whole range.
 - What the candidate did is a duty; an outcome (something became faster, bigger, cheaper, was launched, was won) is an achievement. A line is one or the other, not both.
 - \`projects\` are named products or projects inside the job, each with its own achievements. Achievements that belong to no named project go to the \`achievements\` of the job.
 - Industry and market type only when the CV states them: do not use what you know about the company.
@@ -291,7 +293,7 @@ export const BLOCKS: CvBlock[] = [
     title: "Skills",
     key: "skills",
     instructions:
-      "Every software, tool, method and technology the CV names, one item each, with its name as written. `used_in` has the refs of the jobs and projects whose own text names the skill; [] when it is only in a list of skills. Code removes a ref when the skill is not named in the text of that job or project.",
+      "Every software, tool, method and technology the CV names, one item each, with its name as written. `used_in` has the refs of the jobs and projects whose own text names the skill; [] when it is only in a list of skills. A skill the CV says the candidate does not have is not an item. Code removes a ref when the skill is not named in the text of that job or project.",
     schema: list(
       object({
         name: text("The skill as the CV writes it."),
@@ -306,7 +308,7 @@ export const BLOCKS: CvBlock[] = [
     title: "Languages",
     key: "languages",
     instructions:
-      'Spoken languages. The level only when the CV gives a CEFR level or says that the language is native. "Fluent" or "working proficiency" is not a CEFR level: the level is null and the candidate is asked.',
+      'Spoken languages. The level only when the CV gives a CEFR level or says that the language is native. "Fluent" or "working proficiency" is not a CEFR level: the level is null and the candidate is asked. The quote has the name of the language and the level after it.',
     schema: list(
       object({
         name: text('The language in English, for example "German".'),
@@ -390,11 +392,11 @@ Extract the facts about the candidate from the text of their CV. The text was ta
 
 - **Copy, do not write.** Every text value is copied from the CV in its own language: do not translate, reword, summarise or correct it. The exceptions are said in the block: dates, the names of languages, the fixed values.
 - **Never invent.** What the CV does not say is \`null\` or \`[]\`. Do not use what you know about a company, a technology or a person, and do not conclude one fact from another.
-- **Quote.** Every item has \`quotes\`: one or more passages copied character by character. Each quote is one continuous passage; use several quotes for lines that are apart. Joining a word that is hyphenated at the end of a line is allowed.
+- **Quote.** Every item has \`quotes\`: one or more passages copied character by character. Each quote is one continuous passage; use several quotes for lines that are apart. Quote whole lines, not words cut out of them: a "not" before the words matters. Joining a word that is hyphenated at the end of a line is allowed.
 - **The quotes hold the item.** Names, titles, dates, numbers and addresses of an item must be in the quotes of the same item. Descriptions, duties and context must be in the CV.
 - **Complete.** Go through the whole text. Everything of substance ends up in a block or in \`unmapped\`.
 
-Code checks this. An item with a quote that is not in the text is dropped, and so is a value its quotes do not show. When you fix a rejected or dropped item, correct the quote or remove the item: never change a fact to make it pass.`;
+Code checks this. An item with a quote that is not in the text is dropped, and so is a value its quotes do not show. It also checks places: a title, its dates and what was done must stand under the job they are given to, and both ends of a period must come from one range. When an item is dropped, look at the CV again and correct the quote or the job it is under. Never change a fact to make it pass, and never remove a fact the CV states: what the code cannot read is a question for the candidate.`;
 
 /** The instructions of the step: the rules, then every block. */
 export function buildInstructions(blocks: CvBlock[] = BLOCKS): string {
