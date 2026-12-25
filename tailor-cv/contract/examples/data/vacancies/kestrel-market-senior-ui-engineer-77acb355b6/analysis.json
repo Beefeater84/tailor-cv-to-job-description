@@ -1,0 +1,107 @@
+{
+  "schema_version": "1.0",
+  "vacancy_id": "kestrel-market-senior-ui-engineer-77acb355b6",
+  "created_at": "2026-10-23T09:03:00.000Z",
+  "usage": null,
+  "inputs": [
+    {
+      "kind": "vacancy",
+      "vacancy_id": "kestrel-market-senior-ui-engineer-77acb355b6",
+      "sha256": "998552f2c3125b41d2b2af915398e872c94132caaf50ef41dae2c00ff08e865e"
+    }
+  ],
+  "title": {
+    "value": "Senior UI Engineer",
+    "origin": {
+      "kind": "vacancy",
+      "quote": "Senior UI Engineer",
+      "date": null
+    }
+  },
+  "company": {
+    "value": "Kestrel Market",
+    "origin": {
+      "kind": "vacancy",
+      "quote": "Kestrel Market",
+      "date": null
+    }
+  },
+  "seniority": {
+    "value": "Senior",
+    "origin": {
+      "kind": "vacancy",
+      "quote": "Senior UI Engineer",
+      "date": null
+    }
+  },
+  "company_context": {
+    "value": "Kestrel Market is an online marketplace for used bikes.",
+    "origin": {
+      "kind": "vacancy",
+      "quote": "Kestrel Market is an online marketplace for used bikes.",
+      "date": null
+    }
+  },
+  "requirements": [
+    {
+      "id": "req-typescript",
+      "text": "TypeScript",
+      "kind": "skill",
+      "priority": "must_have",
+      "priority_source": "unmarked",
+      "quote": "TypeScript"
+    },
+    {
+      "id": "req-accessibility",
+      "text": "Web accessibility (WCAG)",
+      "kind": "competency",
+      "priority": "must_have",
+      "priority_source": "unmarked",
+      "quote": "Web accessibility (WCAG)"
+    },
+    {
+      "id": "req-playwright",
+      "text": "Playwright",
+      "kind": "skill",
+      "priority": "nice_to_have",
+      "priority_source": "stated",
+      "quote": "Nice to have: Playwright"
+    }
+  ],
+  "responsibilities": null,
+  "keywords": [
+    {
+      "term": "TypeScript",
+      "requirements": [
+        "req-typescript"
+      ]
+    },
+    {
+      "term": "Web accessibility",
+      "requirements": [
+        "req-accessibility"
+      ]
+    },
+    {
+      "term": "Playwright",
+      "requirements": [
+        "req-playwright"
+      ]
+    }
+  ],
+  "areas_of_work": null,
+  "industry": {
+    "value": "E-commerce",
+    "origin": {
+      "kind": "proposal",
+      "quote": "online marketplace",
+      "date": null
+    }
+  },
+  "market_types": null,
+  "languages": null,
+  "technical_role": true,
+  "ai_role": false,
+  "problems": null,
+  "review": null
+}

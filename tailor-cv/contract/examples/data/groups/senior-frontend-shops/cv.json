@@ -1,0 +1,307 @@
+{
+  "schema_version": "1.0",
+  "group_id": "senior-frontend-shops",
+  "created_at": "2026-10-23T09:50:00.000Z",
+  "usage": {
+    "agent": "Claude Code",
+    "model": null,
+    "input_tokens": 21000,
+    "output_tokens": 2300
+  },
+  "inputs": [
+    {
+      "kind": "group",
+      "vacancy_id": null,
+      "sha256": "30653b47fffbcfacb913ca87d1048d9696089847d6c34a625a66487480256af9"
+    },
+    {
+      "kind": "requirements",
+      "vacancy_id": null,
+      "sha256": "b4859b1e365d98c22b17b37b796268a21d2b798b6391f1193edcd7da54a935d0"
+    },
+    {
+      "kind": "match",
+      "vacancy_id": null,
+      "sha256": "29e6f02eded5025f63e775b071d82fcc67d2362e820bf81661fb9d420a7564b1"
+    },
+    {
+      "kind": "profile",
+      "vacancy_id": null,
+      "sha256": "8d4fc08ab9869b263d8ef439f05a0250aaaf60bd0551141eda9e19688fb4bb98"
+    }
+  ],
+  "sources": [
+    {
+      "vacancy_id": "nimbus-shop-senior-frontend-engineer-cb70d32f51",
+      "source_url": "https://jobs.example.com/nimbus/1"
+    },
+    {
+      "vacancy_id": "paperlane-frontend-engineer-checkout-76736fabd3",
+      "source_url": "https://jobs.example.com/paperlane/7"
+    },
+    {
+      "vacancy_id": "jobs-example-com-826daecf43",
+      "source_url": "https://jobs.example.com/orbit/33"
+    }
+  ],
+  "header": {
+    "name": "Alex Example",
+    "title": {
+      "text": "Senior Frontend Engineer",
+      "units": [
+        "person",
+        "job-example-corp"
+      ],
+      "requirements": null
+    },
+    "location": {
+      "city": "Lisbon, Portugal",
+      "time_zone": "WET (UTC+0)",
+      "work_format": "Hybrid or remote",
+      "units": [
+        "search"
+      ]
+    },
+    "contacts": {
+      "phone": "+351 000 000 000",
+      "email": "alex@example.com",
+      "linkedin": "https://www.linkedin.com/in/alex-example",
+      "github": null
+    }
+  },
+  "summary": [
+    {
+      "part": "who",
+      "text": "Senior Frontend Engineer with 8 years of experience in online shops (B2C) and business software (B2B).",
+      "units": [
+        "person",
+        "job-example-corp",
+        "job-sample-labs"
+      ],
+      "requirements": null
+    },
+    {
+      "part": "does",
+      "text": "Leads the frontend of a checkout in TypeScript and looks after a shared component library.",
+      "units": [
+        "job-example-corp",
+        "skill-typescript"
+      ],
+      "requirements": [
+        "mreq-typescript",
+        "mreq-component-library"
+      ]
+    },
+    {
+      "part": "achieved",
+      "text": "With a team of four, raised checkout conversion by 12% in three months.",
+      "units": [
+        "ach-checkout-conversion"
+      ],
+      "requirements": [
+        "mreq-ab-testing"
+      ]
+    },
+    {
+      "part": "looking_for",
+      "text": "Looking for a senior frontend role in a product team.",
+      "units": [
+        "search"
+      ],
+      "requirements": null
+    }
+  ],
+  "competencies": [
+    {
+      "text": "Checkout and payments",
+      "units": [
+        "prj-checkout"
+      ],
+      "requirements": null
+    },
+    {
+      "text": "Design systems",
+      "units": [
+        "prj-design-system"
+      ],
+      "requirements": [
+        "mreq-component-library"
+      ]
+    }
+  ],
+  "skills": [
+    {
+      "text": "Playwright",
+      "units": [
+        "skill-playwright"
+      ],
+      "requirements": [
+        "mreq-browser-tests"
+      ]
+    },
+    {
+      "text": "TypeScript",
+      "units": [
+        "skill-typescript"
+      ],
+      "requirements": [
+        "mreq-typescript"
+      ]
+    },
+    {
+      "text": "A/B testing",
+      "units": [
+        "skill-ab-testing"
+      ],
+      "requirements": [
+        "mreq-ab-testing"
+      ]
+    },
+    {
+      "text": "GraphQL",
+      "units": [
+        "skill-graphql"
+      ],
+      "requirements": [
+        "mreq-graphql"
+      ]
+    },
+    {
+      "text": "English: C1",
+      "units": [
+        "languages/0"
+      ],
+      "requirements": [
+        "mreq-english"
+      ]
+    }
+  ],
+  "experience": [
+    {
+      "type": "job",
+      "job_id": "job-example-corp",
+      "company": "Example Corp",
+      "positions": [
+        {
+          "title": "Senior Frontend Engineer",
+          "period": {
+            "start": "2023-04",
+            "end": "present"
+          }
+        },
+        {
+          "title": "Frontend Engineer",
+          "period": {
+            "start": "2021-02",
+            "end": "2023-03"
+          }
+        }
+      ],
+      "intro": {
+        "text": "Owns the frontend of the checkout of an online shop and the component library all product teams share.",
+        "units": [
+          "job-example-corp"
+        ],
+        "requirements": null
+      },
+      "bullets": [
+        {
+          "text": "Raised checkout conversion by 12% over three months (about 40,000 orders a month): led four engineers, split the payment step into two TypeScript screens and tested each change with A/B tests.",
+          "units": [
+            "ach-checkout-conversion",
+            "prj-checkout",
+            "skill-typescript"
+          ],
+          "requirements": [
+            "mreq-typescript",
+            "mreq-ab-testing"
+          ]
+        },
+        {
+          "text": "Moved six product teams to one component library within a year by writing the migration guide and pairing on their first screens.",
+          "units": [
+            "ach-design-system-adoption"
+          ],
+          "requirements": [
+            "mreq-component-library"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "line",
+      "period": {
+        "start": "2020-07",
+        "end": "2020-09"
+      },
+      "text": "Moved to Lisbon",
+      "units": [
+        "note-2020-break"
+      ]
+    },
+    {
+      "type": "job",
+      "job_id": "job-sample-labs",
+      "company": "Sample Labs",
+      "positions": [
+        {
+          "title": "Junior Web Developer",
+          "period": {
+            "start": "2018",
+            "end": "2020-06"
+          }
+        }
+      ],
+      "intro": {
+        "text": "Built internal admin pages and fixed the bugs customers reported.",
+        "units": [
+          "job-sample-labs"
+        ],
+        "requirements": null
+      },
+      "bullets": null
+    }
+  ],
+  "projects": [
+    {
+      "project_id": "prj-pixel-diff",
+      "name": "pixel-diff",
+      "period": {
+        "start": "2020-07",
+        "end": "2021-01"
+      },
+      "link": "https://example.com/pixel-diff",
+      "intro": {
+        "text": "Open source tool that compares screenshots of UI components, built on Playwright.",
+        "units": [
+          "prj-pixel-diff",
+          "ach-pixel-diff-release"
+        ],
+        "requirements": [
+          "mreq-browser-tests"
+        ]
+      },
+      "bullets": [
+        {
+          "text": "Published with documentation and examples; other teams use it for visual regression tests.",
+          "units": [
+            "prj-pixel-diff",
+            "ach-pixel-diff-release"
+          ],
+          "requirements": [
+            "mreq-browser-tests"
+          ]
+        }
+      ]
+    }
+  ],
+  "education": [
+    {
+      "unit": "education/qualifications/0",
+      "title": "BSc in Computer Science",
+      "institution": "Example University",
+      "year": "2018"
+    }
+  ],
+  "hobbies": null
+}

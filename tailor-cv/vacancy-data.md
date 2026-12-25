@@ -1,6 +1,6 @@
 # Vacancy data the writing rules need
 
-What the writer needs from a vacancy, based on the **Needs** field of the rule cards in [`rules/`](rules/README.md). It is the checklist of the vacancy analysis step: for each item, where it comes from, whether the tailored CV needs it, and what happens when it is missing. Task: "Vacancy data the writing rules need" (#42). The decisions behind it are in `specs/decisions/42-vacancy-analysis-input.md`.
+What the writer needs from a vacancy, based on the **Needs** field of the rule cards in [`rules/`](rules/README.md). It is the checklist of the vacancy analysis step: for each item, where it comes from, whether the tailored CV needs it, and what happens when it is missing. Task: "Vacancy data the writing rules need" (#42). The decisions behind it are in `specs/decisions/42-vacancy-analysis-input.md`. The machine-readable form of the items is `analysis.json`, and of the merged ones `requirements.json`: [`contract/writer.md`](contract/writer.md).
 
 Terms (source CV, candidate profile, tailored CV) are defined in `specs/mission.md`.
 
@@ -108,4 +108,4 @@ Each item: what it is, the rules that use it, where it comes from, whether the t
 
 ## Group of vacancies
 
-The analysis is done per vacancy. For a group (GEN-02) the items are merged: requirements that mean the same become one, with the number of vacancies that ask for it; those that more vacancies ask for come first, and with equal numbers must-have before nice-to-have. Keywords and languages are a union, the problems are merged, the flags (V-11, V-12) go by majority. The candidate is asked once per group. The decision: `specs/decisions/34-vacancy-groups-and-writer-pipeline.md`.
+The analysis is done per vacancy. For a group (GEN-02) the items are merged: requirements that mean the same become one, with the number of vacancies that ask for it; those that more vacancies ask for come first, and with equal numbers must-have before nice-to-have. Keywords and languages are a union, the problems are merged, a flag (V-11, V-12) is true when it is true in at least half of the vacancies. The candidate is asked once per group. The decision: `specs/decisions/34-vacancy-groups-and-writer-pipeline.md`.

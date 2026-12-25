@@ -1,0 +1,188 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/Beefeater84/tailor-cv-to-job-description/tailor-cv/contract/confirmation.schema.json",
+  "title": "Group confirmation contract",
+  "description": "The candidate's answers about a group: the merge, the match and its gaps. File: data/groups/<group-id>/confirmation.json. Answers about one vacancy are in its analysis.json, facts about the candidate in profile.json. Written by code only.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "description": "Contract version, \"<major>.<minor>\". A consumer checks the major version only."
+    },
+    "group_id": {
+      "$ref": "#/definitions/folder_id",
+      "description": "The group this file belongs to."
+    },
+    "confirmed_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the candidate last answered."
+    },
+    "inputs": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/input"
+      },
+      "description": "What the file was built from, with hashes. Written by code."
+    },
+    "items": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/item"
+      },
+      "description": "One entry per answered item."
+    }
+  },
+  "required": [
+    "schema_version",
+    "group_id",
+    "confirmed_at",
+    "inputs",
+    "items"
+  ],
+  "additionalProperties": false,
+  "definitions": {
+    "nullable_text": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "\\S",
+      "description": "Plain text, not empty; null when there is no value."
+    },
+    "folder_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "maxLength": 80,
+      "description": "Id of a vacancy or a group: the name of its folder in data/."
+    },
+    "hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256, lowercase hex."
+    },
+    "day": {
+      "type": "string",
+      "format": "date",
+      "description": "\"YYYY-MM-DD\"."
+    },
+    "input": {
+      "type": "object",
+      "description": "One input the file was built from. The file is stale when the hash of the input is no longer the same.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "group",
+            "vacancy",
+            "analysis",
+            "requirements",
+            "match",
+            "profile"
+          ],
+          "description": "What the input is. group covers the vacancy ids, not the name."
+        },
+        "vacancy_id": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/folder_id"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The vacancy, for the kinds vacancy and analysis; otherwise null."
+        },
+        "sha256": {
+          "$ref": "#/definitions/hash",
+          "description": "Hash of the part of the input this file depends on."
+        }
+      },
+      "required": [
+        "kind",
+        "vacancy_id",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "item": {
+      "type": "object",
+      "description": "One answered item.",
+      "properties": {
+        "item": {
+          "type": "string",
+          "pattern": "^(target_title|seniority|requirements/mreq-[a-z0-9]+(-[a-z0-9]+)*|problems/mprob-[a-z0-9]+(-[a-z0-9]+)*)$",
+          "description": "What was answered. requirements/<id> covers the merged requirement and its match."
+        },
+        "decision": {
+          "enum": [
+            "confirmed",
+            "corrected",
+            "skipped"
+          ],
+          "description": "confirmed: right as shown. corrected: the candidate's answer applies instead. skipped: no answer; the title is never skipped, a skipped seniority or problem is not used."
+        },
+        "answer": {
+          "$ref": "#/definitions/nullable_text",
+          "description": "For corrected: the new title, seniority or problem text, or what is wrong with the merge or the match; otherwise null."
+        },
+        "sha256": {
+          "$ref": "#/definitions/hash",
+          "description": "Hash of what was confirmed. The item is asked again when it changes."
+        },
+        "date": {
+          "$ref": "#/definitions/day",
+          "description": "The day of the answer."
+        },
+        "via": {
+          "enum": [
+            "candidate",
+            "rerun"
+          ],
+          "description": "candidate: the candidate saw exactly this content. rerun: the content changed when merge and match ran again with the candidate's answers."
+        }
+      },
+      "required": [
+        "item",
+        "decision",
+        "answer",
+        "sha256",
+        "date",
+        "via"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "decision": {
+                "const": "corrected"
+              }
+            },
+            "required": [
+              "decision"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "answer": {
+                "type": "string"
+              }
+            }
+          },
+          "else": {
+            "type": "object",
+            "properties": {
+              "answer": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

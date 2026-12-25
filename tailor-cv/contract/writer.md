@@ -1,0 +1,108 @@
+# Contracts of the writer's files
+
+The files between the steps of the writer, and the tailored CV the PDF creator prints. The decision is `specs/decisions/34-vacancy-groups-and-writer-pipeline.md`; the candidate profile has its own contract, [`README.md`](README.md).
+
+| File in `data/` | Schema | Holds | Made by | Read by |
+|---|---|---|---|---|
+| `vacancies/<id>/vacancy.json` | `vacancy-reader/contract/` | Copy of the vacancy reader's output | `addVacancy` | analysis |
+| `vacancies/<id>/analysis.json` | [`analysis.schema.json`](analysis.schema.json) | The reading of one vacancy, V-01 to V-13, and the candidate's answers about it | agent, code | merge, CV |
+| `groups/<id>/group.json` | [`group.schema.json`](group.schema.json) | Name and vacancy ids | `createGroup` | all steps |
+| `groups/<id>/requirements.json` | [`requirements.schema.json`](requirements.schema.json) | The merged analysis with counts | agent, code | match, CV, validator, page |
+| `groups/<id>/match.json` | [`match.schema.json`](match.schema.json) | How the profile covers each merged requirement | agent | confirmation, CV, page |
+| `groups/<id>/confirmation.json` | [`confirmation.schema.json`](confirmation.schema.json) | The candidate's answers about the group | code | CV |
+| `groups/<id>/cv.json` | [`cv.schema.json`](cv.schema.json) | The tailored CV | agent, code | PDF creator, validator, page |
+
+- **Example:** [`examples/data/`](examples/data/) is a complete invented `data/` folder: a group of three vacancies with every file, and a fourth vacancy that is analysed but not in the group.
+- **Code:** `src/contract/writer/`: types, `validateAnalysis`, `validateGroup`, `validateRequirements`, `validateMatch`, `validateConfirmation`, `validateCv`, `validateDraft`, `WRITER_SCHEMAS`, `DRAFT_SCHEMAS`. The files are read and written by `src/storage/`.
+
+`report.json` and `pdf-report.json` get their contracts with the validator (#59) and the PDF creator (#61).
+
+## Common rules
+
+- The rules of ADR 8 apply: `schema_version` is `MAJOR.MINOR`, every key is present, `null` means no value, a list or a string is never empty, unknown keys are rejected, a consumer checks the major version only.
+- **Validation** has two steps: the schema, then the references. A `ContractError` lists every violation of the failed step with its path, for example `/matches/0/units/1: unknown profile unit "languages/9"`. A validator called with the related files (`validateCv(cv, { requirements, profile })`) also checks the links to them; without them it checks the file alone, which is right for a stale file.
+- **Drafts.** The agent gives a draft: the contract without the keys only code writes (`schema_version`, `group_id` or `vacancy_id`, `created_at`, `usage`, `inputs`, counts, unions, answers of the candidate). A draft that has one of them is rejected, so a model can never write a count or confirm its own proposal. The JSON Schemas of the drafts, for the prompts, are `DRAFT_SCHEMAS`.
+- **`usage`** is the token use as the agent reported it, or `null`.
+- **Ids** in the files: `req-`, `resp-`, `prob-` in one vacancy, `mreq-`, `mprob-` in a group. A step that runs again keeps the id of an item that means the same: answers of the candidate are found by id.
+
+### Inputs and staleness
+
+`inputs` lists what a file was built from, with a hash of each. A file is **stale** when an input changed or when a file it is built from is stale. A hash covers only the part the file depends on:
+
+| File | Inputs | Not covered, so it makes nothing stale |
+|---|---|---|
+| `analysis.json` | the vacancy | `fetched_at` |
+| `requirements.json` | the vacancy ids of the group, the analysis of each | the group's name; the company; who confirmed a value |
+| `match.json` | the merged requirements (text, kind, members), the profile | counts, title, seniority, problems; `meta` and `decisions` of the profile |
+| `confirmation.json` | the vacancy ids, each vacancy; and a hash per item | |
+| `cv.json` | the vacancy ids, the whole `requirements.json` and `match.json`, the profile | `meta` of the profile; the questions of the match |
+
+## Vacancy analysis: `analysis.json`
+
+- A single value (`title`, `company`, `seniority`, `company_context`, `industry`, `market_types`) is `{ value, origin }` or `null`.
+
+| `origin.kind` | Meaning | `quote` | `date` |
+|---|---|---|---|
+| `vacancy` | Read from the vacancy | required | `null` |
+| `proposal` | The agent's own knowledge or reading; not used until the candidate answers | optional | `null` |
+| `agent_confirmed` | A proposal the candidate confirmed | optional | the day |
+| `candidate` | Given or corrected by the candidate | `null` | the day |
+
+- `requirements`: `id`, `text`, `kind`, `priority` (`must_have`, `nice_to_have`), `priority_source` (`stated`, `unmarked`, `candidate`), `quote`. An `unmarked` requirement is must-have (V-05).
+- **Quotes** are checked by code. The quote of a requirement or a responsibility must be in `description`, other quotes anywhere in the vacancy. Only whitespace may differ: Markdown marks and letter case count, so `Strong **TypeScript**` is quoted with its asterisks. A keyword must be in the vacancy as whole words, in any letter case.
+- `title` and `company` are filled by code: from `vacancy.json`, or from the candidate's answer.
+- `problems` are never of kind `vacancy`: all of them are proposals (V-13).
+- `review` holds the candidate's answers: `item`, `decision` (`confirmed`, `corrected`, `skipped`), `value`, `date`. Code applies them to the values above and applies them again after a new analysis, so read the values, not `review`. Items: `title`, `company`, `extraction` (the text of the LLM fallback), `seniority`, `company_context`, `industry`, `market_types`, `technical_role`, `ai_role`, `requirements/<id>` (its priority), `problems/<id>`.
+
+## Merged requirements: `requirements.json`
+
+The agent gives `target_title`, `seniority`, `problems`, and for each merged requirement `id`, `text`, `kind` and `members`. Code does the rest:
+
+- every requirement of every vacancy must be in exactly one merged requirement; a problem of a vacancy in at most one problem of the group;
+- `vacancy_count`: a vacancy counts once, however many of its requirements are members. `must_have_count`: the vacancies where at least one member is must-have. `priority`: must-have when that is at least half of `vacancy_count`;
+- the order: more vacancies first, then must-have first (GEN-02). Equal ones are ordered by `must_have_count` and then by id, so the order does not depend on the draft;
+- `keywords`, `responsibilities`, `areas_of_work`, `industries`, `market_types` and `languages` are unions with the vacancies of each value. Texts that differ only in letter case or whitespace are one value. The highest level of a language wins;
+- `technical_role` and `ai_role` are true when true in at least half of the vacancies.
+
+The quotes behind a merged requirement are found through `members` in the analyses.
+
+## Match: `match.json`
+
+One entry per merged requirement: `status`, `units`, `missing`, `question`. `covered` and `partial` name the profile units, `partial` says what is missing, a `gap` has no units. `question` is what to ask the candidate (GEN-03).
+
+**References to the profile** are the same in `match.json` and `cv.json`: the id of a job, project, achievement, skill or period note, or a path for a block without ids: `person`, `search`, `contacts`, `languages/<n>`, `education/qualifications/<n>`, `education/certifications/<n>`, `hobbies/<n>`. `<n>` counts from 0 and holds for the profile hash in `inputs`. `profileUnits(profile)` lists all of them with labels.
+
+## Confirmation: `confirmation.json`
+
+Answers about the group only. Items: `target_title`, `seniority`, `problems/<id>`, `requirements/<id>` (the merged requirement together with its match). Each has the hash of what was confirmed, so only new and changed items are asked again.
+
+- A corrected title, seniority or problem is applied to `requirements.json` by code, now and after every later merge. A corrected requirement or match (`answer` says what is wrong) stays open until the merge or the match gives something else.
+- `via: "rerun"` marks a requirement or match that changed when the merge and the match ran again with the candidate's answers. It is not asked a second time. A changed title, seniority or problem is a new proposal and is asked.
+
+The order for one confirmation, without a second question:
+
+1. `openItems` (`group:questions`): show everything once.
+2. `confirmGroup`, then `answerVacancy` for each vacancy, then the facts about the candidate into the profile.
+3. `refreshRequirements`, or a new merge when the candidate corrected it.
+4. A new match, saved with `afterAnswers` (`--after-answers`). It is needed even when nothing changed in it: it carries the confirmation over the new counts.
+5. `saveCv`. It refuses while anything is stale or open.
+
+## Tailored CV: `cv.json`
+
+The PDF creator needs this file only. It validates it with `cv.schema.json` and imports no code.
+
+| Key | Prints |
+|---|---|
+| `header` | `name`; `title.text`; `location` (`city`, `time_zone`, `work_format`); `contacts` |
+| `summary` | lines, each on a new line; `part` says which question of SUM-01 it answers |
+| `competencies`, `skills` | lists of short texts |
+| `experience` | entries in print order. `type: "job"`: `company`, `positions` (titles with periods), `intro`, `bullets`. `type: "line"`: one line with an optional period, for a note between jobs or older jobs in short |
+| `projects` | `name`, `period`, `link`, `intro`, `bullets` |
+| `education` | one line each: `title`, `institution`, `year` |
+| `hobbies` | list of short texts, last section |
+
+- The sections are printed in the order of this table (GEN-06), with standard names (GEN-04): Summary, Competencies, Skills, Experience, Projects, Education, Hobbies. A section that is `null` is left out.
+- Texts are plain, without Markdown or HTML, and are printed as they are. Periods are `YYYY`, `YYYY-MM` or `present`; the PDF creator chooses the format.
+- `units` (where a text comes from) and `requirements` (which merged requirements it answers) are for the validator and the groups page and are never printed. Ids (`job_id`, `project_id`, `unit`) are not printed either.
+- Code checks: every reference exists; the texts of a job or a project name no job, project or achievement of another one; the name, contacts, company, titles, periods, project names, links and education equal the profile. Whether the city, the time zone and the texts are true to their units is a check of the validator (#59), like all writing rules: the contract accepts a CV that breaks a rule, so that the rule can be reported.
+- `sources` lists the vacancies with their `source_url`.

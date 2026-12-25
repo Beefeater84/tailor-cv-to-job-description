@@ -1,0 +1,16 @@
+{
+  "schema_version": "1.0",
+  "source_url": "https://jobs.example.com/nimbus/1",
+  "site": "jobs.example.com",
+  "extracted_by": "rule",
+  "fetched_at": "2026-10-23T08:00:00.000Z",
+  "title": "Senior Frontend Engineer",
+  "company": "Nimbus Shop",
+  "hiring_manager": null,
+  "company_description": "Nimbus Shop is an online store for outdoor gear with two million customers.",
+  "tags": [
+    "Frontend",
+    "Remote"
+  ],
+  "description": "## What you will do\n\n- Own the checkout from cart to payment\n- Plan and run experiments with the product team\n\n## Required\n\n- Strong **TypeScript**\n- Hands-on experience with A/B testing\n- Fluent English\n\n## Nice to have\n\n- Playwright or a similar tool for browser tests"
+}

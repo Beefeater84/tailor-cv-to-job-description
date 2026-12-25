@@ -1,0 +1,184 @@
+{
+  "schema_version": "1.0",
+  "vacancy_id": "paperlane-frontend-engineer-checkout-76736fabd3",
+  "created_at": "2026-10-23T09:01:00.000Z",
+  "usage": null,
+  "inputs": [
+    {
+      "kind": "vacancy",
+      "vacancy_id": "paperlane-frontend-engineer-checkout-76736fabd3",
+      "sha256": "476dd01605a8148645419dfb7f24f9a097fb7ae335fe5083eba52d58ec178001"
+    }
+  ],
+  "title": {
+    "value": "Frontend Engineer, Checkout",
+    "origin": {
+      "kind": "vacancy",
+      "quote": "Frontend Engineer, Checkout",
+      "date": null
+    }
+  },
+  "company": {
+    "value": "Paperlane",
+    "origin": {
+      "kind": "vacancy",
+      "quote": "Paperlane",
+      "date": null
+    }
+  },
+  "seniority": {
+    "value": "Senior",
+    "origin": {
+      "kind": "candidate",
+      "quote": null,
+      "date": "2026-10-23"
+    }
+  },
+  "company_context": {
+    "value": "Paperlane sells stationery online in twelve countries.",
+    "origin": {
+      "kind": "vacancy",
+      "quote": "Paperlane sells stationery online in twelve countries.",
+      "date": null
+    }
+  },
+  "requirements": [
+    {
+      "id": "req-typescript",
+      "text": "TypeScript in production",
+      "kind": "skill",
+      "priority": "must_have",
+      "priority_source": "unmarked",
+      "quote": "TypeScript in production"
+    },
+    {
+      "id": "req-component-library",
+      "text": "Work on a shared component library",
+      "kind": "experience",
+      "priority": "must_have",
+      "priority_source": "unmarked",
+      "quote": "Work on a shared component library used by several teams"
+    },
+    {
+      "id": "req-playwright",
+      "text": "Browser tests with Playwright",
+      "kind": "skill",
+      "priority": "must_have",
+      "priority_source": "unmarked",
+      "quote": "Automated browser tests with Playwright"
+    },
+    {
+      "id": "req-graphql",
+      "text": "GraphQL",
+      "kind": "skill",
+      "priority": "nice_to_have",
+      "priority_source": "stated",
+      "quote": "GraphQL is a plus"
+    }
+  ],
+  "responsibilities": null,
+  "keywords": [
+    {
+      "term": "TypeScript",
+      "requirements": [
+        "req-typescript"
+      ]
+    },
+    {
+      "term": "component library",
+      "requirements": [
+        "req-component-library"
+      ]
+    },
+    {
+      "term": "Playwright",
+      "requirements": [
+        "req-playwright"
+      ]
+    },
+    {
+      "term": "GraphQL",
+      "requirements": [
+        "req-graphql"
+      ]
+    },
+    {
+      "term": "Frontend Engineer",
+      "requirements": null
+    }
+  ],
+  "areas_of_work": [
+    {
+      "name": "Design systems",
+      "based_on": [
+        "req-component-library"
+      ]
+    }
+  ],
+  "industry": {
+    "value": "E-commerce",
+    "origin": {
+      "kind": "agent_confirmed",
+      "quote": "sells stationery online",
+      "date": "2026-10-23"
+    }
+  },
+  "market_types": {
+    "value": [
+      "B2C"
+    ],
+    "origin": {
+      "kind": "agent_confirmed",
+      "quote": null,
+      "date": "2026-10-23"
+    }
+  },
+  "languages": null,
+  "technical_role": true,
+  "ai_role": false,
+  "problems": [
+    {
+      "id": "prob-migration",
+      "text": "The move to the new frontend must not break the shop.",
+      "origin": {
+        "kind": "agent_confirmed",
+        "quote": "moving from server-rendered pages to a new frontend",
+        "date": "2026-10-23"
+      }
+    }
+  ],
+  "review": [
+    {
+      "item": "seniority",
+      "decision": "corrected",
+      "value": "Senior",
+      "date": "2026-10-23"
+    },
+    {
+      "item": "extraction",
+      "decision": "confirmed",
+      "value": null,
+      "date": "2026-10-23"
+    },
+    {
+      "item": "industry",
+      "decision": "confirmed",
+      "value": "E-commerce",
+      "date": "2026-10-23"
+    },
+    {
+      "item": "market_types",
+      "decision": "confirmed",
+      "value": [
+        "B2C"
+      ],
+      "date": "2026-10-23"
+    },
+    {
+      "item": "problems/prob-migration",
+      "decision": "confirmed",
+      "value": "The move to the new frontend must not break the shop.",
+      "date": "2026-10-23"
+    }
+  ]
+}

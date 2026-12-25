@@ -1,5 +1,7 @@
 # Candidate profile contract
 
+The contracts of the writer's own files (analysis, group, merged requirements, match, confirmation, tailored CV) are in [`writer.md`](writer.md).
+
 The candidate profile is the only source of facts about the candidate for the CV writer and the validator. This file describes its machine-readable form. What each block holds and which writing rules use it is in [`../profile-data.md`](../profile-data.md) (P-01 to P-11). The decision is recorded in `specs/decisions/30-candidate-profile-contract.md`.
 
 ## Input and output
