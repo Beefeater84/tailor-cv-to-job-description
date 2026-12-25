@@ -8,6 +8,7 @@
 // - a fourth vacancy: only it is analysed, the other steps run again, the confirmation is asked once more;
 // - a plain "ok" needs no second match; answers are saved all or nothing;
 // - an ok covers what the overview showed, and never the text of the LLM fallback;
+// - next says how to carry out a correction of the merge, also when the profile changed too;
 // - a correction stays open until the match changes, also when the priority changes in the same answer;
 // - the writer gets everything the match names, and what is left out is said; --also adds it;
 // - a revision changes only the named places, and is refused when the CV has changed.
@@ -311,6 +312,18 @@ test("an ok does not confirm a text that a model read", (t) => {
   assert.throws(() => answerGroup(root, GROUP, agreedTo(root)), /extraction.*the candidate must say/);
   answerGroup(root, GROUP, { ...agreedTo(root), vacancies: { [PAPERLANE]: [{ item: "extraction", decision: "confirmed" }] } });
   assert.equal(openItems(root, GROUP).vacancies.length, 0);
+});
+
+test("next names --again for a correction of the merge, also with a stale match", (t) => {
+  const root = exampleRoot(t);
+  answerGroup(root, GROUP, {
+    ...agreedTo(root),
+    group: [{ item: "requirements/mreq-ab-testing", decision: "corrected", answer: "These are two different things." }],
+    profile_changes: [{ op: "set", unit: "search", fields: { region: "Iberia" }, origin: "candidate" }],
+  });
+  const { step, why } = nextStep(root, GROUP);
+  assert.equal(step, "match");
+  assert.match(why, /match is stale.*mreq-ab-testing.*requirements:prepare.*--again/);
 });
 
 const refsIn = (value: unknown): Set<string> => new Set([...JSON.stringify(value).matchAll(/"ref":"([^"]+)"/g)].map(([, ref]) => ref as string));

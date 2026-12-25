@@ -102,7 +102,7 @@ Leave `shown` as it is. When the command says that something has changed since t
 
 Then `npm run group:answer -- <group-id> "<file>"`. It saves everything in the right order, or nothing and says why. "Not recorded as asked" is right for questions you did not ask, and only for those.
 
-**After the answers** `next` leads through the merge and the match again. They print what changed: tell the candidate in a few lines, and go on without a second confirmation. Only when `next` is `confirmation` again, something is new: show only the items marked `[open]`. Requirements that are open only because one more vacancy asks for them go into one line.
+**After the answers** `next` leads through the merge and the match again. They print what changed: tell the candidate in a few lines, and go on without a second confirmation. When the candidate corrected a requirement, decide what they mean before the match. About the merge (two things that are not the same, a wrong text): run `npm run requirements:prepare -- <group-id> --again` first, or the merge stays as it was. About their own experience: the match alone deals with it. Only when `next` is `confirmation` again, something is new: show only the items marked `[open]`. Requirements that are open only because one more vacancy asks for them go into one line.
 
 ## 4. The CV
 

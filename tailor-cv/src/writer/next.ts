@@ -33,18 +33,21 @@ export function nextStep(root: string, groupId: string): NextStep {
   if (status.requirements.state !== "current") {
     return { step: "requirements", why: why("the merge", status.requirements), commands: [command("requirements:prepare")] };
   }
-  if (status.match.state !== "current") return { step: "match", why: why("the match", status.match), commands: [command("match:prepare")] };
-
   const { vacancies, group } = openItems(root, groupId);
   const open = group ?? [];
   const corrections = open.filter(({ reason }) => reason === "correction");
+  const corrected = `the candidate corrected ${corrections.map(({ item }) => item).join(", ")}; when a correction is about the merge, run ${command("requirements:prepare")} --again first`;
+  if (status.match.state !== "current") {
+    return { step: "match", why: [why("the match", status.match), ...(corrections.length > 0 ? [corrected] : [])].join("; "), commands: [command("match:prepare")] };
+  }
+
   const others = open.length - corrections.length + vacancies.reduce((sum, { items }) => sum + items.length, 0);
   if (isRerun(root, groupId) && vacancies.length === 0 && open.length > 0 && open.every(({ item }) => item.startsWith("requirements/"))) {
     return {
       step: "match",
       why:
         corrections.length > 0
-          ? `the candidate corrected ${corrections.map(({ item }) => item).join(", ")}; when a correction is about the merge, run ${command("requirements:prepare")} --again first`
+          ? corrected
           : "the answers changed what was confirmed; the match carries the confirmation over",
       commands: [command("match:prepare")],
     };
