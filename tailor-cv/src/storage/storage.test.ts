@@ -476,6 +476,10 @@ test("review 1: a removed vacancy with requirements of its own leaves nothing to
   const merge: Loose = structuredClone(MERGE);
   merge.requirements.push({ id: "mreq-cobol", text: "Cobol", kind: "skill", members: [{ vacancy_id: id, requirement_id: "req-cobol" }] });
   saveRequirements(root, GROUP, merge);
+  const match: Loose = structuredClone(MATCH);
+  match.matches.push({ requirement_id: "mreq-cobol", status: "gap", units: null, missing: null, question: null });
+  saveMatch(root, GROUP, match);
+  confirmGroup(root, GROUP, [], { rest: true });
   removeFromGroup(root, GROUP, [id]);
   refreshRequirements(root, GROUP);
   saveMatch(root, GROUP, MATCH);
@@ -511,6 +515,19 @@ test("review 2: only the one rerun after the answers carries the confirmation", 
   confirmGroup(root, GROUP, [], { rest: true });
   saveMatch(root, GROUP, match);
   assert.equal(confirmGroup(root, GROUP, [], { rest: true }).rerun_allowed, false);
+});
+
+test("review 2: a saved CV ends the permission for a rerun", (t) => {
+  const root = exampleRoot(t);
+  rmSync(join(root, "groups", GROUP, "confirmation.json"));
+  assert.equal(confirmGroup(root, GROUP, [], { rest: true }).rerun_allowed, true);
+  saveCv(root, GROUP, CV);
+  assert.equal(readConfirmation(root, GROUP)?.rerun_allowed, false);
+  assert.equal(groupStatus(root, GROUP).cv.state, "current");
+  editProfile(root, (profile) => (profile.languages = null));
+  const match: Loose = structuredClone(MATCH);
+  Object.assign(match.matches.find((m: Loose) => m.requirement_id === "mreq-english"), { status: "gap", units: null });
+  assert.throws(() => saveMatch(root, GROUP, match, { afterAnswers: true }), { code: "not_ready" });
 });
 
 test("review 2: a requirement read after the answers is not carried", (t) => {

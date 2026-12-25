@@ -84,7 +84,7 @@ Answers about the group only. Items: `target_title`, `seniority`, `problems/<id>
 
 - A corrected title, seniority or problem is applied to `requirements.json` by code, now and after every later merge. A corrected requirement or match (`answer` says what is wrong) stays open until the merge or the match gives something else.
 - A skipped title is not possible; a skipped seniority or problem is taken out of `requirements.json` and can be answered later, from `proposed` and `members`.
-- `rerun_allowed` is `true` from the moment every item is answered until the next match is saved. Only then does `afterAnswers` work, once.
+- `rerun_allowed` is `true` from the moment every item is answered until the next match or CV is saved. Only then does `afterAnswers` work, once.
 - `via: "rerun"` marks a requirement or match that changed when the merge and the match ran again with the candidate's answers. It is not asked a second time. A changed title, seniority or problem is a new proposal and is asked.
 - `profile_questions` records every question about the profile the candidate was asked, also the skipped ones (ADR 43), so that the validator can tell a missing fact from a question nobody asked: `id`, `unit` (a profile id, `person`, `search`, `contacts`, or `null` for something new), `field` (of the unit, or the block of the profile), `requirement_id`, `period` (a career gap), `question`, `decision` (`answered`, `skipped`), `answer`, `date`. It never blocks the CV. The facts themselves go into the profile.
 

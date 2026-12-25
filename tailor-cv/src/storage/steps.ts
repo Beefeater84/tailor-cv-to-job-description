@@ -132,12 +132,16 @@ export function saveMatch(root: string, groupId: string, draft: unknown, options
   const path = join(groupDir(root, groupId), "match.json");
   const confirmation = readUnlessBroken(() => readConfirmation(root, groupId));
   // Closed first: an interruption then asks once more, it never confirms something unseen later.
-  if (confirmation?.rerun_allowed) {
-    writeJson(join(groupDir(root, groupId), "confirmation.json"), { ...confirmation, rerun_allowed: false });
-  }
+  closeRerun(root, groupId, confirmation);
   replaceJson(path, file, readUnlessBroken(() => [readMatch(root, groupId)]) === null);
   if (carried) writeJson(join(groupDir(root, groupId), "confirmation.json"), carried);
   return file;
+}
+
+/** Ends the permission for the one rerun after the answers. */
+function closeRerun(root: string, groupId: string, confirmation: GroupConfirmation | null): void {
+  if (!confirmation?.rerun_allowed) return;
+  writeJson(join(groupDir(root, groupId), "confirmation.json"), { ...confirmation, rerun_allowed: false });
 }
 
 function carryConfirmation(root: string, groupId: string, requirements: GroupRequirements, match: GroupMatch): GroupConfirmation {
@@ -449,6 +453,8 @@ export function saveCv(root: string, groupId: string, draft: unknown, options: S
     ...content,
   };
   validateCv(file, { requirements, profile: requireProfile(root) });
+  // The answers are used up: a later change of the profile or the match is a new question.
+  closeRerun(root, groupId, readConfirmation(root, groupId));
   if (!options.revision) archiveCv(root, groupId, options);
   writeJson(join(groupDir(root, groupId), "cv.json"), file);
   return file;
