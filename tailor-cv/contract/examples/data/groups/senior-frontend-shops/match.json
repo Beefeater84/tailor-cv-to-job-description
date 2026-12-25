@@ -1,0 +1,86 @@
+{
+  "schema_version": "1.0",
+  "group_id": "senior-frontend-shops",
+  "created_at": "2026-10-23T09:41:00.000Z",
+  "usage": null,
+  "inputs": [
+    {
+      "kind": "requirements",
+      "vacancy_id": null,
+      "sha256": "2893b1ab4026867231a64c2dc3b6936f61cc8c725feb0ebe0992de62f224ee8b"
+    },
+    {
+      "kind": "profile",
+      "vacancy_id": null,
+      "sha256": "70b56d4d0f5b5a2cbde1f8ffa2faf423fe0d0dc7aebc8e0d2b7c6a053c4d990b"
+    }
+  ],
+  "matches": [
+    {
+      "requirement_id": "mreq-typescript",
+      "status": "covered",
+      "units": [
+        "skill-typescript",
+        "job-example-corp",
+        "prj-checkout"
+      ],
+      "missing": null,
+      "question": null
+    },
+    {
+      "requirement_id": "mreq-english",
+      "status": "covered",
+      "units": [
+        "languages/0"
+      ],
+      "missing": null,
+      "question": null
+    },
+    {
+      "requirement_id": "mreq-ab-testing",
+      "status": "covered",
+      "units": [
+        "skill-ab-testing",
+        "ach-checkout-conversion"
+      ],
+      "missing": null,
+      "question": null
+    },
+    {
+      "requirement_id": "mreq-browser-tests",
+      "status": "covered",
+      "units": [
+        "skill-playwright",
+        "ach-pixel-diff-release"
+      ],
+      "missing": null,
+      "question": null
+    },
+    {
+      "requirement_id": "mreq-graphql",
+      "status": "partial",
+      "units": [
+        "skill-graphql"
+      ],
+      "missing": "No job or project shows it.",
+      "question": "Where did you use GraphQL?"
+    },
+    {
+      "requirement_id": "mreq-component-library",
+      "status": "covered",
+      "units": [
+        "prj-design-system",
+        "ach-design-system-adoption"
+      ],
+      "missing": null,
+      "question": null
+    },
+    {
+      "requirement_id": "mreq-kubernetes",
+      "status": "gap",
+      "units": null,
+      "missing": "No experience with Kubernetes in the profile.",
+      "question": "Have you worked with Kubernetes, even a little?"
+    }
+  ]
+}

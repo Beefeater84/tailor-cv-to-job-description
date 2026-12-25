@@ -1,0 +1,711 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/Beefeater84/tailor-cv-to-job-description/tailor-cv/contract/cv.schema.json",
+  "title": "Tailored CV contract",
+  "description": "The tailored CV of a group: the input of the PDF creator, which needs no other file. File: data/groups/<group-id>/cv.json. Texts are plain, without Markdown, and are printed as they are, in the order of the lists. Ids, units and requirements are never printed. Code checks that every reference exists and that copied facts (name, contacts, company, titles, periods, links, education) equal the profile.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "description": "Contract version, \"<major>.<minor>\". A consumer checks the major version only."
+    },
+    "group_id": {
+      "$ref": "#/definitions/folder_id",
+      "description": "The group this file belongs to."
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the CV was accepted."
+    },
+    "usage": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/usage"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Token use of the step; null when the agent did not report it. Never estimated."
+    },
+    "inputs": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/input"
+      },
+      "description": "What the file was built from, with hashes. Written by code."
+    },
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/source"
+      },
+      "description": "The vacancies the CV was built from. Written by code."
+    },
+    "header": {
+      "$ref": "#/definitions/header",
+      "description": "HEADER-01 to HEADER-03."
+    },
+    "summary": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/summary_line"
+      },
+      "description": "SUM-01: the lines of the summary, in order; each starts on a new line."
+    },
+    "competencies": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/line"
+      },
+      "description": "SKILL-02: areas of work, a list; null for no section."
+    },
+    "skills": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/line"
+      },
+      "description": "SKILL-01, SKILL-03: skills and languages, a list; null for no section."
+    },
+    "experience": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/experience_entry"
+      },
+      "description": "EXP-01: jobs and single lines in print order, newest first; null for no section."
+    },
+    "projects": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/project"
+      },
+      "description": "PROJ-01: projects outside jobs; null for no section."
+    },
+    "education": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/education_entry"
+      },
+      "description": "EDU-01: qualifications and certifications, one line each; null for no section."
+    },
+    "hobbies": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/line"
+      },
+      "description": "GEN-07: only relevant hobbies, the last section; null for no section."
+    }
+  },
+  "required": [
+    "schema_version",
+    "group_id",
+    "created_at",
+    "usage",
+    "inputs",
+    "sources",
+    "header",
+    "summary",
+    "competencies",
+    "skills",
+    "experience",
+    "projects",
+    "education",
+    "hobbies"
+  ],
+  "additionalProperties": false,
+  "definitions": {
+    "text": {
+      "type": "string",
+      "pattern": "\\S",
+      "description": "Plain text, not empty and not only spaces."
+    },
+    "nullable_text": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "\\S",
+      "description": "Plain text, not empty; null when there is no value."
+    },
+    "folder_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "maxLength": 80,
+      "description": "Id of a vacancy or a group: the name of its folder in data/."
+    },
+    "hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256, lowercase hex."
+    },
+    "usage": {
+      "type": "object",
+      "description": "Token use as the agent that ran the step reported it.",
+      "properties": {
+        "agent": {
+          "$ref": "#/definitions/nullable_text",
+          "description": "The agent that ran the step, for example \"Claude Code\"."
+        },
+        "model": {
+          "$ref": "#/definitions/nullable_text",
+          "description": "The model, as the agent names it."
+        },
+        "input_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Input tokens; null when not reported."
+        },
+        "output_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Output tokens; null when not reported."
+        }
+      },
+      "required": [
+        "agent",
+        "model",
+        "input_tokens",
+        "output_tokens"
+      ],
+      "additionalProperties": false
+    },
+    "input": {
+      "type": "object",
+      "description": "One input the file was built from. The file is stale when the hash of the input is no longer the same.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "group",
+            "vacancy",
+            "analysis",
+            "requirements",
+            "match",
+            "profile"
+          ],
+          "description": "What the input is. group covers the vacancy ids, not the name."
+        },
+        "vacancy_id": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/folder_id"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The vacancy, for the kinds vacancy and analysis; otherwise null."
+        },
+        "sha256": {
+          "$ref": "#/definitions/hash",
+          "description": "Hash of the part of the input this file depends on."
+        }
+      },
+      "required": [
+        "kind",
+        "vacancy_id",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "unit_ref": {
+      "type": "string",
+      "pattern": "^((job|prj|ach|skill|note)-[a-z0-9]+(-[a-z0-9]+)*|person|search|contacts|(languages|education/qualifications|education/certifications|hobbies)/(0|[1-9][0-9]*))$",
+      "description": "Reference to a unit of the candidate profile: an id, or a path for a block without ids. <n> counts from 0. Paths are valid for the profile hash in inputs."
+    },
+    "merged_id": {
+      "type": "string",
+      "pattern": "^mreq-[a-z0-9]+(-[a-z0-9]+)*$",
+      "description": "Id of a merged requirement in requirements.json."
+    },
+    "job_id": {
+      "type": "string",
+      "pattern": "^job-[a-z0-9]+(-[a-z0-9]+)*$",
+      "description": "Id of a job in the profile."
+    },
+    "project_id": {
+      "type": "string",
+      "pattern": "^prj-[a-z0-9]+(-[a-z0-9]+)*$",
+      "description": "Id of a project in the profile."
+    },
+    "source": {
+      "type": "object",
+      "description": "A vacancy the CV was built from.",
+      "properties": {
+        "vacancy_id": {
+          "$ref": "#/definitions/folder_id",
+          "description": "The vacancy."
+        },
+        "source_url": {
+          "type": "string",
+          "format": "uri",
+          "description": "The URL of the vacancy."
+        }
+      },
+      "required": [
+        "vacancy_id",
+        "source_url"
+      ],
+      "additionalProperties": false
+    },
+    "units": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/definitions/unit_ref"
+      },
+      "description": "The profile units a text comes from. A computed value names the units it is computed from."
+    },
+    "line": {
+      "type": "object",
+      "description": "A text of the CV.",
+      "properties": {
+        "text": {
+          "$ref": "#/definitions/text",
+          "description": "The text, plain."
+        },
+        "units": {
+          "$ref": "#/definitions/units",
+          "description": "The profile units it comes from."
+        },
+        "requirements": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/merged_id"
+          },
+          "description": "The merged requirements it answers; null when it answers none.",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "text",
+        "units",
+        "requirements"
+      ],
+      "additionalProperties": false
+    },
+    "summary_line": {
+      "type": "object",
+      "description": "A line of the summary.",
+      "properties": {
+        "part": {
+          "enum": [
+            "who",
+            "does",
+            "achieved",
+            "looking_for"
+          ],
+          "description": "Which question of SUM-01 it answers."
+        },
+        "text": {
+          "$ref": "#/definitions/text",
+          "description": "The text, plain."
+        },
+        "units": {
+          "$ref": "#/definitions/units",
+          "description": "The profile units it comes from."
+        },
+        "requirements": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/merged_id"
+          },
+          "description": "The merged requirements it answers; null when it answers none.",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "part",
+        "text",
+        "units",
+        "requirements"
+      ],
+      "additionalProperties": false
+    },
+    "header": {
+      "type": "object",
+      "description": "The top of the CV.",
+      "properties": {
+        "name": {
+          "$ref": "#/definitions/text",
+          "description": "The candidate's name, as in the profile."
+        },
+        "title": {
+          "$ref": "#/definitions/line",
+          "description": "HEADER-03: the job title under the name."
+        },
+        "location": {
+          "$ref": "#/definitions/location",
+          "description": "HEADER-01."
+        },
+        "contacts": {
+          "$ref": "#/definitions/contacts",
+          "description": "HEADER-02."
+        }
+      },
+      "required": [
+        "name",
+        "title",
+        "location",
+        "contacts"
+      ],
+      "additionalProperties": false
+    },
+    "location": {
+      "type": "object",
+      "description": "Where the candidate is and how they want to work.",
+      "properties": {
+        "city": {
+          "$ref": "#/definitions/nullable_text",
+          "description": "City or town, never a full address."
+        },
+        "time_zone": {
+          "$ref": "#/definitions/nullable_text",
+          "description": "Time zone as printed, for example \"CET (UTC+1)\"."
+        },
+        "work_format": {
+          "$ref": "#/definitions/nullable_text",
+          "description": "Work format or relocation as printed, for example \"Remote\"; null when not shown."
+        },
+        "units": {
+          "$ref": "#/definitions/units",
+          "description": "The profile units it comes from, normally search."
+        }
+      },
+      "required": [
+        "city",
+        "time_zone",
+        "work_format",
+        "units"
+      ],
+      "additionalProperties": false
+    },
+    "contacts": {
+      "type": "object",
+      "description": "Contacts, equal to the profile; null for one that is not shown.",
+      "properties": {
+        "phone": {
+          "$ref": "#/definitions/nullable_text",
+          "description": "Phone."
+        },
+        "email": {
+          "$ref": "#/definitions/nullable_text",
+          "description": "Email."
+        },
+        "linkedin": {
+          "$ref": "#/definitions/nullable_text",
+          "description": "LinkedIn profile URL."
+        },
+        "github": {
+          "$ref": "#/definitions/nullable_text",
+          "description": "GitHub profile URL."
+        }
+      },
+      "required": [
+        "phone",
+        "email",
+        "linkedin",
+        "github"
+      ],
+      "additionalProperties": false
+    },
+    "period": {
+      "type": "object",
+      "description": "A period, as in the profile. The PDF creator chooses the date format.",
+      "properties": {
+        "start": {
+          "type": "string",
+          "pattern": "^[0-9]{4}(-(0[1-9]|1[0-2]))?$",
+          "description": "\"YYYY\" or \"YYYY-MM\"."
+        },
+        "end": {
+          "type": "string",
+          "pattern": "^([0-9]{4}(-(0[1-9]|1[0-2]))?|present)$",
+          "description": "\"YYYY\", \"YYYY-MM\" or \"present\"."
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ],
+      "additionalProperties": false
+    },
+    "experience_entry": {
+      "type": "object",
+      "description": "A job, or a single line between jobs.",
+      "properties": {
+        "type": {
+          "enum": [
+            "job",
+            "line"
+          ],
+          "description": "job or line."
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "if": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "const": "job"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "$ref": "#/definitions/job"
+      },
+      "else": {
+        "$ref": "#/definitions/experience_line"
+      }
+    },
+    "job": {
+      "type": "object",
+      "description": "A job.",
+      "properties": {
+        "type": {
+          "const": "job",
+          "description": "Marks a job."
+        },
+        "job_id": {
+          "$ref": "#/definitions/job_id",
+          "description": "The job in the profile."
+        },
+        "company": {
+          "$ref": "#/definitions/text",
+          "description": "The company, as in the profile."
+        },
+        "positions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/position"
+          },
+          "description": "The titles held at the job, newest first."
+        },
+        "intro": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/line"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "EXP-03: a short paragraph on the role; null when there is none."
+        },
+        "bullets": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/line"
+          },
+          "description": "EXP-02: outcomes. Only achievements and projects of this job; null when there are none."
+        }
+      },
+      "required": [
+        "type",
+        "job_id",
+        "company",
+        "positions",
+        "intro",
+        "bullets"
+      ],
+      "additionalProperties": false
+    },
+    "position": {
+      "type": "object",
+      "description": "A title held for a period, as in the profile.",
+      "properties": {
+        "title": {
+          "$ref": "#/definitions/text",
+          "description": "The job title."
+        },
+        "period": {
+          "$ref": "#/definitions/period",
+          "description": "The period."
+        }
+      },
+      "required": [
+        "title",
+        "period"
+      ],
+      "additionalProperties": false
+    },
+    "experience_line": {
+      "type": "object",
+      "description": "A single line in the timeline: a note for a period between jobs (GAP-01) or older jobs in short.",
+      "properties": {
+        "type": {
+          "const": "line",
+          "description": "Marks a single line."
+        },
+        "period": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/period"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The period to print; null when the text says it."
+        },
+        "text": {
+          "$ref": "#/definitions/text",
+          "description": "The text, plain."
+        },
+        "units": {
+          "$ref": "#/definitions/units",
+          "description": "The profile units it comes from."
+        }
+      },
+      "required": [
+        "type",
+        "period",
+        "text",
+        "units"
+      ],
+      "additionalProperties": false
+    },
+    "project": {
+      "type": "object",
+      "description": "A project outside jobs.",
+      "properties": {
+        "project_id": {
+          "$ref": "#/definitions/project_id",
+          "description": "The project in the profile."
+        },
+        "name": {
+          "$ref": "#/definitions/text",
+          "description": "The name, as in the profile."
+        },
+        "period": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/period"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The period, as in the profile; null when not shown."
+        },
+        "link": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uri",
+          "description": "The link, as in the profile; null when not shown."
+        },
+        "intro": {
+          "$ref": "#/definitions/line",
+          "description": "What it is and which requirement it shows."
+        },
+        "bullets": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/line"
+          },
+          "description": "The results; null when the intro says them."
+        }
+      },
+      "required": [
+        "project_id",
+        "name",
+        "period",
+        "link",
+        "intro",
+        "bullets"
+      ],
+      "additionalProperties": false
+    },
+    "education_entry": {
+      "type": "object",
+      "description": "A qualification or a certification, one line.",
+      "properties": {
+        "unit": {
+          "$ref": "#/definitions/unit_ref",
+          "description": "education/qualifications/<n> or education/certifications/<n>."
+        },
+        "title": {
+          "$ref": "#/definitions/text",
+          "description": "The title of the qualification or the name of the certification, as in the profile."
+        },
+        "institution": {
+          "$ref": "#/definitions/nullable_text",
+          "description": "The institution or the issuer, as in the profile; null when not shown."
+        },
+        "year": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9]{4}$",
+          "description": "The year, as in the profile; null when not shown."
+        }
+      },
+      "required": [
+        "unit",
+        "title",
+        "institution",
+        "year"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

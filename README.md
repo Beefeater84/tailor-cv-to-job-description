@@ -126,6 +126,6 @@ vacancy URLs, collected into a group
 
 - [specs/mission.md](specs/mission.md): vision, business rules, scope, open questions
 - [specs/tech-stack.md](specs/tech-stack.md): stack, data flow, checks
-- [tailor-cv/README.md](tailor-cv/README.md): writing rules, profile contract, style
+- [tailor-cv/README.md](tailor-cv/README.md): writing rules, contracts, vacancy groups, style
 - [vacancy-reader/README.md](vacancy-reader/README.md): the vacancy reader
 - Tasks: [GitHub Issues](https://github.com/Beefeater84/tailor-cv-to-job-description/issues) and the project board

@@ -1,0 +1,65 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/Beefeater84/tailor-cv-to-job-description/tailor-cv/contract/group.schema.json",
+  "title": "Vacancy group contract",
+  "description": "A named group of vacancies the candidate collected. File: data/groups/<group-id>/group.json.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "description": "Contract version, \"<major>.<minor>\". A consumer checks the major version only."
+    },
+    "id": {
+      "$ref": "#/definitions/folder_id",
+      "description": "Id and folder name. Made once from the first name; a rename does not change it."
+    },
+    "name": {
+      "$ref": "#/definitions/text",
+      "description": "The name the candidate gave."
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the group was created."
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the name or the vacancies last changed."
+    },
+    "vacancy_ids": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/folder_id"
+      },
+      "description": "The vacancies of the group, in the order they were added; null for an empty group. A vacancy can be in several groups.",
+      "uniqueItems": true
+    }
+  },
+  "required": [
+    "schema_version",
+    "id",
+    "name",
+    "created_at",
+    "updated_at",
+    "vacancy_ids"
+  ],
+  "additionalProperties": false,
+  "definitions": {
+    "text": {
+      "type": "string",
+      "pattern": "\\S",
+      "description": "Plain text, not empty and not only spaces."
+    },
+    "folder_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "maxLength": 80,
+      "description": "Id of a vacancy or a group: the name of its folder in data/."
+    }
+  }
+}

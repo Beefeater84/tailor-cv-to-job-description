@@ -1,0 +1,775 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/Beefeater84/tailor-cv-to-job-description/tailor-cv/contract/analysis.schema.json",
+  "title": "Vacancy analysis contract",
+  "description": "The reading of one vacancy (tailor-cv/vacancy-data.md V-01 to V-13), made once and reused in every group. File: data/vacancies/<vacancy-id>/analysis.json. Every key is present; null means no value, never an empty list or string. Code checks that every quote is in the vacancy.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "description": "Contract version, \"<major>.<minor>\". A consumer checks the major version only."
+    },
+    "vacancy_id": {
+      "$ref": "#/definitions/folder_id",
+      "description": "The vacancy this analysis reads."
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the analysis was accepted."
+    },
+    "usage": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/usage"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Token use of the step; null when the agent did not report it. Never estimated."
+    },
+    "inputs": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/input"
+      },
+      "description": "What the file was built from, with hashes. Written by code."
+    },
+    "title": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/fact"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "V-01: the job title. Written by code: the title of vacancy.json, or the candidate's answer. null only while the candidate has not answered."
+    },
+    "company": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/fact"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The hiring company, for the cover letter. Written by code like the title."
+    },
+    "seniority": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/fact"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "V-02: the level the vacancy asks for."
+    },
+    "company_context": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/fact"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "V-04: what the company does, its product and the team."
+    },
+    "requirements": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/requirement"
+      },
+      "description": "V-05: every requirement of the vacancy, one thing each."
+    },
+    "responsibilities": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/responsibility"
+      },
+      "description": "V-06: what the person will do; null when the vacancy names nothing."
+    },
+    "keywords": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/keyword"
+      },
+      "description": "V-07: skills, tools, competencies, job titles, industry, market type and languages, in the vacancy's wording."
+    },
+    "areas_of_work": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/area"
+      },
+      "description": "V-08: areas of work the vacancy covers."
+    },
+    "industry": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/fact"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "V-09: the industry of the employer."
+    },
+    "market_types": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/market_fact"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "V-09: the type of market the employer sells to."
+    },
+    "languages": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/language"
+      },
+      "description": "V-10: languages the vacancy names; null when it names none."
+    },
+    "technical_role": {
+      "type": "boolean",
+      "description": "V-11: whether the role is technical."
+    },
+    "ai_role": {
+      "type": "boolean",
+      "description": "V-12: whether the role is about AI or automation."
+    },
+    "problems": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/problem"
+      },
+      "description": "V-13: one to three problems the role is hired to solve; null when the context is too thin.",
+      "maxItems": 3
+    },
+    "review": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/review_entry"
+      },
+      "description": "The candidate's answers about this vacancy. They apply in every group and survive a repeated analysis: code applies them again. null before the first answer."
+    }
+  },
+  "required": [
+    "schema_version",
+    "vacancy_id",
+    "created_at",
+    "usage",
+    "inputs",
+    "title",
+    "company",
+    "seniority",
+    "company_context",
+    "requirements",
+    "responsibilities",
+    "keywords",
+    "areas_of_work",
+    "industry",
+    "market_types",
+    "languages",
+    "technical_role",
+    "ai_role",
+    "problems",
+    "review"
+  ],
+  "additionalProperties": false,
+  "definitions": {
+    "text": {
+      "type": "string",
+      "pattern": "\\S",
+      "description": "Plain text, not empty and not only spaces."
+    },
+    "nullable_text": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "\\S",
+      "description": "Plain text, not empty; null when there is no value."
+    },
+    "folder_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "maxLength": 80,
+      "description": "Id of a vacancy or a group: the name of its folder in data/."
+    },
+    "hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256, lowercase hex."
+    },
+    "day": {
+      "type": "string",
+      "format": "date",
+      "description": "\"YYYY-MM-DD\"."
+    },
+    "usage": {
+      "type": "object",
+      "description": "Token use as the agent that ran the step reported it.",
+      "properties": {
+        "agent": {
+          "$ref": "#/definitions/nullable_text",
+          "description": "The agent that ran the step, for example \"Claude Code\"."
+        },
+        "model": {
+          "$ref": "#/definitions/nullable_text",
+          "description": "The model, as the agent names it."
+        },
+        "input_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Input tokens; null when not reported."
+        },
+        "output_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Output tokens; null when not reported."
+        }
+      },
+      "required": [
+        "agent",
+        "model",
+        "input_tokens",
+        "output_tokens"
+      ],
+      "additionalProperties": false
+    },
+    "input": {
+      "type": "object",
+      "description": "One input the file was built from. The file is stale when the hash of the input is no longer the same.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "group",
+            "vacancy",
+            "analysis",
+            "requirements",
+            "match",
+            "profile"
+          ],
+          "description": "What the input is. group covers the vacancy ids, not the name."
+        },
+        "vacancy_id": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/folder_id"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The vacancy, for the kinds vacancy and analysis; otherwise null."
+        },
+        "sha256": {
+          "$ref": "#/definitions/hash",
+          "description": "Hash of the part of the input this file depends on."
+        }
+      },
+      "required": [
+        "kind",
+        "vacancy_id",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "origin": {
+      "type": "object",
+      "description": "Where a value comes from. vacancy: read from the vacancy, with a quote. proposal: the agent's own knowledge or reading, not usable until the candidate answers. agent_confirmed: a proposal the candidate confirmed. candidate: given or corrected by the candidate.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "vacancy",
+            "proposal",
+            "agent_confirmed",
+            "candidate"
+          ],
+          "description": "The kind of origin."
+        },
+        "quote": {
+          "$ref": "#/definitions/nullable_text",
+          "description": "The words of the vacancy the value rests on, verbatim. Required for vacancy, optional for proposal and agent_confirmed, null for candidate."
+        },
+        "date": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date",
+          "description": "The day of the answer for agent_confirmed and candidate; otherwise null."
+        }
+      },
+      "required": [
+        "kind",
+        "quote",
+        "date"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "vacancy"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "quote": {
+                "type": "string"
+              },
+              "date": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "proposal"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "date": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "agent_confirmed"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "date": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "candidate"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "quote": {
+                "type": "null"
+              },
+              "date": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "fact": {
+      "type": "object",
+      "description": "A text value with its origin.",
+      "properties": {
+        "value": {
+          "$ref": "#/definitions/text",
+          "description": "The value."
+        },
+        "origin": {
+          "$ref": "#/definitions/origin",
+          "description": "Where the value comes from."
+        }
+      },
+      "required": [
+        "value",
+        "origin"
+      ],
+      "additionalProperties": false
+    },
+    "market_fact": {
+      "type": "object",
+      "description": "The market types with their origin.",
+      "properties": {
+        "value": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "B2B",
+              "B2C"
+            ]
+          },
+          "description": "One or both types."
+        },
+        "origin": {
+          "$ref": "#/definitions/origin",
+          "description": "Where the value comes from."
+        }
+      },
+      "required": [
+        "value",
+        "origin"
+      ],
+      "additionalProperties": false
+    },
+    "requirement_id": {
+      "type": "string",
+      "pattern": "^req-[a-z0-9]+(-[a-z0-9]+)*$",
+      "description": "Id of a requirement of one vacancy, prefix \"req-\"."
+    },
+    "problem_id": {
+      "type": "string",
+      "pattern": "^prob-[a-z0-9]+(-[a-z0-9]+)*$",
+      "description": "Id of a problem of one vacancy, prefix \"prob-\"."
+    },
+    "responsibility_id": {
+      "type": "string",
+      "pattern": "^resp-[a-z0-9]+(-[a-z0-9]+)*$",
+      "description": "Id of a responsibility, prefix \"resp-\"."
+    },
+    "requirement": {
+      "type": "object",
+      "description": "One requirement of the vacancy.",
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/requirement_id",
+          "description": "Id, unique in the vacancy. A repeated analysis keeps the id of the same requirement."
+        },
+        "text": {
+          "$ref": "#/definitions/text",
+          "description": "The requirement in short, for the candidate and the merge."
+        },
+        "kind": {
+          "enum": [
+            "skill",
+            "competency",
+            "soft_skill",
+            "experience",
+            "industry",
+            "language",
+            "education",
+            "certification",
+            "work_condition",
+            "other"
+          ],
+          "description": "What is asked for. skill: software, tool, technology or method. competency: an area of work. soft_skill: a personal quality. experience: years or a kind of experience. work_condition: place, visa, hours, travel."
+        },
+        "priority": {
+          "enum": [
+            "must_have",
+            "nice_to_have"
+          ],
+          "description": "Whether the vacancy demands it."
+        },
+        "priority_source": {
+          "enum": [
+            "stated",
+            "unmarked",
+            "candidate"
+          ],
+          "description": "stated: the vacancy's own words say it. unmarked: the vacancy does not say, so it is must-have. candidate: corrected by the candidate."
+        },
+        "quote": {
+          "$ref": "#/definitions/text",
+          "description": "The words of the vacancy's description that ask for it, verbatim (whitespace may differ)."
+        }
+      },
+      "required": [
+        "id",
+        "text",
+        "kind",
+        "priority",
+        "priority_source",
+        "quote"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "priority_source": {
+                "const": "unmarked"
+              }
+            },
+            "required": [
+              "priority_source"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "priority": {
+                "const": "must_have"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "responsibility": {
+      "type": "object",
+      "description": "One responsibility.",
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/responsibility_id",
+          "description": "Id, unique in the vacancy."
+        },
+        "text": {
+          "$ref": "#/definitions/text",
+          "description": "The responsibility in short."
+        },
+        "quote": {
+          "$ref": "#/definitions/text",
+          "description": "The words of the vacancy's description, verbatim (whitespace may differ)."
+        }
+      },
+      "required": [
+        "id",
+        "text",
+        "quote"
+      ],
+      "additionalProperties": false
+    },
+    "keyword": {
+      "type": "object",
+      "description": "A term of the vacancy.",
+      "properties": {
+        "term": {
+          "$ref": "#/definitions/text",
+          "description": "The term as the vacancy writes it; code checks that the vacancy has it (letter case may differ)."
+        },
+        "requirements": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/requirement_id"
+          },
+          "description": "The requirements the term belongs to; null when it belongs to none, for example a job title."
+        }
+      },
+      "required": [
+        "term",
+        "requirements"
+      ],
+      "additionalProperties": false
+    },
+    "area": {
+      "type": "object",
+      "description": "An area of work.",
+      "properties": {
+        "name": {
+          "$ref": "#/definitions/text",
+          "description": "Name of the area."
+        },
+        "based_on": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/requirement_id"
+              },
+              {
+                "$ref": "#/definitions/responsibility_id"
+              }
+            ]
+          },
+          "description": "The requirements and responsibilities it is derived from."
+        }
+      },
+      "required": [
+        "name",
+        "based_on"
+      ],
+      "additionalProperties": false
+    },
+    "language": {
+      "type": "object",
+      "description": "A language the vacancy names.",
+      "properties": {
+        "name": {
+          "$ref": "#/definitions/text",
+          "description": "The language, in English."
+        },
+        "level": {
+          "enum": [
+            "A1",
+            "A2",
+            "B1",
+            "B2",
+            "C1",
+            "C2",
+            "native",
+            null
+          ],
+          "description": "The level asked for, CEFR or native; null when the vacancy gives none."
+        },
+        "quote": {
+          "$ref": "#/definitions/text",
+          "description": "The words of the vacancy, verbatim (whitespace may differ)."
+        }
+      },
+      "required": [
+        "name",
+        "level",
+        "quote"
+      ],
+      "additionalProperties": false
+    },
+    "problem": {
+      "type": "object",
+      "description": "A problem the role is hired to solve. Always a proposal until the candidate answers.",
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/problem_id",
+          "description": "Id, unique in the vacancy. A repeated analysis keeps the id of the same problem."
+        },
+        "text": {
+          "$ref": "#/definitions/text",
+          "description": "The problem."
+        },
+        "origin": {
+          "$ref": "#/definitions/origin",
+          "description": "proposal, agent_confirmed or candidate; never vacancy."
+        }
+      },
+      "required": [
+        "id",
+        "text",
+        "origin"
+      ],
+      "additionalProperties": false
+    },
+    "answer_value": {
+      "type": [
+        "string",
+        "boolean",
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "string"
+      },
+      "description": "A text, true or false for a flag, a list for market_types, must_have or nice_to_have for a requirement."
+    },
+    "review_entry": {
+      "type": "object",
+      "description": "One answer of the candidate about the vacancy.",
+      "properties": {
+        "item": {
+          "type": "string",
+          "pattern": "^(title|company|extraction|seniority|company_context|industry|market_types|technical_role|ai_role|requirements/req-[a-z0-9]+(-[a-z0-9]+)*|problems/prob-[a-z0-9]+(-[a-z0-9]+)*)$",
+          "description": "What was answered. extraction: the text read by the LLM fallback. requirements/<id>: its must-have or nice-to-have."
+        },
+        "decision": {
+          "enum": [
+            "confirmed",
+            "corrected",
+            "skipped"
+          ],
+          "description": "confirmed: right as shown. corrected: the candidate gave the value. skipped: no answer, the value stays null and a proposal is not used."
+        },
+        "value": {
+          "$ref": "#/definitions/answer_value",
+          "description": "The value that holds after the answer; null for extraction and for skipped."
+        },
+        "proposed": {
+          "$ref": "#/definitions/answer_value",
+          "description": "The value of the analysis when the candidate answered; null when there was none. A skipped item can be answered later from it."
+        },
+        "page_value": {
+          "$ref": "#/definitions/answer_value",
+          "description": "Only for corrected: what the vacancy states now, after its text was replaced, when that is neither the corrected value nor what was corrected. The candidate is asked again; the corrected value holds until then. Otherwise null."
+        },
+        "date": {
+          "$ref": "#/definitions/day",
+          "description": "The day of the answer."
+        }
+      },
+      "required": [
+        "item",
+        "decision",
+        "value",
+        "proposed",
+        "page_value",
+        "date"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

@@ -23,6 +23,7 @@ The agent runs locally on the user's machine (ADR `3-local-agent-playwright-user
 - **Test data (vacancy examples)**: `vacancy-reader/examples/index.yaml` and `vacancy-reader/examples/<site>/<company>-<role>/{expected.md,page.html}`. Layout in `decisions/6-vacancy-reader-module.md`. `expected.md` is the human-reviewed reference extracted vacancy document (Markdown with YAML front matter) that the site rule must reproduce from `page.html` (ADR `10-site-parsing-rule-format`).
 - **Contract validation, vacancy reader**: `ajv` and `ajv-formats` check `vacancy.json` against `vacancy-reader/contract/vacancy.schema.json` (ADR `8-vacancy-output-contract`).
 - **Contract validation, candidate profile**: `ajv` and `ajv-formats` check the profile against `tailor-cv/contract/profile.schema.json`, then code checks the references between objects (ADR `30-candidate-profile-contract`).
+- **Contract validation, writer**: the files between the writer's steps (`tailor-cv/contract/writer.md`) are checked the same way, then against each other and the profile (ADR `34-vacancy-groups-and-writer-pipeline`).
 - **PDF rendering**: an HTML and CSS template printed with headless Chromium through Playwright, in the module `pdf-creator/` (planned, #61).
 
 ## Database Schema
@@ -62,7 +63,7 @@ npm run lint
 npm test
 ```
 
-The writer module `tailor-cv/` has the same checks. `npm test` validates the profile example and the reference checks of the profile contract, and runs the CV reader on a synthetic index CV, offline.
+The writer module `tailor-cv/` has the same checks. `npm test` checks the contracts on their examples and the storage of `data/` in temporary folders, and runs the CV reader on a synthetic index CV, offline.
 
 ```bash
 cd tailor-cv && npm ci
