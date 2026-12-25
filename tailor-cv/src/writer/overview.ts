@@ -2,7 +2,7 @@
 import { profileUnits } from "../contract/index.ts";
 import type { CandidateProfile, Fact, GroupMatch, GroupRequirements } from "../contract/index.ts";
 import { missingFacts } from "../profile/missing.ts";
-import type { MissingFacts } from "../profile/missing.ts";
+import type { MissingFact, MissingFacts } from "../profile/missing.ts";
 import {
   StorageError,
   listGroups,
@@ -88,6 +88,34 @@ function vacancyLines(root: string, vacancyId: string, open: OpenVacancyItem[], 
   ];
 }
 
+/** One line per question; the questions about one achievement stand together, its text and hint once. */
+function questionLines(missing: MissingFact[], labels: Map<string, string>, elsewhere: (id: string) => string): string[] {
+  const about = ({ unit, field, requirement_id }: MissingFact): string => [unit ?? "new", field, requirement_id].filter(Boolean).join(", ");
+  const lines: string[] = [];
+  const seen = new Set<string>();
+  for (const fact of missing) {
+    if (!fact.unit?.startsWith("ach-")) {
+      lines.push(`- \`${fact.id}\` ${fact.question}${fact.hint ? ` HINT: ${fact.hint}` : ""} (${about(fact)})${elsewhere(fact.id)}`);
+      continue;
+    }
+    if (seen.has(fact.unit)) continue;
+    seen.add(fact.unit);
+    const same = missing.filter(({ unit }) => unit === fact.unit);
+    const hints = [...new Set(same.map(({ hint }) => hint).filter(Boolean))];
+    lines.push(`- The achievement "${labels.get(fact.unit)}" (${fact.unit}) does not have:${hints.length > 0 ? ` HINT: ${hints.join(" ")}` : ""}`);
+    lines.push(...same.map(({ id, field }) => `  - \`${id}\` ${FIELD_NAMES[field] ?? field}${elsewhere(id)}`));
+  }
+  return lines;
+}
+
+const FIELD_NAMES: Record<string, string> = {
+  number: "a number for the result",
+  number_context: "what the number is compared with, and the scale (number_context)",
+  contribution: "whether it is the candidate's own result or a team's (contribution)",
+  own_part: "the candidate's own part in the team's result (own_part)",
+  how: "how it was achieved (how)",
+};
+
 /** The material of the confirmation, Markdown in English. The agent writes the message to the candidate from it. */
 export function groupOverview(root: string, groupId: string, now?: Date): string {
   const { requirements, match, profile } = material(root, groupId);
@@ -133,10 +161,7 @@ export function groupOverview(root: string, groupId: string, now?: Date): string
       (group?.vacancy_ids ?? []).flatMap((id) => vacancyLines(root, id, vacancies.find(({ vacancy_id }) => vacancy_id === id)?.items ?? [], inGroup)),
     ),
     ...section("Questions about the profile, not asked yet", [
-      ...missing.map(
-        ({ id, unit, field, requirement_id, question, hint }) =>
-          `- \`${id}\` ${question}${hint ? ` HINT: ${hint}` : ""} (${[unit ?? "new", field, requirement_id].filter(Boolean).join(", ")})${askedElsewhere(root, groupId, id)}`,
-      ),
+      ...questionLines(missing, labels, (id) => askedElsewhere(root, groupId, id)),
       ...(achievements_not_asked > 0 ? [`- ${achievements_not_asked} more achievements of the match lack a number, its context, the own part or the way: ask about them only if the candidate has time.`] : []),
     ]),
     "",

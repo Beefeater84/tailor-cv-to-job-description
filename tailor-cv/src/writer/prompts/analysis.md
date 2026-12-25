@@ -18,7 +18,7 @@ Work on the requirements, the responsibilities, and what the text says about the
 
 - **requirements**: everything the vacancy asks of a person.
   - One thing per requirement: "React and TypeScript" are two, because a candidate can have one without the other. Alternatives ("AWS or GCP") are one. Do not split one thing into its aspects, and do not list the same thing twice when the text repeats it.
-  - A task under "you will" is a responsibility. It is also a requirement only when it needs an experience that the requirements do not name.
+  - A task under "you will" is a responsibility. It is also a requirement when it needs experience that no requirement names: "Mentor two engineers" or "take part in the on-call rotation" ask for something a candidate has done before or not. List it as `unmarked`. "Write clean code" and "work closely with the product team" do not.
   - `text`: short, in your own words, with the vacancy's terms: "Production experience with React", not a copied sentence. Keep years, levels and alternatives.
   - `kind`: `skill` for software, tools, technologies, methods; `competency` for an area of work; `soft_skill` for a personal quality; `experience` for years or a kind of experience; `work_condition` for place, hours, visa, travel.
   - `priority`: follow the vacancy's words. "Required", "must", "you have" and a heading such as "Requirements" are `must_have`; "nice to have", "a plus", "ideally", "bonus" are `nice_to_have`; both are `stated`. When nothing says it, `must_have` with `unmarked`.

@@ -28,8 +28,10 @@ Requirements about place, hours or permits are compared with `search`. What the 
 - Ask for a `gap` or `partial` when the candidate may well have the experience and not have written it down, must-haves first. Say what matters to these vacancies, name the similar thing you see in the profile, and ask for one concrete thing.
 - Do not ask when the answer is in the profile, or when a yes is very unlikely. Such a gap is reported without a question.
 - Do not put an answer into the question, and never suggest a number.
-- A `covered` requirement needs no question. When its best unit lacks a result, the agent asks about it separately.{{#skipped}}
-- `asked.json` has the questions the candidate has already been asked, with the answers. Do not ask them again.{{/skipped}}
+- A `covered` requirement needs no question. When its best unit lacks a result, the agent asks about it separately.
+{{#skipped}}
+- `asked.json` has the questions the candidate has already been asked, with the answers. Do not ask them again.
+{{/skipped}}
 
 {{card:GEN-03}}
 

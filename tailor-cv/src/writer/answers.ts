@@ -4,7 +4,7 @@
 import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 import { ContractError } from "../contract/index.ts";
-import { describeChange } from "../profile/changes.ts";
+import { describeChange, oldNumbersLeft } from "../profile/changes.ts";
 import type { ProfileChange } from "../profile/changes.ts";
 import {
   answerVacancy,
@@ -33,6 +33,8 @@ export interface GroupAnswers {
 export interface SavedAnswers {
   /** What changed in the profile, in words. */
   profile: string[];
+  /** Other places of the profile with a number that a correction replaced. */
+  old_numbers: string[];
   /** Questions the overview had and the answers do not mention: nobody can tell later that they were asked. */
   not_recorded: string[];
 }
@@ -52,7 +54,7 @@ function checkShape(value: unknown): GroupAnswers {
   return value as GroupAnswers;
 }
 
-function save(root: string, groupId: string, answers: GroupAnswers, now: Date): string[] {
+function save(root: string, groupId: string, answers: GroupAnswers, now: Date): Pick<SavedAnswers, "profile" | "old_numbers"> {
   const { rest } = answers;
   const open = openItems(root, groupId);
   const problems = readRequirements(root, groupId)?.problems ?? [];
@@ -74,8 +76,9 @@ function save(root: string, groupId: string, answers: GroupAnswers, now: Date): 
     if (all.length > 0 || (rest && waiting.length > 0)) answerVacancy(root, vacancyId, all, { rest, now });
   }
   if (answers.profile_questions.length > 0) recordProfileQuestions(root, groupId, answers.profile_questions, { now });
-  if (answers.profile_changes.length === 0) return [];
-  return updateProfile(root, answers.profile_changes, { now }).applied.map(describeChange);
+  if (answers.profile_changes.length === 0) return { profile: [], old_numbers: [] };
+  const { profile, applied } = updateProfile(root, answers.profile_changes, { now });
+  return { profile: applied.map(describeChange), old_numbers: oldNumbersLeft(profile, applied) };
 }
 
 /** Saves the answers of the candidate about a group. Throws ContractError or StorageError, and then nothing is saved. */
@@ -97,9 +100,9 @@ export function answerGroup(root: string, groupId: string, value: unknown, { now
   } finally {
     rmSync(copy, { recursive: true, force: true, maxRetries: 5 });
   }
-  const profile = save(root, groupId, answers, now);
+  const saved = save(root, groupId, answers, now);
   return {
-    profile,
-    not_recorded: suggested.filter(({ id }) => !answers.profile_questions.some((question) => question.id === id)).map(({ id, question }) => `${id}: ${question}`),
+    ...saved,
+    not_recorded: suggested.filter(({ id }) => !answers.profile_questions.some((question) => question.id === id)).map(({ id }) => id),
   };
 }

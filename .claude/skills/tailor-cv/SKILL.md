@@ -55,7 +55,7 @@ It prints everything to confirm, and the path of a file for the answers. Before 
 
 - Follow each `HINT`. When the profile or the CV text already answers a question, do not ask it; put the fact in the profile as `agent_confirmed` after the candidate has seen it in your message.
 - For each problem of the group, look in the profile for an achievement where the candidate solved a similar one. When there is none, ask about it.
-- Join questions about the same achievement or the same thing into one. Drop what would not change this CV. More than about ten questions is too many: keep must-haves, contacts, location, and results for the strongest achievements.
+- Join questions about the same achievement or the same thing into one. Drop what would not change this CV. More than about ten questions is too many: keep must-haves, contacts, location, and results for the strongest achievements. The industry and the market type of the jobs are proposals of yours, not questions: put them in point 4, all in one line.
 
 Then send **one** message with:
 
@@ -92,13 +92,15 @@ Wait for the answer. Do not go on without it.
 ```
 
 - A correction by the candidate wins over the CV the profile was read from. A `set` replaces a whole list, so give the entries that stay too.
+- After the save, look at the places it prints with a number that a correction replaced.
 - New experience belongs to a job or a project: `add` a project to `"job-…/projects"` first when it needs one, with an `id` the achievement can name.
+- A skill alone gives the CV no line to show it in. When the candidate says what they did with it, add that as an achievement too, also without a number (`result`: what exists now, `how`: what they did). Check that no part of an answer is left only in `answer`: the writer reads the profile, not the answers.
 - A skill needs `evidence`. Without any, warn the candidate that it will be asked about in an interview; when they insist, add a `decide` of kind `confirmation` for GEN-12 with the skill in `refs`.
 - When the candidate wants something a rule advises against, say the risk once; if they confirm, record it with `decide`.
 
 Then `npm run group:answer -- <group-id> "<file>"`. It saves everything in the right order, or nothing and says why. "Not recorded as asked" is right for questions you did not ask, and only for those.
 
-**After the answers** `next` leads through the merge and the match again. They print what changed: tell the candidate in a few lines, and go on without a second confirmation. Only when `next` is `confirmation` again, something is new: show only the items marked `[open]`.
+**After the answers** `next` leads through the merge and the match again. They print what changed: tell the candidate in a few lines, and go on without a second confirmation. Only when `next` is `confirmation` again, something is new: show only the items marked `[open]`. Requirements that are open only because one more vacancy asks for them go into one line.
 
 ## 4. The CV
 

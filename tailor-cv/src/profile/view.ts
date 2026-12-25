@@ -59,7 +59,8 @@ function build(profile: CandidateProfile, selection: Selection | null, notes: Sk
     ref: entry.id,
     ...compact(entry, ["id", "origin"]),
     // The readers keep what the CV says about a skill in the quote: where and how it was used, other names, years.
-    ...compact({ source_says: (entry.origin.kind === "source_cv" ? entry.origin.quote : notes.get(entry.id)) ?? null }),
+    // Link addresses say nothing here and take a third of the text.
+    ...compact({ source_says: ((entry.origin.kind === "source_cv" ? entry.origin.quote : notes.get(entry.id)) ?? null)?.replace(/\]\(https?:[^)\s]*\)/g, "]") ?? null }),
   });
   const byPath = (block: string, entries: object[] | null): View[] | null =>
     entries && entries.map((entry, i) => ({ ref: `${block}/${i}`, ...compact(entry, ["origin"]) }));

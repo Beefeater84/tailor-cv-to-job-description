@@ -22,8 +22,10 @@ export function requirementChanges(before: GroupRequirements | null, after: Grou
     for (const { id, text } of old) if (!now.some((entry) => entry.id === id)) changes.push(`${name} ${id} is gone: ${quoted(text)}`);
   };
   list("requirement", before.requirements, after.requirements, (a, b) => {
+    // Another number of vacancies in the group alone changes every line and says nothing about the requirement.
+    if (a.vacancy_count === b.vacancy_count && a.priority === b.priority) return [];
     const count = (r: typeof a, file: GroupRequirements): string => `${r.vacancy_count} of ${file.vacancy_count}, ${r.priority}`;
-    return count(a, before) === count(b, after) ? [] : [`${count(a, before)} -> ${count(b, after)}`];
+    return [`${count(a, before)} -> ${count(b, after)}`];
   });
   list("problem", before.problems ?? [], after.problems ?? [], () => []);
   return changes;

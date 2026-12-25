@@ -31,6 +31,9 @@ const BLOCK_OF: Partial<Record<RequirementKind, string>> = {
   certification: "education",
 };
 
+/** The start of a long text: enough to know which achievement is meant. */
+const shorten = (text: string): string => (text.length > 80 ? `${text.slice(0, 80).replace(/\s+\S*$/, "")}…` : text);
+
 /** `asked`: the questions this group has a record of; they are not found again. */
 export function missingFacts(
   profile: CandidateProfile,
@@ -98,7 +101,7 @@ export function missingFacts(
     .sort((a, b) => (uses.get(b.id) ?? 0) - (uses.get(a.id) ?? 0))
     .map((entry) => {
       const text = [entry.result, entry.measure, entry.how].join(" ");
-      const about = `"${entry.result}"`;
+      const about = `"${shorten(entry.result)}"`;
       const says = "Look at the text of the achievement and its project first: ask only when it does not say it.";
       const found: Parameters<typeof ask>[] = [];
       const add = (rules: string[], field: string, question: string, hint: string | null): void =>
@@ -110,7 +113,7 @@ export function missingFacts(
       }
       if (!entry.contribution) add(["GEN-03"], "contribution", `Is ${about} your own result or a team's? What was your part?`, says);
       else if (entry.contribution === "team" && !entry.own_part) add(["GEN-03"], "own_part", `What was your own part in ${about}?`, says);
-      if (!entry.how) add(["EXP-06"], "how", `How did you achieve ${about}?`, says);
+      if (!entry.how) add(["EXP-06"], "how", `How did you achieve ${about}?`, `${says} When a duty of the job or the context names a likely way, propose it: a link between the two is used only after the candidate confirms it.`);
       return found.filter(([, , unit, field]) => !known(unit, field, null, null));
     })
     .filter((found) => found.length > 0);
@@ -136,19 +139,24 @@ export function missingFacts(
   }
 
   const has = (name: string): boolean => (profile.languages ?? []).some((language) => language.name.toLowerCase() === name.toLowerCase());
-  const byMatch = new Set<string>();
+  // Requirements the questions below already ask about.
+  const askedHere = new Set<string>();
   for (const { name } of requirements.languages ?? []) {
     if (has(name)) continue;
     const requirement = requirements.requirements.find(({ kind, text }) => kind === "language" && text.toLowerCase().includes(name.toLowerCase()))?.id ?? null;
-    if (requirement) byMatch.add(requirement);
+    if (requirement) askedHere.add(requirement);
     ask("P-08", ["SKILL-03"], null, "languages", `What is your level of ${name}?`, { requirement, key: name });
   }
 
-  if (!profile.education.qualifications) ask("P-09", ["EDU-01"], null, "education", "What is your highest degree or qualification: title, institution, year?");
+  if (!profile.education.qualifications) {
+    const requirement = requirements.requirements.find(({ kind }) => kind === "education")?.id ?? null;
+    if (requirement) askedHere.add(requirement);
+    ask("P-09", ["EDU-01"], null, "education", "What is your highest degree or qualification: title, institution, year?", { requirement });
+  }
 
   for (const { requirement_id, question } of match.matches) {
     const requirement = requirements.requirements.find(({ id }) => id === requirement_id);
-    if (!question || !requirement || byMatch.has(requirement_id)) continue;
+    if (!question || !requirement || askedHere.has(requirement_id)) continue;
     ask("match", ["GEN-03"], null, BLOCK_OF[requirement.kind] ?? "achievements", question, { requirement: requirement_id, key: requirement_id.replace(/^mreq-/, "") });
   }
   return { facts, achievements_not_asked: Math.max(0, lacking.length - ACHIEVEMENTS_TO_ASK) };
