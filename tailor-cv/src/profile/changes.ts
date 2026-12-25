@@ -262,6 +262,11 @@ export function replayChanges(profile: CandidateProfile, log: AppliedChange[]): 
   return { profile: current, applied, lost };
 }
 
+/** The name of a unit. A new reading makes ids anew from the first words, so only the name shows that an id means the same. */
+function nameOf(found: Found): string | null {
+  return found.definition ? String(found.unit[found.definition.name]) : null;
+}
+
 /** The change for this profile: a unit without an id is found by its name, and an added unit the source now has is set. */
 function adapted(profile: CandidateProfile, { change, name }: AppliedChange): ProfileChange {
   const refByName = (block: string): string | null => {
@@ -272,7 +277,9 @@ function adapted(profile: CandidateProfile, { change, name }: AppliedChange): Pr
     return i < 0 ? null : prefix === null ? `${block}/${i}` : String(units[i]?.id);
   };
   if (change.op === "add") {
-    const byId = typeof change.value.id === "string" && find(profile, change.value.id) ? change.value.id : null;
+    const taken = typeof change.value.id === "string" ? find(profile, change.value.id) : null;
+    if (taken && !same(nameOf(taken), name)) throw new Error(`the id "${String(change.value.id)}" is now "${nameOf(taken)}"`);
+    const byId = taken ? String(change.value.id) : null;
     const known = byId ?? (["achievements", "period_notes"].includes(change.block) ? null : refByName(change.block));
     if (known === null) return change;
     const fields = Object.fromEntries(
@@ -282,6 +289,10 @@ function adapted(profile: CandidateProfile, { change, name }: AppliedChange): Pr
   }
   if ((change.op === "set" || change.op === "remove") && change.unit.includes("/")) {
     return { ...change, unit: refByName(change.unit.replace(/\/\d+$/, "")) ?? `${change.unit} (${name})` };
+  }
+  if (change.op === "set" || change.op === "remove") {
+    const found = find(profile, change.unit);
+    if (found?.definition && !same(nameOf(found), name)) throw new Error(`the id "${change.unit}" is now "${nameOf(found)}"`);
   }
   return change;
 }

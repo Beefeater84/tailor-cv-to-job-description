@@ -26,7 +26,7 @@ import {
   updateProfile,
 } from "../storage/index.ts";
 import { GROUP, emptyRoot, exampleRoot, violationsOf } from "../storage/testing.ts";
-import { candidateAnswers, changeProfile, oldNumbersLeft } from "./changes.ts";
+import { candidateAnswers, changeProfile, oldNumbersLeft, replayChanges } from "./changes.ts";
 import type { ProfileChange } from "./changes.ts";
 import { computeFacts } from "./computed.ts";
 import { missingFacts } from "./missing.ts";
@@ -249,6 +249,18 @@ test("a source read again: the answers win, and what does not fit is named", (t)
   assert.ok(!existsSync(join(dir, "profile-changes.json")));
   restoreProfile(dir, forced.archived ?? "");
   assert.equal(profileOf(root).achievements?.[0]?.number, "14%");
+});
+
+test("a correction is not made on another unit that got the same id", (t) => {
+  const start = profileOf(exampleRoot(t));
+  const add = (result: string): ProfileChange => ({ op: "add", block: "achievements", value: { id: "ach-support-tickets", project: "prj-checkout", result }, origin: "candidate" });
+  const first = changeProfile(start, [add("Support tickets about payments fell")], "2026-12-01").profile;
+  const { applied } = changeProfile(first, [{ op: "set", unit: "ach-support-tickets", fields: { number: "300 a month" }, origin: "candidate" }], "2026-12-02");
+  const again = changeProfile(start, [add("Support tickets got a new form")], "2026-12-03").profile;
+  const { profile, lost } = replayChanges(again, applied);
+  assert.equal(profile.achievements?.find(({ id }) => id === "ach-support-tickets")?.number, null);
+  assert.match(lost[0]?.reason ?? "", /is now "Support tickets got a new form"/);
+  assert.equal(replayChanges(first, applied).lost.length, 0);
 });
 
 test("cv:read says which answers it would lose", async (t) => {
