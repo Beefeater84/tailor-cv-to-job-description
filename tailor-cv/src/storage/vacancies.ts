@@ -209,6 +209,15 @@ function reviewOfNewText(review: ReviewEntry[], reading: VacancyAnalysis): Revie
   });
 }
 
+/** The answers after a new reading of the same text: a question about what the page states now follows that reading. */
+function reviewOfSameText(review: ReviewEntry[], reading: VacancyAnalysis): ReviewEntry[] {
+  return review.map((entry) => {
+    if (entry.page_value === null) return entry;
+    const stated = statedValue(reading, entry.item);
+    return { ...entry, page_value: stated === undefined || sameValue(stated, entry.value) ? null : stated };
+  });
+}
+
 /** The answers inside a broken `analysis.json`, when they can still be read. */
 function salvagedReview(root: string, vacancyId: string, reading: VacancyAnalysis): ReviewEntry[] {
   try {
@@ -259,7 +268,7 @@ export function saveAnalysis(root: string, vacancyId: string, draft: unknown, op
   validateAnalysis(base, { vacancy });
 
   const earlier = broken ? salvagedReview(root, vacancyId, base) : (previous?.review ?? []);
-  const review = sameVacancy ? earlier : reviewOfNewText(earlier, base);
+  const review = sameVacancy ? reviewOfSameText(earlier, base) : reviewOfNewText(earlier, base);
   const dropped = review.filter(({ item, decision }) => valueOf(base, item) === undefined && decision !== "skipped");
   if (dropped.length > 0) {
     throw new ContractError(

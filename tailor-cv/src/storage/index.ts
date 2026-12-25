@@ -12,6 +12,7 @@ export {
   readRequirements,
   readVacancy,
 } from "./read.ts";
+export { matchChanges, requirementChanges } from "./changes.ts";
 export { currentInputs, hashOf, inputChanges, stepInputs } from "./inputs.ts";
 export type { CurrentInput, Step } from "./inputs.ts";
 export { addVacancy, answerVacancy, listVacancies, openVacancyItems, saveAnalysis } from "./vacancies.ts";
@@ -22,5 +23,5 @@ export { openGroupItems } from "./confirmation.ts";
 export type { OpenGroupItem } from "./confirmation.ts";
 export { analysisStatus, groupStatus, hasCv, openItems } from "./status.ts";
 export type { GroupStatus, OpenItems, StepStatus } from "./status.ts";
-export { archiveCv, confirmGroup, listHistory, recordProfileQuestions, refreshRequirements, saveCv, saveMatch, saveRequirements } from "./steps.ts";
+export { archiveCv, confirmGroup, listHistory, recordProfileQuestions, refreshRequirements, saveCv, saveMatch, saveRequirements, unplacedProblems } from "./steps.ts";
 export type { AskedProfileQuestion, GroupAnswer, SaveCvOptions, SaveMatchOptions } from "./steps.ts";

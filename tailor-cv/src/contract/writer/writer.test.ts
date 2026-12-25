@@ -257,6 +257,24 @@ test("the period of a single line is that of the units it names", () => {
   validateCv(cv, related);
 });
 
+test("a line can show an earlier role of a job, and the dates of a named job win over its projects", () => {
+  const cv = group("cv");
+  const line = cv.experience[1];
+  line.units = ["job-example-corp"];
+  line.period = { start: "2021-02", end: "2023-03" };
+  validateCv(cv, related);
+  line.period = { start: "2021-02", end: "2022" };
+  assert.deepEqual(violationsOf(() => validateCv(cv, related)), [
+    "/experience/1/period: the units of the line give 2021-02 to present, or the dates of its roles: 2023-04 to present, 2021-02 to 2023-03",
+  ]);
+  const profile = structuredClone(related.profile);
+  const project = profile.jobs?.[0]?.projects[0] ?? assert.fail();
+  project.period = { start: "2021", end: "2023" };
+  line.units = ["job-example-corp", project.id];
+  line.period = { start: "2021-02", end: "present" };
+  validateCv(cv, { ...related, profile });
+});
+
 test("a producer is strict, a consumer accepts any 1.x and unknown keys", () => {
   const cv = group("cv");
   cv.schema_version = "1.3";
