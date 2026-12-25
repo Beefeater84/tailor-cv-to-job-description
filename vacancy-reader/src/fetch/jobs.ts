@@ -128,6 +128,9 @@ function makeJobId(url: URL, now = new Date()): string {
   return `${date}-${time}-${site}-${randomBytes(2).toString("hex")}`;
 }
 
+/** The shape of the ids made by makeJobId. Such an id is one safe folder name: no separators, no `..` on its own. */
+export const JOB_ID_PATTERN = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})-([a-z0-9.-]+)-[0-9a-f]{4}$/;
+
 /** Creates the job folder with a fresh id and writes the initial queued status. */
 export async function createJob(url: URL, options: FetchOptions): Promise<JobStatus> {
   await mkdir(RUNS_DIR, { recursive: true });
@@ -188,7 +191,10 @@ export async function readStatus(id: string, runsDir: string = RUNS_DIR): Promis
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw error;
   }
-  return JSON.parse(text) as JobStatus;
+  const status = JSON.parse(text) as JobStatus | null;
+  // null means "no such job" to the callers, so a file that holds `null` must not look like one.
+  if (status === null) throw new Error("the file holds null instead of a job status");
+  return status;
 }
 
 function isPidAlive(pid: number): boolean {

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Vacancy reader runs</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="/assets/style.css">
+    <script type="module" src="/assets/index.js"></script>
+  </head>
+  <body>
+    <main>
+      <header class="page">
+        <h1>Vacancy reader runs</h1>
+        <span id="count" role="status"></span>
+        <p id="folder" class="path"></p>
+      </header>
+      <p id="connection" role="alert"></p>
+      <form id="controls" autocomplete="off">
+        <fieldset>
+          <legend>View</legend>
+          <label class="chip"><input type="radio" name="view" value="site"><span>By site</span></label>
+          <label class="chip"><input type="radio" name="view" value="flat"><span>Flat list</span></label>
+        </fieldset>
+        <fieldset>
+          <legend>Status</legend>
+          <div id="statuses"></div>
+        </fieldset>
+        <fieldset>
+          <legend>Rule</legend>
+          <label class="chip"><input type="checkbox" id="no-rule"><span>Sites without a rule</span></label>
+        </fieldset>
+      </form>
+      <div id="results"></div>
+      <div id="empty" hidden>
+        <p id="empty-text"></p>
+        <button id="clear" type="button">Clear filters</button>
+      </div>
+      <noscript>This page needs JavaScript.</noscript>
+    </main>
+  </body>
+</html>

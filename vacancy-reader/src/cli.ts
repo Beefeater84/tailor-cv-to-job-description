@@ -7,6 +7,8 @@ import { loadEnv } from "./fallback/index.ts";
 import { matchUrl } from "./match.ts";
 import { startFetchJob } from "./fetch/start.ts";
 import { formatDiff, listExamples, loadRule, noRuleMessage, runExample } from "./rules/index.ts";
+import { uiPort, uiRunsDir } from "./ui/options.ts";
+import { startUiServer } from "./ui/server.ts";
 
 const USAGE = `Usage:
   cli.ts fetch <url> [--wait-for <selector>] [--headed] [--timeout <seconds>]
@@ -14,7 +16,8 @@ const USAGE = `Usage:
   cli.ts jobs
   cli.ts match <url>
   cli.ts extract <job-id>
-  cli.ts rules:check <site>`;
+  cli.ts rules:check <site>
+  cli.ts ui [--port <port>] [--runs <folder>]`;
 
 /** Prints each example's output and its diff against expected.md; 0 when all examples of the site pass. */
 async function checkRules(site: string): Promise<number> {
@@ -61,6 +64,8 @@ async function main(argv: string[]): Promise<number> {
       "wait-for": { type: "string" },
       headed: { type: "boolean", default: false },
       timeout: { type: "string", default: "60" },
+      port: { type: "string" },
+      runs: { type: "string" },
       help: { type: "boolean", short: "h", default: false },
     },
   });
@@ -153,6 +158,15 @@ async function main(argv: string[]): Promise<number> {
         return 2;
       }
       return checkRules(arg);
+    }
+    case "ui": {
+      const port = uiPort(values.port);
+      const runsDir = await uiRunsDir(values.runs);
+      const { url } = await startUiServer(runsDir, port);
+      console.log(`Runs page: ${url}`);
+      console.log(`Runs folder: ${runsDir}`);
+      console.log("Press Ctrl+C to stop.");
+      return 0;
     }
     default:
       console.error(`Unknown command: ${command}\n${USAGE}`);
