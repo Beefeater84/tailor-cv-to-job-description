@@ -191,7 +191,9 @@ test("three vacancies go through every step; a fourth makes the CV stale", (t) =
   assert.throws(() => saveCv(root, id, CV), /wait for the candidate's answer/);
   assert.throws(() => answerVacancy(root, ORBIT, [], { rest: true }), /must give one/);
   answerVacancy(root, ORBIT, [{ item: "title", decision: "corrected", value: "Frontend Engineer" }], { rest: true });
-  for (const v of [NIMBUS, PAPERLANE]) answerVacancy(root, v, [], { rest: true });
+  answerVacancy(root, NIMBUS, [], { rest: true });
+  assert.throws(() => answerVacancy(root, PAPERLANE, [], { rest: true }), /extraction/);
+  answerVacancy(root, PAPERLANE, [{ item: "extraction", decision: "confirmed" }], { rest: true });
   // The title is part of the reading, so the merge is counted again. Nothing changes in it, and nothing is asked again.
   assert.equal(groupStatus(root, id).requirements.state, "stale");
   refreshRequirements(root, id);

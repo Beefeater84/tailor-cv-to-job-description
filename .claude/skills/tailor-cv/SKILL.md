@@ -76,7 +76,9 @@ Wait for the answer. Do not go on without it.
 | `vacancies` | For each vacancy id: `{ "item": "industry", "decision": "corrected", "value": "…" }`. An item is what the overview shows in backticks. `requirements/<id of the vacancy>` takes `must_have` or `nice_to_have`; `market_types` takes a list. |
 | `profile_questions` | One entry for every question you asked, also a skipped one: `decision` `answered` or `skipped`, `answer` in the candidate's words or `null`. Set `question` to what you asked. Take out those you did not ask. Your own questions need an `id` with the prefix `pq-`, a `unit` with a `field` of it, or `unit: null` with a block (`skills`, `achievements`, `jobs`, `projects`, `period_notes`, `languages`, `education`, `hobbies`) in `field`. |
 | `profile_changes` | The facts of the answers, see below. |
-| `rest` | `true` when the candidate agreed with everything else, only then. |
+| `rest` | `true` when the candidate agreed with everything else, only then. It does not cover `extraction`: a text read by a model needs its own answer from the candidate. |
+
+Leave `shown` as it is. When the command says that something has changed since the overview, run `group:overview` again, show the candidate what is different, and answer in the new file.
 
 **Changes of the profile.** Write what the candidate said, in English, no more and no better than they said it. `origin` is `candidate` for what they gave, `agent_confirmed` for your proposal they confirmed. Fields and their values: `contract/README.md`.
 

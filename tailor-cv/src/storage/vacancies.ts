@@ -292,7 +292,7 @@ export interface VacancyAnswer {
 export interface AnswerOptions {
   /** Defaults to the current time; its UTC day is the date of the answers. */
   now?: Date;
-  /** Settles every other open item: a value is confirmed as shown, a missing optional value is skipped. */
+  /** Settles every other open item: a value is confirmed as shown, a missing optional value is skipped. Never the text of the LLM fallback. */
   rest?: boolean;
 }
 
@@ -339,7 +339,7 @@ export function answerVacancy(root: string, vacancyId: string, answers: VacancyA
   const all = [...answers];
   if (options.rest) {
     for (const { item, reason, required } of openVacancyItems(vacancy, analysis)) {
-      if (answers.some((answer) => answer.item === item) || (reason === "missing" && required)) continue;
+      if (answers.some((answer) => answer.item === item) || (reason === "missing" && required) || reason === "extraction") continue;
       all.push({ item, decision: reason === "missing" ? "skipped" : "confirmed" });
     }
   }
@@ -367,6 +367,9 @@ export function answerVacancy(root: string, vacancyId: string, answers: VacancyA
     const again = decision === "confirmed" && before?.decision === "corrected";
     return { item, decision: again ? "corrected" : decision, value: kept, proposed, page_value: null, date };
   });
+  if (options.rest && openVacancyItems(vacancy, analysis).some(({ reason }) => reason === "extraction") && !answers.some(({ item }) => item === "extraction")) {
+    violations.push("/ (extraction): the text was read by a model: the candidate must say that it is the right vacancy, the rest does not cover it");
+  }
   if (options.rest && !analysis.title && !all.some(({ item }) => item === "title")) {
     violations.push("/ (title): the vacancy has no title, the candidate must give one");
   }

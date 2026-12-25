@@ -7,6 +7,7 @@
 // - one vacancy is merged without a model, with the ids it had;
 // - a fourth vacancy: only it is analysed, the other steps run again, the confirmation is asked once more;
 // - a plain "ok" needs no second match; answers are saved all or nothing;
+// - an ok covers what the overview showed, and never the text of the LLM fallback;
 // - a correction stays open until the match changes, also when the priority changes in the same answer;
 // - the writer gets everything the match names, and what is left out is said; --also adds it;
 // - a revision changes only the named places, and is refused when the CV has changed.
@@ -32,8 +33,9 @@ import {
   readProfile,
   readRequirements,
   saveAnalysis,
+  saveMatch,
 } from "../storage/index.ts";
-import { GROUP, KESTREL, NIMBUS, analysisDraft, exampleRoot, vacancy } from "../storage/testing.ts";
+import { GROUP, KESTREL, NIMBUS, PAPERLANE, analysisDraft, exampleRoot, vacancy } from "../storage/testing.ts";
 import type { Loose } from "../storage/testing.ts";
 import { CARDS_ROOT, cvCards, phraseLists, ruleCards, thresholds } from "./cards.ts";
 import {
@@ -207,6 +209,7 @@ async function withFour(root: string): Promise<void> {
   assert.equal(nextStep(root, GROUP).step, "confirmation");
 }
 
+const agreedTo = (root: string) => ({ shown: answersTemplate(root, GROUP).shown, ...agreed });
 const agreed = { group: [], vacancies: {}, profile_questions: [], profile_changes: [], rest: true };
 
 test("a fourth vacancy: the steps in order, one confirmation, and no model for the match after an ok", async (t) => {
@@ -219,7 +222,7 @@ test("a fourth vacancy: the steps in order, one confirmation, and no model for t
   const template = answersTemplate(root, GROUP);
   assert.ok(template.profile_questions.every((question: Loose) => question.decision === null));
 
-  answerGroup(root, GROUP, agreed);
+  answerGroup(root, GROUP, agreedTo(root));
   for (let i = 0; nextStep(root, GROUP).step !== "cv"; i++) {
     assert.ok(i < 3, nextStep(root, GROUP).why);
     const { step } = nextStep(root, GROUP);
@@ -241,13 +244,13 @@ test("answers are saved all or nothing, and the questions before the profile", a
   const change = { op: "add", block: "skills", value: { name: "Vitest", evidence: ["prj-checkout"] }, origin: "candidate" };
   // The last part is wrong: the profile has no such project.
   const wrong = { ...change, value: { name: "Vitest", evidence: ["prj-nowhere"] } };
-  assert.throws(() => answerGroup(root, GROUP, { ...agreed, profile_questions: [question], profile_changes: [wrong] }), /prj-nowhere/);
+  assert.throws(() => answerGroup(root, GROUP, { ...agreedTo(root), profile_questions: [question], profile_changes: [wrong] }), /prj-nowhere/);
   assert.equal(state(), before);
-  assert.throws(() => answerGroup(root, GROUP, { ...agreed, profile_questions: [{ ...question, decision: null }] }), /say answered or skipped/);
-  assert.throws(() => answerGroup(root, GROUP, { ...agreed, vacancies: { nowhere: [] } }), /not in the group/);
+  assert.throws(() => answerGroup(root, GROUP, { ...agreedTo(root), profile_questions: [{ ...question, decision: null }] }), /say answered or skipped/);
+  assert.throws(() => answerGroup(root, GROUP, { ...agreedTo(root), vacancies: { nowhere: [] } }), /not in the group/);
   assert.equal(state(), before);
 
-  const saved = answerGroup(root, GROUP, { ...agreed, profile_questions: [question], profile_changes: [change] });
+  const saved = answerGroup(root, GROUP, { ...agreedTo(root), profile_questions: [question], profile_changes: [change] });
   assert.deepEqual(saved.profile, ["added to skills: Vitest"]);
   assert.ok(readConfirmation(root, GROUP)?.profile_questions?.some(({ id, decision }) => id === "pq-kubernetes" && decision === "skipped"));
   assert.ok(!readdirSync(join(root, "work")).some((name) => name.startsWith("answers-")), "the rehearsal is cleaned up");
@@ -267,7 +270,7 @@ test("a correction is not dropped by a new priority in the same answer", async (
   const { members } = readRequirements(root, GROUP)?.requirements.find((entry) => entry.id === id) as GroupRequirements["requirements"][number];
   const before = readRequirements(root, GROUP)?.requirements.find((entry) => entry.id === id)?.priority;
   answerGroup(root, GROUP, {
-    ...agreed,
+    ...agreedTo(root),
     group: [{ item: `requirements/${id}`, decision: "corrected", answer: "I never ran an A/B test." }],
     vacancies: Object.fromEntries(members.map(({ vacancy_id, requirement_id }) => [vacancy_id, [{ item: `requirements/${requirement_id}`, decision: "corrected", value: before === "must_have" ? "nice_to_have" : "must_have" }]])),
   });
@@ -284,6 +287,30 @@ test("a correction is not dropped by a new priority in the same answer", async (
   answer(dir, match);
   await acceptMatch(root, dir);
   assert.equal(nextStep(root, GROUP).step, "cv");
+});
+
+test("an ok covers only what was shown", async (t) => {
+  const root = exampleRoot(t);
+  await withFour(root);
+  const old = agreedTo(root);
+  const match = loose(matchDraft(readMatch(root, GROUP) as GroupMatch));
+  Object.assign(match.matches.find((entry: Loose) => entry.requirement_id === "mreq-new-accessibility"), { status: "covered", units: ["prj-checkout"] });
+  saveMatch(root, GROUP, match);
+  assert.throws(() => answerGroup(root, GROUP, old), /has changed since that overview/);
+  assert.throws(() => answerGroup(root, GROUP, agreed), /\/shown/);
+  assert.equal(nextStep(root, GROUP).step, "confirmation");
+  answerGroup(root, GROUP, agreedTo(root));
+  assert.ok(!openItems(root, GROUP).group?.length);
+});
+
+test("an ok does not confirm a text that a model read", (t) => {
+  const root = exampleRoot(t);
+  const analysis = loose(readAnalysis(root, PAPERLANE));
+  analysis.review = analysis.review.filter(({ item }: Loose) => item !== "extraction");
+  writeFileSync(join(root, "vacancies", PAPERLANE, "analysis.json"), JSON.stringify(analysis));
+  assert.throws(() => answerGroup(root, GROUP, agreedTo(root)), /extraction.*the candidate must say/);
+  answerGroup(root, GROUP, { ...agreedTo(root), vacancies: { [PAPERLANE]: [{ item: "extraction", decision: "confirmed" }] } });
+  assert.equal(openItems(root, GROUP).vacancies.length, 0);
 });
 
 const refsIn = (value: unknown): Set<string> => new Set([...JSON.stringify(value).matchAll(/"ref":"([^"]+)"/g)].map(([, ref]) => ref as string));

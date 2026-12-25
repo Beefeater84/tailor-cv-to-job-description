@@ -104,11 +104,12 @@ An answer about the profile recorded later, when everything is answered, allows 
 
 | Key | Holds |
 |---|---|
+| `shown` | a hash of the items and values the overview showed, written by `group:overview`. When they have changed since, the answers are refused: the candidate has not seen the new ones. |
 | `group` | `[{ item, decision, answer }]`, as in `group:confirm` |
 | `vacancies` | for each vacancy id `[{ item, decision, value }]`, as in `vacancy:answer`. An answer about a problem of the group is also the answer about the problems it is made of. |
 | `profile_questions` | every question asked, with `decision` and `answer`, as in `group:asked` |
 | `profile_changes` | the facts of the answers: [Changes from the chat](README.md#changes-from-the-chat) |
-| `rest` | `true`: the candidate agreed with everything else as shown |
+| `rest` | `true`: the candidate agreed with everything else as shown. It never covers `extraction`, the text of the LLM fallback: that needs its own answer. |
 
 ## Tailored CV: `cv.json`
 

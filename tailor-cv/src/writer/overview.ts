@@ -5,6 +5,8 @@ import { missingFacts } from "../profile/missing.ts";
 import type { MissingFact, MissingFacts } from "../profile/missing.ts";
 import {
   StorageError,
+  groupItems,
+  hashOf,
   listGroups,
   openItems,
   readAnalysis,
@@ -168,9 +170,23 @@ export function groupOverview(root: string, groupId: string, now?: Date): string
   ].join("\n");
 }
 
+/** Hash of everything the overview asks to confirm: answers to another version of it are not answers to this one. */
+export function shownHash(root: string, groupId: string): string {
+  const { requirements, match } = material(root, groupId);
+  const vacancies = (readGroup(root, groupId)?.vacancy_ids ?? []).map((id) => {
+    const analysis = readAnalysis(root, id);
+    const { title, company, seniority, company_context, industry, market_types, problems } = analysis ?? {};
+    const priorities = analysis?.requirements.map((entry) => [entry.id, entry.text, entry.priority]);
+    const waits = openItems(root, groupId).vacancies.find(({ vacancy_id }) => vacancy_id === id)?.items ?? [];
+    return { id, title, company, seniority, company_context, industry, market_types, problems, priorities, waits };
+  });
+  return hashOf({ group: groupItems(requirements, match).map(({ item, sha256 }) => [item, sha256]), vacancies });
+}
+
 /** The answers file with every question about the profile in it; the agent fills it in. */
 export function answersTemplate(root: string, groupId: string, now?: Date): Omit<GroupAnswers, "profile_questions"> & { profile_questions: object[] } {
   return {
+    shown: shownHash(root, groupId),
     group: [],
     vacancies: Object.fromEntries((readGroup(root, groupId)?.vacancy_ids ?? []).map((id) => [id, []])),
     profile_questions: groupMissingFacts(root, groupId, now).facts.map(({ id, unit, field, requirement_id, period, question }) => ({

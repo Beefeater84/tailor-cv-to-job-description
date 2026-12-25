@@ -21,7 +21,7 @@ export { addVacancy, answerVacancy, listVacancies, openVacancyItems, saveAnalysi
 export type { AddedVacancy, AnswerOptions, OpenVacancyItem, SaveOptions, VacancyAnswer } from "./vacancies.ts";
 export { addToGroup, createGroup, deleteGroup, listGroups, removeFromGroup, renameGroup } from "./groups.ts";
 export type { ChangeOptions, ListedGroup } from "./groups.ts";
-export { openGroupItems } from "./confirmation.ts";
+export { groupItems, openGroupItems } from "./confirmation.ts";
 export type { OpenGroupItem } from "./confirmation.ts";
 export { analysisStatus, groupStatus, hasCv, openItems } from "./status.ts";
 export type { GroupStatus, OpenItems, StepStatus } from "./status.ts";

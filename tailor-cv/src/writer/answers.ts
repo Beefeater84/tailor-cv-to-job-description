@@ -7,6 +7,7 @@ import { ContractError } from "../contract/index.ts";
 import { describeChange, oldNumbersLeft } from "../profile/changes.ts";
 import type { ProfileChange } from "../profile/changes.ts";
 import {
+  StorageError,
   answerVacancy,
   confirmGroup,
   openItems,
@@ -16,9 +17,11 @@ import {
   updateProfile,
 } from "../storage/index.ts";
 import type { AskedProfileQuestion, GroupAnswer, VacancyAnswer } from "../storage/index.ts";
-import { groupMissingFacts } from "./overview.ts";
+import { groupMissingFacts, shownHash } from "./overview.ts";
 
 export interface GroupAnswers {
+  /** From the file of `group:overview`: which version of the items the candidate saw. */
+  shown: string;
   group: GroupAnswer[];
   /** By vacancy id. */
   vacancies: Record<string, VacancyAnswer[]>;
@@ -40,11 +43,12 @@ export interface SavedAnswers {
 }
 
 function checkShape(value: unknown): GroupAnswers {
-  const { group, vacancies, profile_questions, profile_changes, rest, ...unknown } = (value ?? {}) as Partial<Record<keyof GroupAnswers, unknown>>;
+  const { shown, group, vacancies, profile_questions, profile_changes, rest, ...unknown } = (value ?? {}) as Partial<Record<keyof GroupAnswers, unknown>>;
   const violations = [
     ...Object.keys(unknown).map((key) => `/: unknown key "${key}"`),
     ...Object.entries({ group, profile_questions, profile_changes }).flatMap(([key, list]) => (Array.isArray(list) ? [] : [`/${key}: must be a list`])),
     ...(vacancies !== null && typeof vacancies === "object" && Object.values(vacancies).every(Array.isArray) ? [] : ["/vacancies: must have a list for each vacancy id"]),
+    ...(typeof shown === "string" ? [] : ["/shown: must be the value group:overview wrote, answer in its file"]),
     ...(typeof rest === "boolean" ? [] : ["/rest: must be true or false"]),
     ...(Array.isArray(profile_questions) ? profile_questions : []).flatMap((question: { decision?: unknown } | null, i) =>
       question?.decision === "answered" || question?.decision === "skipped" ? [] : [`/profile_questions/${i}/decision: say answered or skipped, or take the question out when it was not asked`],
@@ -87,6 +91,9 @@ export function answerGroup(root: string, groupId: string, value: unknown, { now
   const vacancyIds = readGroup(root, groupId)?.vacancy_ids ?? [];
   const strangers = Object.keys(answers.vacancies).filter((id) => !vacancyIds.includes(id));
   if (strangers.length > 0) throw new ContractError("Answers of the candidate", strangers.map((id) => `/vacancies: "${id}" is not in the group`));
+  if (answers.shown !== shownHash(root, groupId)) {
+    throw new StorageError("not_ready", "What the candidate saw has changed since that overview: run group:overview again, show what is new or different, and answer in the new file");
+  }
   const suggested = groupMissingFacts(root, groupId, now).facts;
 
   mkdirSync(join(root, "work"), { recursive: true });
