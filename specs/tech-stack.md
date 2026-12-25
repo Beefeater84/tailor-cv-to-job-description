@@ -68,7 +68,7 @@ npm run lint
 npm test
 ```
 
-The writer module `tailor-cv/` has the same checks. `npm test` checks the contracts on their examples, the storage of `data/`, the changes of the profile, the writer's steps, the validator and the humanizer in temporary folders with the example data as the agent, and runs the CV reader on a synthetic index CV and on PDFs of invented candidates with a stored agent answer, offline.
+The writer module `tailor-cv/` has the same checks. `npm test` checks the contracts on their examples, the storage of `data/`, the changes of the profile, the writer's steps, the validator, the humanizer and the groups page over HTTP in temporary folders with the example data as the agent, and runs the CV reader on a synthetic index CV and on PDFs of invented candidates with a stored agent answer, offline.
 
 ```bash
 cd tailor-cv && npm ci

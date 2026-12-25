@@ -43,6 +43,7 @@
     "profile:update": "tsx src/cli.ts profile:update",
     "profile:history": "tsx src/cli.ts profile:history",
     "profile:restore": "tsx src/cli.ts profile:restore",
+    "ui": "tsx src/cli.ts ui",
     "test": "tsx --test \"src/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "lint": "eslint ."

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Vacancy groups</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="/assets/style.css">
+    <script type="module" src="/assets/page.js"></script>
+  </head>
+  <body>
+    <aside>
+      <h1>Vacancy groups</h1>
+      <nav aria-label="Groups"><ul id="groups"></ul></nav>
+      <form id="create" autocomplete="off">
+        <label for="new-name">New group</label>
+        <div class="row">
+          <input id="new-name" maxlength="200" required placeholder="Senior Frontend">
+          <button>Create</button>
+        </div>
+      </form>
+      <p id="root" class="note path"></p>
+    </aside>
+    <main>
+      <p id="message" role="alert" hidden></p>
+      <p id="start">Choose a group, or create one.</p>
+      <div id="group" hidden>
+        <header>
+          <h2 id="name"></h2>
+          <button id="rename" type="button">Rename</button>
+          <form id="rename-form" class="row" autocomplete="off" hidden>
+            <input id="rename-name" maxlength="200" required aria-label="Name of the group">
+            <button>Save</button>
+            <button id="rename-cancel" type="button">Cancel</button>
+          </form>
+        </header>
+
+        <section id="next" class="panel">
+          <div>
+            <strong id="next-title"></strong>
+            <p id="next-why" class="note"></p>
+          </div>
+          <button id="run" class="primary" type="button">Open Claude Code</button>
+          <p id="run-result" role="status" hidden></p>
+        </section>
+
+        <section>
+          <h3>Vacancies</h3>
+          <ul id="vacancies" class="list"></ul>
+          <details id="add">
+            <summary>Add vacancies</summary>
+            <form id="add-saved" class="row">
+              <select id="saved" aria-label="Saved vacancy"></select>
+              <button>Add saved</button>
+            </form>
+            <form id="add-urls">
+              <label for="urls">New ones by address, one per line. Claude Code reads the pages and adds them.</label>
+              <textarea id="urls" rows="3" required placeholder="https://…"></textarea>
+              <button>Add with Claude Code</button>
+            </form>
+          </details>
+        </section>
+
+        <section>
+          <h3>Requirements <span id="requirements-badges"></span></h3>
+          <p id="requirements-note" class="note"></p>
+          <ul id="requirements" class="list"></ul>
+        </section>
+
+        <section id="cv-section">
+          <h3>CV <span id="cv-badges"></span></h3>
+          <p id="cv-note" class="note"></p>
+          <div id="report"></div>
+          <p id="pdf-link"></p>
+          <iframe id="pdf" title="The CV as a PDF" hidden></iframe>
+          <details id="cv-text-box"><summary>Text of the CV</summary><div id="cv-text"></div></details>
+        </section>
+      </div>
+      <noscript>This page needs JavaScript.</noscript>
+    </main>
+  </body>
+</html>

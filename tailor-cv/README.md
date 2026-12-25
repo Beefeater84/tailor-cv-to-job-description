@@ -13,6 +13,7 @@ The writer stage of the pipeline (epic "Tailored CV and cover letter writer" (#4
 - **Agent step** (available now): the way the code hands a task to the connected agent and checks the result, for the PDF reader and the writer steps. See [`src/agent-step/README.md`](src/agent-step/README.md).
 - **Writer steps** (available now): analysis, merge, match and writing of the CV, with one confirmation by the candidate between them. See [Writing a CV](#writing-a-cv).
 - **Validator and humanizer** (available now): the check of the CV against the profile and the rules, with a score, and the edits that take out the signs of AI writing. See [Checking a CV](#checking-a-cv).
+- **Groups page** (available now): the groups, their requirements and CVs in the browser. See [Groups page](#groups-page).
 - **Profile from the chat** (available now): the candidate's answers and corrections go into the profile, with a history. See [Changing the profile](#changing-the-profile).
 - **Style** (in progress): rules for how a text sounds, used by the humanizer to remove the signs of AI writing. Independent of the CV, to be moved out and reused in other projects. See [`style/README.md`](style/README.md). Research: "best practices for a tailored CV and cover letter, and the data they need" (#29).
 
@@ -31,6 +32,7 @@ The module name `tailor-cv/` answers the module name question of the writer desi
 | `src/validator/` | The checks of every rule (`rules.ts`), whether the facts are backed (`facts.ts`), the score (`evaluate.ts`), what is repaired next (`repairs.ts`), and the steps of the judge and the humanizer. |
 | `src/text/` | Numbers in a text, for the validator and the humanizer. |
 | `src/humanizer/` | The task and the check of the humanizer: texts and style only, to be moved out together with `style/`. |
+| `src/ui/` | The groups page: the server, what it shows (`view.ts`), the start of Claude Code (`launch.ts`), the browser files (`public/`). |
 | `src/commands/`, `src/cli.ts` | The command line, one file per command. |
 
 No code calls an LLM: the connected agent runs the LLM steps, the code checks and saves what it gives. The checks of the module are listed in `specs/tech-stack.md`.
@@ -120,6 +122,18 @@ cv.json -> check -> [rewrite, check] x2 -> [humanize, check] x2 -> CV.pdf -> che
 **Size.** For the invented example the first check is about 11,000 tokens to read (estimate) and about 60 verdicts to write; after an edit of one bullet, about 15.
 
 The report: [`contract/writer.md`](contract/writer.md#report-reportjson).
+
+## Groups page
+
+```bash
+npm run ui        # http://127.0.0.1:4781/, or --port <port>; stop with Ctrl+C
+```
+
+The groups are on the left. A group shows what it needs next, its vacancies, the merged requirements ("2 of 3", must-have or not, whether the profile has them, the words of the vacancies) and its CV with the PDF, the score and the open questions. What is out of date is marked and stays visible.
+
+- **Change a group:** create, rename, add a saved vacancy, remove one. Deleting is a command: `group:delete`.
+- **Open Claude Code** opens a terminal window that runs the skill `tailor-cv` for the group, under your subscription. It asks its questions and for permissions there; the page follows the files. New vacancies by address go the same way. Outside Windows the page shows the command to run.
+- The page is for this computer only and calls no model. Why it works this way: `specs/decisions/60-groups-page-and-start-of-the-agent.md`.
 
 ## Changing the profile
 
