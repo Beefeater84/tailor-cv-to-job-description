@@ -161,3 +161,9 @@ export function printRequirements({ requirements, vacancy_count }: GroupRequirem
     console.log(`${count} of ${vacancy_count}  ${priority.padEnd(12)}  must-have in ${must_have_count}  ${id}  ${text}`);
   }
 }
+
+/** Prints where the profile still has a number that a correction replaced. */
+export function printOldNumbers(lines: string[]): void {
+  if (lines.length === 0) return;
+  console.log(`Check these, and correct them with profile:update when they say the same thing:\n${lines.map((line) => `- ${line}`).join("\n")}`);
+}

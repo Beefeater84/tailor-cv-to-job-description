@@ -4,6 +4,7 @@
 // - every wrong change is listed and nothing is written;
 // - earlier versions are kept and come back, also after a restore;
 // - a source CV read again: the answers win, what no longer fits is named, nothing is lost silently;
+// - a corrected number that stands in another unit too is named;
 // - computed facts: years, gaps, the order of the jobs;
 // - the questions for missing facts come from the blocks of profile-data.md and from the match, once.
 import assert from "node:assert/strict";
@@ -25,7 +26,7 @@ import {
   updateProfile,
 } from "../storage/index.ts";
 import { GROUP, emptyRoot, exampleRoot, violationsOf } from "../storage/testing.ts";
-import { candidateAnswers, changeProfile } from "./changes.ts";
+import { candidateAnswers, changeProfile, oldNumbersLeft } from "./changes.ts";
 import type { ProfileChange } from "./changes.ts";
 import { computeFacts } from "./computed.ts";
 import { missingFacts } from "./missing.ts";
@@ -133,6 +134,17 @@ test("paths count in the profile before the changes", (t) => {
   );
   assert.equal(profile.languages?.[0]?.name, languages[1]?.name);
   assert.equal(profile.languages?.[0]?.level, "C2");
+});
+
+test("a corrected number that another unit still has is named", (t) => {
+  const add = (id: string, result: string): ProfileChange => ({ op: "add", block: "achievements", value: { id, project: "prj-checkout", result }, origin: "candidate" });
+  const { profile } = changeProfile(
+    profileOf(exampleRoot(t)),
+    [add("ach-short", "Saved 210,000 EUR in 3 months"), add("ach-long", "The new check saved 210,000 EUR"), add("ach-other", "Saved 2,100 EUR")],
+    "2026-12-01",
+  );
+  const next = changeProfile(profile, [{ op: "set", unit: "ach-short", fields: { result: "Saved 230,000 EUR in 3 months" }, origin: "candidate" }], "2026-12-02");
+  assert.deepEqual(oldNumbersLeft(next.profile, next.applied), ["ach-long still says 210,000, which the change of ach-short replaced"]);
 });
 
 test("a job without named projects gets one, for its achievements", (t) => {

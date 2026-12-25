@@ -312,3 +312,37 @@ export function describeChange({ change, name, before }: AppliedChange): string 
   const fields = Object.entries(change.fields).map(([field, value]) => `${field}: ${show(before?.[field])} -> ${show(value)}`);
   return `${name ?? change.unit}: ${fields.join("; ")}`;
 }
+
+const numbersIn = (value: unknown): string[] => (JSON.stringify(value) ?? "").match(/\d+(?:[.,\u00a0 ]\d{3})+|\d{2,}(?:[.,]\d+)?|\d[.,]\d+/g) ?? [];
+
+/**
+ * Units that still have a number a correction took out of another unit: an index CV often says one result twice, and a
+ * CV with the old and the new number contradicts itself. One line each, for the agent to check.
+ */
+export function oldNumbersLeft(profile: CandidateProfile, applied: AppliedChange[]): string[] {
+  const units: { ref: string; text: string }[] = [
+    ...(profile.achievements ?? []).map(({ id, result, number, number_context, measure, own_part, how }) => ({
+      ref: id,
+      text: JSON.stringify([result, number, number_context, measure, own_part, how]),
+    })),
+    ...(profile.jobs ?? []).flatMap(({ id, roles, projects }) => [
+      { ref: id, text: JSON.stringify(roles.map(({ title, description, duties }) => [title, description, duties])) },
+      ...projects.map((project) => ({ ref: project.id, text: JSON.stringify([project.name, project.context]) })),
+    ]),
+    ...(profile.projects ?? []).map(({ id, name, context, result }) => ({ ref: id, text: JSON.stringify([name, context, result]) })),
+  ];
+  const found = new Set<string>();
+  for (const { change, before } of applied) {
+    if (change.op !== "set" || !before) continue;
+    // The dates of periods and roles are no results.
+    const old = Object.entries(before).filter(([field]) => !["origin", "period", "roles"].includes(field)).map(([, value]) => value);
+    const now = numbersIn(change.fields);
+    for (const number of new Set(numbersIn(old))) {
+      if (now.includes(number)) continue;
+      for (const { ref, text } of units) {
+        if (ref !== change.unit && numbersIn(text).includes(number)) found.add(`${ref} still says ${number}, which the change of ${change.unit} replaced`);
+      }
+    }
+  }
+  return [...found];
+}
