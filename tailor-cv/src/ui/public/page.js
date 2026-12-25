@@ -115,9 +115,9 @@ function drawVacancies({ id: groupId, vacancies }) {
       remove.type = "button";
       keyed(remove, `remove:${id}`);
       remove.setAttribute("aria-label", `Remove ${title ?? id} from the group`);
-      remove.addEventListener("click", () => void act(() => ask(`/api/groups/${groupId}/remove`, { ids: [id] })));
-      const state = error ? badge(error, "bad") : analysis === "current" ? null : badge(analysis === "missing" ? "not read yet" : analysis, "warn");
-      return el("li", "item", el("div", "", externalLink(title ?? "Title unknown", url), el("span", "note", ` ${company ?? "company unknown"} `), state), remove);
+      remove.addEventListener("click", () => void busy([remove], () => ask(`/api/groups/${groupId}/remove`, { ids: [id] })));
+      const state = error ? badge(error, "bad") : ["current", "unknown"].includes(analysis) ? null : badge(analysis === "missing" ? "not read yet" : analysis, "warn");
+      return el("li", "item", el("div", "", keyed(externalLink(title ?? "Title unknown", url), `vacancy:${id}`), el("span", "note", ` ${company ?? "company unknown"} `), state), remove);
     }),
   );
   if (vacancies.length === 0) byId("vacancies").append(el("li", "note", "No vacancies yet."));
@@ -150,9 +150,9 @@ function drawRequirements({ requirements, vacancies, broken }) {
     note.textContent = broken.requirements ? `requirements.json cannot be read: ${broken.requirements}` : vacancies.length > 0 ? "They are merged when Claude Code runs." : "Add vacancies first.";
     return byId("requirements").replaceChildren();
   }
-  const stale = requirements.state !== "current";
-  badges.replaceChildren(...(stale ? [badge("stale", "warn")] : []));
-  note.textContent = stale ? `Counted over the ${requirements.vacancy_count} vacancies before the change. The group has ${vacancies.length} now.` : requirements.match === "current" ? "" : "The comparison with your profile is out of date.";
+  const { state } = requirements;
+  badges.replaceChildren(...(state === "current" ? [] : [badge(state, "warn")]));
+  note.textContent = state === "unknown" ? "Nobody can say whether they are up to date: see the error above." : state !== "current" ? `Counted over the ${requirements.vacancy_count} vacancies before the change. The group has ${vacancies.length} now.` : requirements.match === "current" ? "" : "The comparison with your profile is out of date.";
   byId("requirements").replaceChildren(...requirements.list.map((entry) => requirementItem(entry, requirements.vacancy_count)));
 }
 
@@ -196,7 +196,7 @@ function reportParts({ state, scores, preliminary, unbacked, fails, questions })
   /** @param {{ quote?: string | null, reason: string | null }} entry */
   const line = ({ quote, reason }) => [quote && `“${quote}”`, reason].filter(Boolean).join(" ");
   return [
-    state === "current" ? null : el("p", "note", "The check is about an earlier version of the CV or its files."),
+    ["current", "unknown"].includes(state) ? null : el("p", "note", "The check is about an earlier version of the CV or its files."),
     el("p", "", `Score by the CV rules: ${scores.cv ?? "none"}, by style: ${scores.style ?? "none"}. `, el("span", "note", `It compares versions of this CV and says nothing about your chances.${preliminary ? " Some checks need the PDF." : ""}`)),
     list("Says more than your profile", unbacked.map(line)),
     list("Breaks a rule", fails.map((entry) => `${entry.title}: ${line(entry)}`)),
@@ -210,7 +210,7 @@ const VERDICTS = /** @type {Record<string, [string, string]>} */ ({ passed: ["pa
 function drawCv({ id, cv, report, pdf, broken }) {
   const [text, tone] = report && report.state === "current" ? (VERDICTS[report.verdict] ?? ["", ""]) : ["not checked", "warn"];
   byId("cv-badges").replaceChildren(...(cv ? [cv.state === "current" ? badge("current", "good") : badge(cv.state, "warn"), badge(text, tone)] : []));
-  byId("cv-note").textContent = broken.cv ? `cv.json cannot be read: ${broken.cv}` : !cv ? "There is no CV of this group yet." : cv.state === "current" ? `Written ${new Date(cv.created_at).toLocaleString()}` : `Written ${new Date(cv.created_at).toLocaleString()}. Out of date: ${cv.reasons.join("; ")}.`;
+  byId("cv-note").textContent = broken.cv ? `cv.json cannot be read: ${broken.cv}` : !cv ? "There is no CV of this group yet." : cv.state === "current" ? `Written ${new Date(cv.created_at).toLocaleString()}` : `Written ${new Date(cv.created_at).toLocaleString()}. ${cv.state === "unknown" ? "Nobody can say whether it is up to date: see the error above." : `Out of date: ${cv.reasons.join("; ")}.`}`;
   byId("report").replaceChildren(...(cv && report ? reportParts(report) : []));
   byId("cv-text").replaceChildren(...(cv ? cvText(cv.content) : []));
   byId("cv-text-box").hidden = !cv;
@@ -223,6 +223,7 @@ function drawCv({ id, cv, report, pdf, broken }) {
   if (frame.hidden) frame.removeAttribute("src");
   else if (frame.getAttribute("src") !== address) frame.src = address;
   const link = el("a", "", pdf?.current ? "Open the PDF" : "Open the PDF of an earlier version");
+  keyed(link, "pdf");
   link.href = address;
   link.target = "_blank";
   byId("pdf-link").replaceChildren(...(pdf ? [link, ...(pdf.current ? [] : [" ", badge("not this CV, do not send it", "bad")])] : []));
@@ -248,6 +249,8 @@ function drawGroup(group, saved) {
   if (!group) return void (document.title = "Vacancy groups");
   const { id, name, next, error, vacancies, requirements, cv, report, pdf, broken } = group;
   redraw("head", [id, name, next, error], () => drawHead(group));
+  for (const section of document.querySelectorAll("#group section:not(#next)")) /** @type {HTMLElement} */ (section).hidden = group.unreadable;
+  if (group.unreadable) return;
   redraw("vacancies", [id, vacancies], () => drawVacancies(group), "vacancies-title");
   redraw("requirements", [id, requirements, broken, vacancies.length], () => drawRequirements(group));
   redraw("cv", [id, cv, report, pdf, broken], () => drawCv(group));

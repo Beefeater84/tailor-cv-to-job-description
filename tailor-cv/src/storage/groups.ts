@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { WRITER_VERSION, normalizeSpace, validateGroup } from "../contract/index.ts";
 import type { VacancyGroup } from "../contract/index.ts";
-import { StorageError, groupDir, isBroken, isSafeId, listIds, retryLocked, slug, writeJson } from "./files.ts";
+import { StorageError, groupDir, isSafeId, listIds, retryLocked, slug, writeJson } from "./files.ts";
 import { requireGroup, requireVacancy } from "./read.ts";
 
 /** Options of the functions that change a group. */
@@ -35,8 +35,8 @@ export function listGroups(root: string): ListedGroup[] {
       try {
         return { id, group: requireGroup(root, id), error: null };
       } catch (error) {
-        if (isBroken(error)) return { id, group: null, error: error.message };
-        throw error;
+        // Also a locked file: one group must not take the others from the list.
+        return { id, group: null, error: error instanceof Error ? error.message : String(error) };
       }
     })
     .sort((a, b) => Number(!a.group) - Number(!b.group) || (a.group?.name ?? a.id).localeCompare(b.group?.name ?? b.id, "en"));

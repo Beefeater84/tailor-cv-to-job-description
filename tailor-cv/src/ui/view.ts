@@ -5,18 +5,21 @@ import { join } from "node:path";
 import { profileUnits } from "../contract/index.ts";
 import type { CheckResult, CvDraft, GroupMatch, Priority } from "../contract/index.ts";
 import { cvDraft } from "../contract/index.ts";
-import { groupDir } from "../storage/files.ts";
+import { groupDir, isBroken } from "../storage/files.ts";
 import { StorageError, groupStatus, listGroups, listVacancies, readAnalysis, readCv, readMatch, readPdfReport, readProfile, readReport, readRequirements, readVacancy } from "../storage/index.ts";
 import type { GroupStatus, StepStatus } from "../storage/index.ts";
 import { requireGroup } from "../storage/read.ts";
 import { nextStep } from "../writer/index.ts";
 import type { NextStep } from "../writer/index.ts";
 
+/** "unknown": something else in the group cannot be read, so nobody can say. */
+export type State = StepStatus["state"] | "unknown";
+
 export interface GroupEntry {
   id: string;
   name: string;
   vacancies: number;
-  cv: StepStatus["state"];
+  cv: State;
   next: NextStep["step"] | null;
   /** Why the group cannot be shown. */
   error: string | null;
@@ -58,19 +61,30 @@ export interface GroupView {
   id: string;
   name: string;
   next: Pick<NextStep, "step" | "why"> | null;
+  /** group.json itself cannot be read: nothing below is known. */
+  unreadable: boolean;
   /** What stops the next step, for example a broken file; the rest is still shown. */
   error: string | null;
   /** Files that are there and cannot be read: not the same as missing. */
   broken: { requirements: string | null; cv: string | null };
-  vacancies: (VacancyEntry & { analysis: StepStatus["state"] })[];
-  requirements: { state: StepStatus["state"]; match: StepStatus["state"]; vacancy_count: number; list: RequirementEntry[] } | null;
-  cv: { state: StepStatus["state"]; reasons: string[]; created_at: string; content: CvDraft } | null;
-  report: (ReportView & { state: StepStatus["state"] }) | null;
+  vacancies: (VacancyEntry & { analysis: State })[];
+  requirements: { state: State; match: State; vacancy_count: number; list: RequirementEntry[] } | null;
+  cv: { state: State; reasons: string[]; created_at: string; content: CvDraft } | null;
+  report: (ReportView & { state: State }) | null;
   /** `current`: the file is a print of this cv.json. `version` changes with the file. */
   pdf: { current: boolean; version: string } | null;
 }
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+const logged = new Set<string>();
+
+/** An error nobody planned for goes to the window of the server too, once: the page asks every two seconds. */
+function logOnce(error: unknown): void {
+  if (isBroken(error) || error instanceof StorageError || logged.has(messageOf(error))) return;
+  logged.add(messageOf(error));
+  console.error(error);
+}
 
 /**
  * A value of `data/`, or null with the reason. Any reason: a broken, a locked or a missing file of one group must not
@@ -80,6 +94,7 @@ function attempt<T>(read: () => T): { value: T; error: null } | { value: null; e
   try {
     return { value: read(), error: null };
   } catch (error) {
+    logOnce(error);
     return { value: null, error: messageOf(error) };
   }
 }
@@ -89,7 +104,7 @@ export function groupEntries(root: string): GroupEntry[] {
     if (!group) return { id, name: id, vacancies: 0, cv: "missing", next: null, error };
     const next = attempt(() => nextStep(root, id));
     const status = attempt(() => groupStatus(root, id));
-    return { id, name: group.name, vacancies: group.vacancy_ids?.length ?? 0, cv: status.value?.cv.state ?? "broken", next: next.value?.step ?? null, error: next.error ?? status.error };
+    return { id, name: group.name, vacancies: group.vacancy_ids?.length ?? 0, cv: status.value?.cv.state ?? "unknown", next: next.value?.step ?? null, error: next.error ?? status.error };
   });
 }
 
@@ -126,8 +141,8 @@ function requirementsView(root: string, groupId: string, status: GroupStatus | n
     vacancies.set(id, { name: company ?? title ?? id, quotes: new Map(analysis?.requirements.map((entry) => [entry.id, entry])) });
   }
   return {
-    state: status?.requirements.state ?? "broken",
-    match: status?.match.state ?? "broken",
+    state: status?.requirements.state ?? "unknown",
+    match: status?.match.state ?? "unknown",
     vacancy_count: requirements.vacancy_count,
     list: requirements.requirements.map(({ id, text, priority, vacancy_count: count, must_have_count, members }): RequirementEntry => {
       const found = match?.matches.find(({ requirement_id }) => requirement_id === id);
@@ -173,7 +188,7 @@ export function groupView(root: string, groupId: string): GroupView {
   // A broken group is shown as such; one that does not exist is an error.
   if (!existsSync(join(groupDir(root, groupId), "group.json"))) throw new StorageError("not_found", `Group not found: ${groupId}`);
   const { value: group, error } = attempt(() => requireGroup(root, groupId));
-  if (!group) return { id: groupId, name: groupId, next: null, error, broken: { requirements: null, cv: null }, vacancies: [], requirements: null, cv: null, report: null, pdf: null };
+  if (!group) return { id: groupId, name: groupId, next: null, unreadable: true, error, broken: { requirements: null, cv: null }, vacancies: [], requirements: null, cv: null, report: null, pdf: null };
   const status = attempt(() => groupStatus(root, groupId));
   const next = attempt(() => nextStep(root, groupId));
   const { value: cv, error: brokenCv } = attempt(() => readCv(root, groupId));
@@ -183,15 +198,16 @@ export function groupView(root: string, groupId: string): GroupView {
     id: groupId,
     name: group.name,
     next: next.value && { step: next.value.step, why: next.value.why },
+    unreadable: false,
     error: next.error ?? status.error,
     broken: { requirements: attempt(() => readRequirements(root, groupId)).error, cv: brokenCv },
     vacancies: (group.vacancy_ids ?? []).map((id) => ({
       ...vacancyEntry(root, id),
-      analysis: status.value?.analyses.find(({ vacancy_id }) => vacancy_id === id)?.state ?? "broken",
+      analysis: status.value?.analyses.find(({ vacancy_id }) => vacancy_id === id)?.state ?? "unknown",
     })),
     requirements: requirementsView(root, groupId, status.value),
-    cv: cv && { state: status.value?.cv.state ?? "broken", reasons: status.value?.cv.reasons ?? [], created_at: cv.created_at, content: cvDraft(cv) },
-    report: report && { ...report, state: status.value?.report.state ?? "broken" },
+    cv: cv && { state: status.value?.cv.state ?? "unknown", reasons: status.value?.cv.reasons ?? [], created_at: cv.created_at, content: cvDraft(cv) },
+    report: report && { ...report, state: status.value?.report.state ?? "unknown" },
     pdf: existsSync(join(groupDir(root, groupId), "CV.pdf")) ? { current: pdf !== null, version: pdf?.pdf.sha256 ?? "old" } : null,
   };
 }

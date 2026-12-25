@@ -186,6 +186,7 @@ test("a group that does not fit its files leaves the others alone", async (t) =>
       mkdirSync(join(root, "groups", GROUP, "cv.json"));
     },
   ];
+  t.mock.method(console, "error", () => {});
   for (const change of spoil) {
     const root = exampleRoot(t);
     const { get, post } = await page(t, root);
@@ -196,6 +197,23 @@ test("a group that does not fit its files leaves the others alone", async (t) =>
     const group = await get(`api/groups/${GROUP}`);
     assert.ok(group.error && group.vacancies.length > 0);
   }
+});
+
+test("a group whose own file cannot be read, and states nobody can tell", async (t) => {
+  const log = t.mock.method(console, "error", () => {});
+  const root = exampleRoot(t);
+  const { get } = await page(t, root);
+  mkdirSync(join(root, "groups", "locked", "group.json"), { recursive: true });
+  const { groups } = await get("api/groups");
+  assert.deepEqual(groups.map(({ id, error }: Loose) => [id, error === null]), [[GROUP, true], ["locked", false]]);
+  await get("api/groups/locked");
+  await get("api/groups/locked");
+  // Once at most: another test of this process may have logged the same text.
+  assert.equal((await get("api/groups/locked")).unreadable, true);
+  assert.ok(log.mock.callCount() <= 1);
+  rmSync(join(root, "vacancies", NIMBUS, "vacancy.json"));
+  const group = await get(`api/groups/${GROUP}`);
+  assert.deepEqual([group.unreadable, group.cv.state, group.requirements.state, group.vacancies.map(({ analysis }: Loose) => analysis)], [false, "unknown", "unknown", ["unknown", "unknown", "unknown"]]);
 });
 
 test("the port 80 is not in the Host of a browser", () => {
