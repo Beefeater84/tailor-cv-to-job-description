@@ -78,7 +78,8 @@ export async function prepareMatch(
   const corrections = new Map(
     (confirmation?.items ?? []).filter(({ decision, via }) => decision === "corrected" && via === "candidate").map(({ item, answer }) => [item, answer]),
   );
-  const asked = questionsInEffect(root, confirmation?.profile_questions ?? []);
+  // The contacts prove nothing about a requirement, so their questions stay out like the block itself (ADR 58).
+  const asked = questionsInEffect(root, confirmation?.profile_questions ?? []).filter(({ unit }) => unit !== "contacts");
   const parts = [
     ...(previous ? ["previous"] : []),
     ...(corrected ? ["corrections"] : []),

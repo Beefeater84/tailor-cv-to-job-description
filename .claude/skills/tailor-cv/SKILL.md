@@ -116,7 +116,7 @@ Facts in `left_out` that a requirement needs: prepare the step again with `--als
 
 These steps follow `next: done`, in this order. A new step is added here.
 
-1. *Validator, humanizer, PDF:* not part of this skill yet.
+1. *Validator, humanizer, PDF:* not part of this skill yet. The code has checked references and copied facts only, not whether each sentence, number and skill is true to the profile. Say so in the report: no validator has checked the text yet, and the candidate must read every line before sending it.
 2. **Report** to the candidate, in their language: where `groups/<group-id>/cv.json` is; the summary and the first bullets of the CV; which wanted requirements it shows and which gaps stay; what changed since the last CV when there was one (the previous one is in `history/`); questions still open. The PDF is made in `pdf-creator/` (`npm run pdf -- "<cv.json>" "<folder>"`), when they want to see it.
 
 `npm run profile:history` lists the earlier versions of the profile, `npm run profile:restore -- <version>` brings one back.

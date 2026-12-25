@@ -243,6 +243,7 @@ test("answers are saved all or nothing, and the questions before the profile", a
   const state = (): string => JSON.stringify([readConfirmation(root, GROUP), readProfile(root), openItems(root, GROUP), listProfileHistory(profileDir(root))]);
   const before = state();
   const question = { id: "pq-kubernetes", unit: null, field: "skills", requirement_id: null, period: null, question: "Kubernetes?", decision: "skipped", answer: null };
+  const phone = { ...question, id: "pq-contacts-phone", unit: "contacts", field: "phone", question: "Phone?", decision: "answered", answer: "+00 123" };
   const change = { op: "add", block: "skills", value: { name: "Vitest", evidence: ["prj-checkout"] }, origin: "candidate" };
   // The last part is wrong: the profile has no such project.
   const wrong = { ...change, value: { name: "Vitest", evidence: ["prj-nowhere"] } };
@@ -252,7 +253,7 @@ test("answers are saved all or nothing, and the questions before the profile", a
   assert.throws(() => answerGroup(root, GROUP, { ...agreedTo(root), vacancies: { nowhere: [] } }), /not in the group/);
   assert.equal(state(), before);
 
-  const saved = answerGroup(root, GROUP, { ...agreedTo(root), profile_questions: [question], profile_changes: [change] });
+  const saved = answerGroup(root, GROUP, { ...agreedTo(root), profile_questions: [question, phone], profile_changes: [change] });
   assert.deepEqual(saved.profile, ["added to skills: Vitest"]);
   assert.ok(readConfirmation(root, GROUP)?.profile_questions?.some(({ id, decision }) => id === "pq-kubernetes" && decision === "skipped"));
   assert.ok(!readdirSync(join(root, "work")).some((name) => name.startsWith("answers-")), "the rehearsal is cleaned up");
@@ -261,6 +262,7 @@ test("answers are saved all or nothing, and the questions before the profile", a
   while (nextStep(root, GROUP).step === "requirements") assert.equal((await prepareRequirements(root, GROUP)).state, "done");
   const dir = dirOf(await prepareMatch(root, GROUP));
   assert.match(readFileSync(join(dir, "asked.json"), "utf8"), /Kubernetes\?/);
+  assert.doesNotMatch(readFileSync(join(dir, "asked.json"), "utf8"), /Phone|123/, "no contacts for the match");
   answer(dir, matchDraft(readMatch(root, GROUP) as GroupMatch));
   assert.equal((await acceptMatch(root, dir)).rerun, true);
   assert.equal(nextStep(root, GROUP).step, "cv");
