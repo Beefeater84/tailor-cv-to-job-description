@@ -7,6 +7,7 @@
 // - one vacancy is merged without a model, with the ids it had;
 // - a fourth vacancy: only it is analysed, the other steps run again, the confirmation is asked once more;
 // - a plain "ok" needs no second match; answers are saved all or nothing;
+// - a write error puts everything back, and the same answers work afterwards;
 // - an ok covers what the overview showed, and never the text of the LLM fallback;
 // - next says how to carry out a correction of the merge, also when the profile changed too;
 // - a correction stays open until the match changes, also when the priority changes in the same answer;
@@ -324,6 +325,28 @@ test("next names --again for a correction of the merge, also with a stale match"
   const { step, why } = nextStep(root, GROUP);
   assert.equal(step, "match");
   assert.match(why, /match is stale.*mreq-ab-testing.*requirements:prepare.*--again/);
+});
+
+test("a write error saves nothing, and the same answers can be given again", async (t) => {
+  const root = exampleRoot(t);
+  await withFour(root);
+  const answers = {
+    ...agreedTo(root),
+    group: [{ item: "target_title", decision: "corrected", answer: "UI Engineer" }],
+    profile_changes: [{ op: "set", unit: "search", fields: { region: "Iberia" }, origin: "candidate" }],
+  };
+  const files = [["groups", GROUP], ["vacancies", KESTREL], ["profile"]].map((path) => join(root, ...path));
+  const state = (): string[] => files.flatMap((dir) => readdirSync(dir).filter((name) => name.endsWith(".json")).map((name) => `${name} ${readFileSync(join(dir, name), "utf8")}`));
+  const before = state();
+  // A file where the history folder should be: the profile cannot be kept, so it is not written.
+  const history = join(root, "profile", "history");
+  writeFileSync(history, "");
+  assert.throws(() => answerGroup(root, GROUP, answers));
+  assert.deepEqual(state(), before);
+  rmSync(history);
+  answerGroup(root, GROUP, answers);
+  assert.equal(readRequirements(root, GROUP)?.target_title, "UI Engineer");
+  assert.equal(readProfile(root)?.search.region, "Iberia");
 });
 
 const refsIn = (value: unknown): Set<string> => new Set([...JSON.stringify(value).matchAll(/"ref":"([^"]+)"/g)].map(([, ref]) => ref as string));

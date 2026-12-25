@@ -10,7 +10,9 @@ import {
   StorageError,
   answerVacancy,
   confirmGroup,
+  keepFiles,
   openItems,
+  profileDir,
   readGroup,
   readRequirements,
   recordProfileQuestions,
@@ -107,7 +109,20 @@ export function answerGroup(root: string, groupId: string, value: unknown, { now
   } finally {
     rmSync(copy, { recursive: true, force: true, maxRetries: 5 });
   }
-  const saved = save(root, groupId, answers, now);
+  // The answers are right, but a file may be locked or the disk full: then the files are put back, so that the same
+  // answers can be given again.
+  const restore = keepFiles([
+    ...["confirmation.json", "requirements.json"].map((name) => join(root, "groups", groupId, name)),
+    ...vacancyIds.map((id) => join(root, "vacancies", id, "analysis.json")),
+    ...["profile-changes.json", "profile.json"].map((name) => join(profileDir(root), name)),
+  ]);
+  let saved: ReturnType<typeof save>;
+  try {
+    saved = save(root, groupId, answers, now);
+  } catch (error) {
+    restore();
+    throw error;
+  }
   return {
     ...saved,
     not_recorded: suggested.filter(({ id }) => !answers.profile_questions.some((question) => question.id === id)).map(({ id }) => id),
