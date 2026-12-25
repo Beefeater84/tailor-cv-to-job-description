@@ -175,5 +175,3 @@ Rules for the whole CV and the whole cover letter.
 - **Photo by country** (GEN-07): the source is from the UK market. In some countries (for example Germany) a photo on a CV is still common. To decide: whether the rule depends on the vacancy's country.
 
 - **Cover letter rules.** Deferred: the cover letter is optional (GEN-14), and the sources say little about its structure and length. To build from a separate source or task; until then only GEN-02 and GEN-14 apply to it.
-
-- **Input of the writer.** GEN-02 means the CV writer takes either one vacancy or a group of vacancies, while the epic "Tailored CV and cover letter writer" (#4) describes the input as one vacancy. To decide in the writer design (#34): how the mode is chosen, how a group is formed, and how the requirements of the group are merged.
