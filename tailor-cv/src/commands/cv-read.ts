@@ -33,12 +33,12 @@ export const cvRead: Command = {
   summary: "read an index CV (llms-full.txt) into profile.json and coverage.json",
   async run(args) {
     const { location, out, force } = parse(args);
-    await guardProfile(out, force);
+    guardProfile(out, force);
     const { profile, coverage } = readIndexCv(await loadText(location), {
       location,
       readAt: new Date().toISOString(),
     });
-    await writeProfile(out, { profile, coverage, force });
+    writeProfile(out, { profile, coverage, force });
     return 0;
   },
 };

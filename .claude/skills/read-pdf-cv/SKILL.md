@@ -7,7 +7,7 @@ description: Read a CV given as a PDF file into the candidate profile (profile.j
 
 You do the extraction yourself. The code prepares the text and checks your result. It calls no model.
 
-**Paths.** The commands run in `tailor-cv/`, so give every path as an absolute one. Turn a path the user gives (`my-cv/cv.pdf`) into an absolute path from the folder they mean, usually the root of the repository. The commands refuse a relative path.
+**Paths.** The commands run in `tailor-cv/`, so give every path as an absolute one. Turn a path the user gives (`my-cv/cv.pdf`) into an absolute path from the folder they mean, usually the root of the repository. The commands refuse a relative path. When the user keeps their data in another folder, add `--data "<absolute path>"` to every command, unless `TAILOR_CV_DATA` is set.
 
 1. **Prepare.** In `tailor-cv/` (run `npm ci` there first when `node_modules` is missing):
 

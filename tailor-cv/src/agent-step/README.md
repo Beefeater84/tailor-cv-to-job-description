@@ -23,7 +23,7 @@ acceptStep(step, dir)                                  checks result.json and re
 
 ## Steps on stored data
 
-A step that works on files of `data/` (an analysis, a match) must notice when they change while the agent works. Take the inputs with `stepInputs` of the groups storage (#57) before `prepareStep`, put them in `meta`, return them from `verify`, and pass them as `expectedInputs` when the result is saved. The save then fails when something has changed, and the step is prepared again. The hashes in `step.json` protect only the copies in the work folder.
+A step that works on files of `data/` (an analysis, a match) must notice when they change while the agent works. Take the inputs with `stepInputs` of `src/storage/` before `prepareStep`, put them in `meta`, return them from `verify`, and pass them as `expectedInputs` when the result is saved. The save then fails when something has changed, and the step is prepared again. The hashes in `step.json` protect only the copies in the work folder.
 
 ## The work folder
 

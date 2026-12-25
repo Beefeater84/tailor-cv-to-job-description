@@ -31,7 +31,7 @@ No code calls an LLM: the connected agent runs the LLM steps, the code checks an
 
 The candidate collects similar vacancies into a group, and the group gets one tailored CV. The design is in `specs/decisions/34-vacancy-groups-and-writer-pipeline.md`; the files are described in [`contract/writer.md`](contract/writer.md).
 
-Everything is in `data/` at the root of the repository (gitignored: it holds personal data). Another folder: `--data <dir>` with any command, or the variable `TAILOR_CV_DATA`. `cv:read` writes to `profile/` in it, unless `--out` names a directory. To look around without data of your own, use the example: `npm run group:status -- senior-frontend-shops --data contract/examples/data`.
+Everything is in `data/` at the root of the repository (gitignored: it holds personal data). Another folder: `--data <dir>` with any command, or the variable `TAILOR_CV_DATA`. The CV readers write to `profile/` in it, unless `--out` names a directory, and a PDF is read in `work/` in it. To look around without data of your own, use the example: `npm run group:status -- senior-frontend-shops --data contract/examples/data`.
 
 ```bash
 npm run vacancy:add -- ../vacancy-reader/runs/<job-id>/vacancy.json   # prints the vacancy id
@@ -138,7 +138,7 @@ npm run cv:pdf-accept -- "<absolute work folder>" --check   # reports, writes no
 npm run cv:pdf-accept -- "<absolute work folder>"           # writes profile.json and coverage.json; --out and --force as in cv:read
 ```
 
-Paths are absolute, because npm runs the commands in `tailor-cv/`. `--work` and `--out` must be in `data/` or outside the repository: anywhere else git would see personal data.
+Paths are absolute, because npm runs the commands in `tailor-cv/`. `--data` and `TAILOR_CV_DATA` work as in the other commands; give both PDF commands the same `--data`. `--work` and `--out` must be in `data/` or outside the repository: anywhere else git would see personal data.
 
 **Prepare** extracts the text with `pdfjs-dist` (Mozilla's PDF.js) into `cv.txt`, with the addresses of links at the end. The text keeps the order of the file, which is the reading order in PDFs from browsers and word processors, with one column or two. When a file mixes two columns line by line, the text is ordered by position, with a warning. Dates read away from their jobs are a warning, and so is text a reader does not see (invisible, smaller than 3 points, or in the colour of its background), which is listed. These files are refused with a reason: no text layer (a scan; there is no OCR), a password, a damaged file, over 20 MB or 60,000 characters.
 

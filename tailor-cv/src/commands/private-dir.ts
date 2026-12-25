@@ -1,7 +1,11 @@
 // Where a command may write personal data.
-import { dirname, isAbsolute, relative, resolve } from "node:path";
+import { isAbsolute, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { UsageError } from "./command.ts";
-import { DATA_DIR } from "./profile-files.ts";
+
+const REPOSITORY = resolve(fileURLToPath(new URL("../../../", import.meta.url)));
+/** The folder in .gitignore, whatever --data and TAILOR_CV_DATA say. */
+const IGNORED = join(REPOSITORY, "data");
 
 const isIn = (path: string, parent: string): boolean => {
   const way = relative(parent, path);
@@ -12,8 +16,8 @@ const isIn = (path: string, parent: string): boolean => {
 export function privateDir(option: string, path: string): string {
   if (!isAbsolute(path)) throw new UsageError(`${option} needs an absolute path, not "${path}"`);
   const dir = resolve(path);
-  if (isIn(dir, dirname(resolve(DATA_DIR))) && !isIn(dir, resolve(DATA_DIR))) {
-    throw new UsageError(`${option} would put personal data where git sees it: use a folder in ${resolve(DATA_DIR)}`);
+  if (isIn(dir, REPOSITORY) && !isIn(dir, IGNORED)) {
+    throw new UsageError(`${option} would put personal data where git sees it: use a folder in ${IGNORED}`);
   }
   return dir;
 }

@@ -55,6 +55,32 @@ test("a PDF that cannot be read leaves no work folder", async () => {
   await assert.rejects(readdir(work));
 });
 
+test("the work folder and the profile are in the folder of --data or TAILOR_CV_DATA, like every file of data/", async () => {
+  const pdf = fixture("one-column.pdf");
+  const readIn = async (data: string, ...args: string[]): Promise<void> => {
+    assert.equal(await cvPdfPrepare.run([pdf, ...args]), 0);
+    const [name = ""] = await readdir(join(data, "work"));
+    const work = join(data, "work", name);
+    await copyFile(fixture("one-column.result.json"), join(work, "result.json"));
+    assert.equal(await cvPdfAccept.run([work, ...args]), 0);
+    assert.deepEqual((await readdir(join(data, "profile"))).sort(), ["coverage.json", "profile.json"]);
+  };
+  await readIn(join(root, "given"), "--data", join(root, "given"));
+  const before = process.env.TAILOR_CV_DATA;
+  process.env.TAILOR_CV_DATA = join(root, "env");
+  try {
+    await readIn(join(root, "env"));
+    // The variable does not move the folder git ignores.
+    const repository = fileURLToPath(new URL("../../../", import.meta.url));
+    await assert.rejects(cvPdfAccept.run([root, "--out", join(repository, "profile")]), /where git sees it/);
+  } finally {
+    if (before === undefined) delete process.env.TAILOR_CV_DATA;
+    else process.env.TAILOR_CV_DATA = before;
+  }
+  await assert.rejects(cvPdfPrepare.run([pdf, "--data", ""]), UsageError);
+  await assert.rejects(cvPdfAccept.run([root, "--data", ""]), UsageError);
+});
+
 test("personal data goes to data/ or out of the repository, by absolute paths", async () => {
   const repository = fileURLToPath(new URL("../../../", import.meta.url));
   const pdf = fixture("one-column.pdf");

@@ -3,7 +3,7 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { compileSchema } from "../json-schema.ts";
+import { compileSchema } from "../contract/schema.ts";
 
 export const PROMPT_FILE = "prompt.md";
 export const SCHEMA_FILE = "schema.json";

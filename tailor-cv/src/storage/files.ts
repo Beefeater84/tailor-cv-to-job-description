@@ -94,19 +94,30 @@ export function retryLocked(path: string, run: () => void): void {
 
 /** Writes JSON so that a reader sees the old file or the new one, never a part: a temporary file, then a rename. */
 export function writeJson(path: string, value: unknown): void {
-  mkdirSync(dirname(path), { recursive: true });
-  const temporary = `${path}.${randomBytes(4).toString("hex")}.tmp`;
+  writeJsonTogether([{ path, value }]);
+}
+
+/**
+ * Writes several files like `writeJson`. None is replaced before all are written beside their places; then they are
+ * renamed in the given order. `beforeRename` may throw to stop at the last moment.
+ */
+export function writeJsonTogether(files: { path: string; value: unknown }[], beforeRename?: () => void): void {
+  const parts = files.map(({ path, value }) => ({ path, value, temporary: `${path}.${randomBytes(4).toString("hex")}.tmp` }));
   try {
-    const file = openSync(temporary, "wx");
-    try {
-      writeSync(file, `${JSON.stringify(value, null, 2)}\n`);
-      fsyncSync(file);
-    } finally {
-      closeSync(file);
+    for (const { path, value, temporary } of parts) {
+      mkdirSync(dirname(path), { recursive: true });
+      const file = openSync(temporary, "wx");
+      try {
+        writeSync(file, `${JSON.stringify(value, null, 2)}\n`);
+        fsyncSync(file);
+      } finally {
+        closeSync(file);
+      }
     }
-    retryLocked(path, () => renameSync(temporary, path));
+    beforeRename?.();
+    for (const { path, temporary } of parts) retryLocked(path, () => renameSync(temporary, path));
   } finally {
-    rmSync(temporary, { force: true });
+    for (const { temporary } of parts) rmSync(temporary, { force: true });
   }
 }
 
