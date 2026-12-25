@@ -9,9 +9,10 @@ An AI agent that helps tailor a CV to a job opening. It runs in [Claude Code](ht
 - **Check a CV against the writing rules.** Give Claude Code your CV, and it checks it against the rules in [`tailor-cv/rules/`](tailor-cv/rules/README.md) (header, summary, skills, experience, gaps, projects, education, general rules) and the style rules in [`tailor-cv/style/`](tailor-cv/style/README.md) (signs of AI writing). You get a list of what breaks a rule, why it matters to a recruiter, and how to fix it.
 - **Check a CV against a vacancy.** Add a link to a vacancy, and the check also covers how well the CV fits it: its requirements and keywords.
 - **Read a vacancy by URL.** The vacancy reader opens the page, extracts the title, the company and the job description, and saves them as Markdown. See [`vacancy-reader/README.md`](vacancy-reader/README.md).
+- **Write a CV for a vacancy or a group of similar vacancies.** Claude Code reads the vacancies, shows what they ask for and what your experience covers, asks you once about what is missing, and writes a tailored CV from your facts. Add a vacancy later, and it updates the CV. See [`tailor-cv/README.md`](tailor-cv/README.md#writing-a-cv).
 - **Print a tailored CV as a PDF.** The PDF creator turns a tailored CV in the project's format (`cv.json`) into a one-column PDF and reports what is in it. See [`pdf-creator/README.md`](pdf-creator/README.md).
 
-Not yet: writing the tailored CV and the cover letter automatically. Until then you can ask Claude Code to rewrite your CV by the rules in the chat.
+Not yet: the automatic check and score of the written CV, and the cover letter.
 
 ## Install on Windows
 
@@ -96,6 +97,16 @@ Then write what you need in plain words, in any language.
 **Read a vacancy:**
 
 > Read this vacancy: https://…
+
+**Write a CV for vacancies** (once before: `cd tailor-cv`, `npm ci`, `cd ..\pdf-creator`, `npm ci`, `npm run setup`, `cd ..`):
+
+> Read my CV my-cv/cv.pdf into the profile.
+
+> Write a CV for these vacancies, group "Senior backend": https://… https://… https://…
+
+> Add this vacancy to the group "Senior backend" and update the CV: https://…
+
+You get one message to confirm: the requirements, what your experience covers, the gaps, and questions. Any question can be skipped. Your answers are kept for the next CV.
 
 **Fix the CV:**
 

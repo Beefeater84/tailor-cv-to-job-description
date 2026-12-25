@@ -19,9 +19,14 @@ export function slugify(text: string, words = 8): string {
 
 /** Gives out unique ids: the second use of the same id gets "-2", and so on. */
 export class IdAllocator {
-  readonly #used = new Set<string>();
+  readonly #used: Set<string>;
 
-  next(prefix: "job" | "prj" | "ach" | "skill" | "note", slug: string): string {
+  /** `used`: ids that are taken already. */
+  constructor(used: Iterable<string> = []) {
+    this.#used = new Set(used);
+  }
+
+  next(prefix: string, slug: string): string {
     const base = `${prefix}-${slug}`;
     let id = base;
     for (let n = 2; this.#used.has(id); n++) id = `${base}-${n}`;

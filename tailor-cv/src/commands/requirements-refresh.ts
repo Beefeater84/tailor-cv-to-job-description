@@ -1,6 +1,6 @@
 // `requirements:refresh`: count the saved merge again after a removed vacancy or a corrected analysis.
-import { refreshRequirements } from "../storage/index.ts";
-import { printRequirements, storageCommand } from "./storage-command.ts";
+import { readRequirements, refreshRequirements, requirementChanges } from "../storage/index.ts";
+import { printChanges, printRequirements, printUnplacedProblems, storageCommand } from "./storage-command.ts";
 
 export const requirementsRefresh = storageCommand({
   name: "requirements:refresh",
@@ -8,6 +8,10 @@ export const requirementsRefresh = storageCommand({
   summary: "count the saved merge again after a removed vacancy or a corrected analysis",
   count: [1, 1],
   run({ root, args: [id = ""] }) {
-    printRequirements(refreshRequirements(root, id));
+    const before = readRequirements(root, id);
+    const file = refreshRequirements(root, id);
+    printRequirements(file);
+    printChanges(requirementChanges(before, file));
+    printUnplacedProblems(root, id);
   },
 });

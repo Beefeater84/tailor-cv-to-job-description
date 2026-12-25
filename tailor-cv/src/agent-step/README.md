@@ -1,11 +1,12 @@
 # Agent step
 
-A step a model does, without a call to a model in the code. The connected agent (Claude Code for now) does the step under the user's subscription; code prepares the input and accepts the result only after checks (ADR `specs/decisions/34-vacancy-groups-and-writer-pipeline.md`). Used by the PDF CV reader (`src/cv-reader/pdf-cv/`); meant for the writer steps (#58) and the validator (#59) too.
+A step a model does, without a call to a model in the code. The connected agent (Claude Code for now) does the step under the user's subscription; code prepares the input and accepts the result only after checks (ADR `specs/decisions/34-vacancy-groups-and-writer-pipeline.md`). Used by the PDF CV reader (`src/cv-reader/pdf-cv/`); and by the writer steps (`src/writer/`); meant for the validator (#59) too.
 
 ```
 prepareStep(step, { dir, inputs, meta, preparedAt })   writes the work folder
         the agent reads prompt.md, schema.json and the inputs, and writes result.json
 acceptStep(step, dir)                                  checks result.json and returns the result
+stepName(dir)                                          the step a folder was prepared for, for one accept command
 ```
 
 ## A step

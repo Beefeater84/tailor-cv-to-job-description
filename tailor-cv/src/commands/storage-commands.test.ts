@@ -2,7 +2,9 @@
 // Cases:
 // - --inputs refuses a result made from other inputs, --usage is stored;
 // - group:delete asks for --with-cv when only a history is left;
-// - cv:read writes to the data root of --data and TAILOR_CV_DATA.
+// - cv:read writes to the data root of --data and TAILOR_CV_DATA;
+// - the writer's commands: a revision from the command line, one accept command for every step, next at the end;
+// - profile:update, --check, profile:history, profile:restore.
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -10,12 +12,18 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { matchDraft } from "../contract/index.ts";
 import type { GroupMatch } from "../contract/index.ts";
-import { archiveCv, readMatch, stepInputs } from "../storage/index.ts";
+import { archiveCv, readCv, readMatch, readProfile, stepInputs } from "../storage/index.ts";
 import { GROUP, emptyRoot, exampleRoot } from "../storage/testing.ts";
 import type { Loose } from "../storage/testing.ts";
+import { cvPrepare } from "./cv-prepare.ts";
 import { cvRead } from "./cv-read.ts";
 import { groupDelete } from "./group-delete.ts";
+import { groupStatusCommand } from "./group-status.ts";
 import { matchSave } from "./match-save.ts";
+import { profileHistory } from "./profile-history.ts";
+import { profileRestore } from "./profile-restore.ts";
+import { profileUpdate } from "./profile-update.ts";
+import { stepAccept } from "./step-accept.ts";
 import { stepInputsCommand } from "./step-inputs.ts";
 
 test("review 13: --inputs and --usage reach the storage", async (t) => {
@@ -65,4 +73,42 @@ test("review 14: cv:read uses the data root", async (t) => {
   });
   await cvRead.run([source]);
   assert.ok(existsSync(join(root, "b", "profile", "profile.json")));
+});
+
+test("the writer's commands: prepare, accept, next", async (t) => {
+  const root = exampleRoot(t);
+  const log = t.mock.method(console, "log", () => {});
+  const printed = (): string => log.mock.calls.map(({ arguments: [line] }) => String(line)).join("\n");
+  const findings = join(root, "findings.json");
+  writeFileSync(findings, JSON.stringify([{ rule: "SUM-01", place: "/summary/1/text", quote: null, reason: "Too long." }]));
+  await cvPrepare.run([GROUP, "--findings", findings, "--also", "skill-playwright", "--data", root]);
+  const [, dir = ""] = /step:accept -- "([^"]+)"/.exec(printed()) ?? [];
+  assert.ok(existsSync(join(dir, "prompt.md")), printed());
+  assert.match(printed(), /characters to read, about \d+ tokens/);
+  await assert.rejects(stepAccept.run([dir, "--data", root]), /no readable result\.json/);
+  const agent = { model: null, input_tokens: null, output_tokens: null };
+  writeFileSync(join(dir, "result.json"), JSON.stringify({ agent, output: { changes: [{ place: "/summary/1/text", value: "Leads the checkout." }], unchanged: null } }));
+  await stepAccept.run([dir, "--data", root]);
+  assert.equal(readCv(root, GROUP)?.summary[1]?.text, "Leads the checkout.");
+  await groupStatusCommand.run([GROUP, "--data", root]);
+  assert.match(printed(), /next: done/);
+  await assert.rejects(cvPrepare.run([GROUP, "--also", "skill-nowhere", "--data", root]), /no unit skill-nowhere/);
+});
+
+test("the profile from the command line: check, update, history, restore", async (t) => {
+  const root = exampleRoot(t);
+  const log = t.mock.method(console, "log", () => {});
+  const changes = join(root, "changes.json");
+  writeFileSync(changes, JSON.stringify([{ op: "set", unit: "search", fields: { time_zone: "Europe/Madrid" }, origin: "candidate" }]));
+  const zone = (): string | null | undefined => readProfile(root)?.search.time_zone;
+  const before = zone();
+  await profileUpdate.run([changes, "--check", "--data", root]);
+  assert.equal(zone(), before);
+  await profileUpdate.run([changes, "--data", root]);
+  assert.equal(zone(), "Europe/Madrid");
+  log.mock.resetCalls();
+  await profileHistory.run(["--data", root]);
+  const version = /\d{4}-\d\d-\d\dT[\d-]+Z/.exec(log.mock.calls.map(({ arguments: [line] }) => String(line)).join("\n"))?.[0] ?? "";
+  await profileRestore.run([version, "--data", root]);
+  assert.equal(zone(), before);
 });

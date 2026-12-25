@@ -17,6 +17,8 @@ Four roles of `tailor-cv` use the rules, each in its own way. The full order of 
 | validator | checks the finished text against the analysis and scores it: how well the CV is tailored, and that it is not over-optimized (GEN-12) | the **Check** and **Weight** fields of the cards here |
 | humanizer | checks the style and removes the signs of AI writing | [`../style/`](../style/README.md), a separate folder that knows nothing about CVs, to be reused in other projects |
 
+The numbers the checks need (ADR `specs/decisions/43-validator-checks-and-score.md`) and the length of a printed line are in [`thresholds.json`](thresholds.json). The prompts of the writer are built from these cards, the phrase lists and the thresholds each time a step is prepared (`src/writer/cards.ts`), so a card needs its fields in the format below and a heading `### <ID> — <title>`.
+
 The writer and the validator read the same analysis, so the validator checks the CV against the same requirements and keywords the writer used.
 
 ## Groups

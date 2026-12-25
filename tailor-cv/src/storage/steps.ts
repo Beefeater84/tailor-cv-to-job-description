@@ -95,6 +95,22 @@ export function refreshRequirements(root: string, groupId: string, options: Pick
   return saveRequirements(root, groupId, draft, { ...options, usage: stored.usage });
 }
 
+/**
+ * Problems of the vacancies that are in no problem of the group and that the candidate did not skip there. The merge may
+ * have left them out, or they came back after it; only a new merge can take them in.
+ */
+export function unplacedProblems(root: string, groupId: string): { vacancy_id: string; problem_id: string; text: string }[] {
+  const requirements = readRequirements(root, groupId);
+  if (!requirements) return [];
+  const skipped = (readUnlessBroken(() => readConfirmation(root, groupId))?.items ?? []).flatMap(({ decision, members }) => (decision === "skipped" ? (members ?? []) : []));
+  const placed = [...(requirements.problems ?? []).flatMap(({ members }) => members), ...skipped];
+  return (requireGroup(root, groupId).vacancy_ids ?? []).flatMap((vacancy_id) =>
+    (readUnlessBroken(() => readAnalysis(root, vacancy_id))?.problems ?? [])
+      .filter(({ id }) => !placed.some((member) => member.vacancy_id === vacancy_id && member.problem_id === id))
+      .map(({ id, text }) => ({ vacancy_id, problem_id: id, text })),
+  );
+}
+
 function requireProfile(root: string): CandidateProfile {
   const profile = readProfile(root);
   if (!profile) throw new StorageError("not_ready", "There is no candidate profile yet: profile/profile.json");
@@ -252,7 +268,11 @@ export function confirmGroup(root: string, groupId: string, answers: GroupAnswer
   const items = [...(previous?.items ?? []).filter(({ item }) => !replaced.has(item)), ...entries];
   const applied = applyConfirmation(restored, items);
   // The hash covers the value after the answer: the corrected title is what the candidate confirmed.
-  const hashes = new Map(groupItems(applied, match).map(({ item, sha256 }) => [item, sha256]));
+  const hashes = new Map(groupItems(applied, match).map((entry) => [entry.item, entry]));
+  const hashFor = ({ item, decision, sha256 }: ConfirmationItem): string => {
+    const found = hashes.get(item);
+    return (decision === "corrected" ? found?.content : undefined) ?? found?.sha256 ?? sha256;
+  };
   const answered: GroupConfirmation = {
     schema_version: WRITER_VERSION,
     group_id: groupId,
@@ -261,7 +281,7 @@ export function confirmGroup(root: string, groupId: string, answers: GroupAnswer
     profile_questions: previous?.profile_questions ?? null,
     rerun_allowed: false,
     items: pruned(
-      items.map((entry) => (replaced.has(entry.item) ? { ...entry, sha256: hashes.get(entry.item) ?? entry.sha256 } : entry)),
+      items.map((entry) => (replaced.has(entry.item) ? { ...entry, sha256: hashFor(entry) } : entry)),
       applied,
       match,
     ),

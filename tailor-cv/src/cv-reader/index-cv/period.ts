@@ -1,6 +1,6 @@
 // Periods and roles of a project section.
 import type { Period } from "../../contract/index.ts";
-import { byMostRecent, compare, monthKey } from "../month.ts";
+import { byMostRecent, compare, monthKey } from "../../profile/month.ts";
 
 const MONTH = String.raw`\d{4}(?:-(?:0[1-9]|1[0-2]))?`;
 const PERIOD = String.raw`${MONTH}(?:\s+[—–-]\s+(?:${MONTH}|present))?`;

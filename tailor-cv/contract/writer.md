@@ -88,7 +88,7 @@ Answers about the group only. Items: `target_title`, `seniority`, `problems/<id>
 - `via: "rerun"` marks a requirement or match that changed when the merge and the match ran again with the candidate's answers. It is not asked a second time. A changed title, seniority or problem is a new proposal and is asked.
 - `profile_questions` records every question about the profile the candidate was asked, also the skipped ones (ADR 43), so that the validator can tell a missing fact from a question nobody asked: `id`, `unit` (a profile id, `person`, `search`, `contacts`, or `null` for something new), `field` (of the unit, or the block of the profile), `requirement_id`, `period` (a career gap), `question`, `decision` (`answered`, `skipped`), `answer`, `date`. It never blocks the CV. The facts themselves go into the profile.
 
-The order for one confirmation, without a second question:
+The order for one confirmation, without a second question. `group:answer` does step 2 from one file, and `group:status` names the next step:
 
 1. `openItems` (`group:questions`): show everything once.
 2. `confirmGroup`, then `answerVacancy` for each vacancy, then `recordProfileQuestions` (`group:asked`), then the facts about the candidate into the profile.
@@ -97,6 +97,19 @@ The order for one confirmation, without a second question:
 5. `saveCv`. It refuses while anything is stale or open.
 
 An answer about the profile recorded later, when everything is answered, allows one more rerun in the same way.
+
+### The answers file
+
+`group:overview` writes it with the questions filled in, `group:answer` reads it. It is tried on a copy first, so a wrong answer saves nothing.
+
+| Key | Holds |
+|---|---|
+| `shown` | a hash of the items and values the overview showed, written by `group:overview`. When they have changed since, the answers are refused: the candidate has not seen the new ones. |
+| `group` | `[{ item, decision, answer }]`, as in `group:confirm` |
+| `vacancies` | for each vacancy id `[{ item, decision, value }]`, as in `vacancy:answer`. An answer about a problem of the group is also the answer about the problems it is made of. |
+| `profile_questions` | every question asked, with `decision` and `answer`, as in `group:asked` |
+| `profile_changes` | the facts of the answers: [Changes from the chat](README.md#changes-from-the-chat) |
+| `rest` | `true`: the candidate agreed with everything else as shown. It never covers `extraction`, the text of the LLM fallback: that needs its own answer. |
 
 ## Tailored CV: `cv.json`
 
@@ -117,3 +130,11 @@ The PDF creator needs this file only. It validates it with `cv.schema.json` and 
 - `units` (where a text comes from) and `requirements` (which merged requirements it answers) are for the validator and the groups page and are never printed. Ids (`job_id`, `project_id`, `unit`) are not printed either.
 - Code checks: every reference exists; each text of a job or a project names at least one unit of it (the job, a project, an achievement), nothing of another one, and no skill whose evidence is all elsewhere; the period of a single line is the span of the jobs, projects and notes it names; the name, contacts, company, titles, periods, project names, links and education equal the profile. Whether the city, the time zone and the texts are true to their units is a check of the validator (#59), like all writing rules: the contract accepts a CV that breaks a rule, so that the rule can be reported.
 - `sources` lists the vacancies with their `source_url`.
+
+### Rewriting named places
+
+`cv:prepare <group-id> --findings <file>` gives the agent the current CV and a list of findings, and `step:accept` changes only the places they name. Code: `src/writer/revision.ts`. The validator (#59) is meant to write such a list.
+
+A finding is `{ rule, place, quote, reason }`. `rule` is the id of a card, or `null` when a text says more than its units. `place` is a JSON pointer into `cv.json`: `/experience/0/bullets/2`, `/summary/1`, or a list such as `/skills`. `quote` is the text it is about, or `null`.
+
+The agent answers with `changes` (`{ place, value }`, the whole new value in the shape of that place; `null` takes an entry out of its list) and `unchanged` (`{ place, reason }`: a finding that needs a fact the profile does not have). A change outside the named places is refused, and so is a finding nobody answered. To add or reorder entries, the finding names the list. The CV must be current; the result goes through every check of `cv.json` and does not add to the history.

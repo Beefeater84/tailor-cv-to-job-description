@@ -9,7 +9,8 @@
 // - the candidate's answers: kept by a new analysis, asked again only for new or changed items, carried by a rerun;
 // - the CV needs every answer; history keeps the previous CV, a revision does not add to it;
 // - no temporary files are left;
-// - the review of PR #66, one test per point ("review 1" and so on).
+// - the review of PR #66, one test per point ("review 1" and so on);
+// - what the review of #57 left over: the page value, problems only a new merge takes in, the changes of a rerun.
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -28,6 +29,7 @@ import {
   listGroups,
   listHistory,
   listVacancies,
+  matchChanges,
   openItems,
   readAnalysis,
   readConfirmation,
@@ -40,11 +42,13 @@ import {
   refreshRequirements,
   removeFromGroup,
   renameGroup,
+  requirementChanges,
   saveAnalysis,
   saveCv,
   saveMatch,
   saveRequirements,
   stepInputs,
+  unplacedProblems,
 } from "./index.ts";
 import {
   EXAMPLE_ROOT,
@@ -187,7 +191,9 @@ test("three vacancies go through every step; a fourth makes the CV stale", (t) =
   assert.throws(() => saveCv(root, id, CV), /wait for the candidate's answer/);
   assert.throws(() => answerVacancy(root, ORBIT, [], { rest: true }), /must give one/);
   answerVacancy(root, ORBIT, [{ item: "title", decision: "corrected", value: "Frontend Engineer" }], { rest: true });
-  for (const v of [NIMBUS, PAPERLANE]) answerVacancy(root, v, [], { rest: true });
+  answerVacancy(root, NIMBUS, [], { rest: true });
+  assert.throws(() => answerVacancy(root, PAPERLANE, [], { rest: true }), /extraction/);
+  answerVacancy(root, PAPERLANE, [{ item: "extraction", decision: "confirmed" }], { rest: true });
   // The title is part of the reading, so the merge is counted again. Nothing changes in it, and nothing is asked again.
   assert.equal(groupStatus(root, id).requirements.state, "stale");
   refreshRequirements(root, id);
@@ -731,4 +737,76 @@ test("review 15: a byte order mark is accepted", (t) => {
   const path = join(root, "groups", GROUP, "group.json");
   writeFileSync(path, `\uFEFF${readFileSync(path, "utf8")}`);
   assert.equal(readGroup(root, GROUP)?.id, GROUP);
+});
+
+test("left over: a new reading of the same text updates what the page states", (t) => {
+  const root = emptyRoot(t);
+  const old = vacancy({ title: null, description: "We need a senior person for TypeScript." });
+  const { id } = addVacancy(root, old);
+  const origin = (quote: string) => ({ kind: "vacancy", quote, date: null });
+  const draft = (industry: string | null, quote: string): Loose => ({
+    seniority: null,
+    company_context: null,
+    requirements: [{ id: "req-ts", text: "TypeScript", kind: "skill", priority: "must_have", priority_source: "unmarked", quote: "TypeScript" }],
+    responsibilities: null,
+    keywords: [{ term: "TypeScript", requirements: ["req-ts"] }],
+    areas_of_work: null,
+    industry: industry && { value: industry, origin: origin(quote) },
+    market_types: null,
+    languages: null,
+    technical_role: true,
+    ai_role: false,
+    problems: null,
+  });
+  saveAnalysis(root, id, draft(null, ""));
+  answerVacancy(root, id, [{ item: "industry", decision: "corrected", value: "Shops" }]);
+  addVacancy(root, { ...old, description: "A bank for farms. We need TypeScript." });
+  const pageValue = (): unknown => readAnalysis(root, id)?.review?.find(({ item }) => item === "industry")?.page_value;
+  saveAnalysis(root, id, draft("Banking", "bank"));
+  assert.equal(pageValue(), "Banking");
+  saveAnalysis(root, id, draft("Farm banking", "A bank for farms"));
+  assert.equal(pageValue(), "Farm banking");
+  saveAnalysis(root, id, draft("Shops", "bank"));
+  assert.equal(pageValue(), null);
+  assert.equal(readAnalysis(root, id)?.industry?.value, "Shops");
+});
+
+test("left over: a problem that is not in the merge is named, a skipped one is not", (t) => {
+  const root = exampleRoot(t);
+  const merge = readRequirements(root, GROUP) as GroupRequirements;
+  const [problem] = merge.problems ?? assert.fail();
+  assert.ok(problem);
+  const members = problem.members.map(({ vacancy_id, problem_id }) => `${vacancy_id}/${problem_id}`);
+  const left = (): string[] => unplacedProblems(root, GROUP).map(({ vacancy_id, problem_id }) => `${vacancy_id}/${problem_id}`);
+  const before = left();
+  confirmGroup(root, GROUP, [{ item: `problems/${problem.id}`, decision: "skipped" }]);
+  assert.deepEqual(left(), before);
+  const other = exampleRoot(t);
+  const draft = requirementsDraft(merge);
+  saveRequirements(other, GROUP, { ...draft, problems: draft.problems?.filter(({ id }) => id !== problem.id) ?? null });
+  for (const member of members) assert.ok(unplacedProblems(other, GROUP).some((p) => `${p.vacancy_id}/${p.problem_id}` === member));
+});
+
+test("left over: what a new merge or match changed is said in words", (t) => {
+  const root = exampleRoot(t);
+  const merge = readRequirements(root, GROUP) as GroupRequirements;
+  const match = readMatch(root, GROUP) as GroupMatch;
+  assert.deepEqual(requirementChanges(merge, merge), []);
+  assert.deepEqual(matchChanges(match, match, merge), []);
+  const [first, second] = merge.requirements;
+  assert.ok(first && second);
+  const next = { ...merge, seniority: "Lead", requirements: [{ ...first, text: "New words" }, ...merge.requirements.slice(2), { ...second, id: "mreq-other" }] };
+  assert.deepEqual(requirementChanges(merge, next), [
+    `seniority: "${merge.seniority}" -> "Lead"`,
+    `requirement ${first.id}: "${first.text}" -> "New words"`,
+    `new requirement mreq-other: "${second.text}"`,
+    `requirement ${second.id} is gone: "${second.text}"`,
+  ]);
+  const changed: GroupMatch = structuredClone(match);
+  const entry = changed.matches.find(({ requirement_id }) => requirement_id === first.id) ?? assert.fail();
+  Object.assign(entry, { status: "gap", units: null, missing: "Everything" });
+  const old = match.matches.find(({ requirement_id }) => requirement_id === first.id);
+  assert.deepEqual(matchChanges(match, changed, merge), [
+    `${first.id} "${first.text}": ${old?.status} -> gap; no longer shown by ${old?.units?.join(", ")}; missing: ${old?.missing ? `"${old.missing}"` : "nothing"} -> "Everything"`,
+  ]);
 });

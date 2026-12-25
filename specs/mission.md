@@ -60,6 +60,8 @@ Rules for the content:
 - The vacancy contract holds what the page says; the vacancy analysis of the writer derives the requirements, keywords, industry and the problems of the role. The agent's own knowledge is a proposal the candidate confirms — see `decisions/42-vacancy-analysis-input.md`.
 - The candidate profile is one self-contained, versioned JSON file with ids, an origin for every unit and links by id, checked by the schema and then by reference checks — see `decisions/30-candidate-profile-contract.md`.
 - One CV per vacancy group; the writer's LLM steps are run by the connected agent under the user's subscription, with one confirmation before writing — see `decisions/34-vacancy-groups-and-writer-pipeline.md`.
+- The candidate's answers win over the source CV; every change of the profile is logged and can be undone — see `decisions/48-profile-change-log-and-history.md`.
+- The writing prompt is built from the rule cards when it runs, and the writer sees the part of the profile the match names — see `decisions/58-writer-prompts-selection-and-revision.md`.
 - Vacancy reader is one module, `vacancy-reader/`. Its examples (URL, expected text, HTML snapshot) are stored in `vacancy-reader/examples/` with one `index.yaml` — see `decisions/6-vacancy-reader-module.md`.
 
 ## Scope

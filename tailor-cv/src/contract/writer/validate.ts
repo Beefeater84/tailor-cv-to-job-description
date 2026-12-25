@@ -254,6 +254,7 @@ function checkCopiedFacts(cv: TailoredCv, profile: CandidateProfile): string[] {
     }
   };
   // The dates of a single line are those of the jobs, projects and notes it names.
+  const jobOf = new Map((profile.jobs ?? []).flatMap((job) => job.projects.map(({ id }) => [id, job.id] as const)));
   const periodsOf = new Map<string, Period[]>([
     ...(profile.jobs ?? []).map((job) => [job.id, job.roles.map(({ period }) => period)] as const),
     ...[...(profile.jobs ?? []).flatMap((job) => job.projects), ...(profile.projects ?? []), ...(profile.period_notes ?? [])].map(
@@ -262,7 +263,9 @@ function checkCopiedFacts(cv: TailoredCv, profile: CandidateProfile): string[] {
   ]);
   cv.experience?.forEach((entry, i) => {
     if (entry.type !== "line" || !entry.period) return;
-    const periods = entry.units.flatMap((ref) => periodsOf.get(ref) ?? []);
+    // The dates of a named job win over those of its projects, which may be only years.
+    const dated = entry.units.filter((ref) => !entry.units.includes(jobOf.get(ref) ?? "") && periodsOf.get(ref)?.length);
+    const periods = dated.flatMap((ref) => periodsOf.get(ref) ?? []);
     const [first, ...others] = periods;
     if (!first) {
       violations.push(`/experience/${i}/period: the line names no job, project or note with dates`);
@@ -275,8 +278,11 @@ function checkCopiedFacts(cv: TailoredCv, profile: CandidateProfile): string[] {
       }),
       first,
     );
-    if (entry.period.start !== start || entry.period.end !== end) {
-      violations.push(`/experience/${i}/period: the units of the line give ${start} to ${end}`);
+    // A line about one job may show some of its roles: an earlier one, when the job itself is printed with the later ones.
+    const isRole = dated.length === 1 && periods.some((p) => p.start === entry.period?.start) && periods.some((p) => p.end === entry.period?.end);
+    if (!isRole && (entry.period.start !== start || entry.period.end !== end)) {
+      const roles = dated.length === 1 && periods.length > 1 ? `, or the dates of its roles: ${periods.map((p) => `${p.start} to ${p.end}`).join(", ")}` : "";
+      violations.push(`/experience/${i}/period: the units of the line give ${start} to ${end}${roles}`);
     }
   });
   same(cv.header.name, profile.person.name, "/header/name");

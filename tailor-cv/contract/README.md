@@ -111,6 +111,25 @@ The bullets of a job use only the achievements linked to the projects of that jo
 - Use only facts with an origin. Never print ids, evidence, origins or decisions.
 - A `null` field a rule needs: ask the candidate (`../profile-data.md`, "Missing" of each block), never fill it in.
 
+## Changes from the chat
+
+The candidate's answers change the profile through a list of changes (`profile:update`, or `profile_changes` in the answers file of a group). Code: `src/profile/changes.ts`.
+
+| `op` | Keys | Does |
+|---|---|---|
+| `set` | `unit`, `fields`, `origin` | Replaces the given fields of a unit. A list is replaced as a whole. |
+| `add` | `block`, `value`, `origin` | Adds a unit. A block is `skills`, `achievements`, `jobs`, `<job-id>/projects`, `projects`, `period_notes`, `languages`, `education/qualifications`, `education/certifications` or `hobbies`. Fields left out are `null`; `id` is optional. |
+| `remove` | `unit`, `reason` | Takes a unit out. `person`, `search` and `contacts` cannot be removed. |
+| `decide` | `kind`, `rule`, `subject`, `warning`, `refs` | Records a decision of the candidate (P-11). An `override` needs the `warning`. |
+
+- `origin` is `candidate` or `agent_confirmed`. The changed unit gets it with the day; the origin and the values before are in the log.
+- `unit` is an id, `person`, `search`, `contacts`, or a path such as `languages/0`, which counts in the profile before the changes.
+- All changes are made and validated together, or none. One list may not remove and change the same unit, or set one field twice.
+- A skill needs `evidence`, or a `decide` of kind `confirmation` with the skill in `refs`.
+- An id and the name logged with it must still belong together when `--keep-answers` makes a change again; otherwise the change is reported as lost.
+
+Next to `profile.json` are `profile-changes.json` (the log: `{ schema_version, changes: [{ date, change, name, before }] }`) and `history/<time>/` with every earlier version. The writer never reads them, except for what a source CV said about a skill that was edited later.
+
 ## External producers
 
 The schema has a stable `$id` under the repository URL and does not depend on the code of this module. A program outside this repository, for example `index-cv`, can produce the profile directly: it validates against `profile.schema.json` with any JSON Schema draft-07 validator (formats `date`, `date-time`, `email`, `uri`), and repeats the reference checks above. A profile it produces is read like any other.

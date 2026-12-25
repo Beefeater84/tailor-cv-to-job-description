@@ -158,11 +158,20 @@ export async function prepareStep<Meta, Output, Result>(
   await writeFile(join(dir, STATE_FILE), json(state));
 }
 
-async function readState(dir: string, step: { name: string; version: string }): Promise<StepState> {
+async function loadState(dir: string): Promise<StepState> {
   const text = await readFile(join(dir, STATE_FILE), "utf8").catch((error: unknown) => {
     throw new Error(`${dir} is not a prepared work folder: it has no readable ${STATE_FILE}`, { cause: error });
   });
-  const state = JSON.parse(text) as StepState;
+  return JSON.parse(text) as StepState;
+}
+
+/** The name of the step a folder was prepared for, for a command that accepts several steps. */
+export async function stepName(dir: string): Promise<string> {
+  return (await loadState(dir)).step;
+}
+
+async function readState(dir: string, step: { name: string; version: string }): Promise<StepState> {
+  const state = await loadState(dir);
   if (state.step !== step.name || state.version !== step.version) {
     throw new Error(
       `${dir} was prepared for ${state.step} ${state.version}, not for ${step.name} ${step.version}: prepare it again`,

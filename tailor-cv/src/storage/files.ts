@@ -1,7 +1,7 @@
 // Files of `data/`: safe ids, paths, atomic writes. The calls are synchronous on purpose: one read-change-write
 // can then not be interleaved with another request of the same process (the groups page).
 import { randomBytes } from "node:crypto";
-import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, writeSync } from "node:fs";
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ContractError, ProfileError } from "../contract/index.ts";
@@ -119,6 +119,19 @@ export function writeJsonTogether(files: { path: string; value: unknown }[], bef
   } finally {
     for (const { temporary } of parts) rmSync(temporary, { force: true });
   }
+}
+
+/** Remembers files as they are; the returned function puts back those that have changed since. */
+export function keepFiles(paths: string[]): () => void {
+  const read = (path: string): Buffer | null => (existsSync(path) ? readFileSync(path) : null);
+  const before = paths.map((path) => ({ path, content: read(path) }));
+  return () => {
+    for (const { path, content } of before) {
+      const now = read(path);
+      if (content === null ? now === null : now?.equals(content)) continue;
+      retryLocked(path, () => (content === null ? rmSync(path, { force: true }) : writeFileSync(path, content)));
+    }
+  };
 }
 
 /** Reads and validates a file; null when it does not exist. */
