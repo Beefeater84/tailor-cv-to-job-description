@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import type { JobStatus } from "../fetch/jobs.ts";
 import { extraction, makeBrokenRun, makeRun } from "./fixtures.ts";
-import { listRuns } from "./runs.ts";
+import { listRuns, mapInBatches } from "./runs.ts";
 import type { RunView } from "./runs.ts";
 
 const root = await mkdtemp(join(tmpdir(), "vacancy-reader-ui-runs-"));
@@ -59,7 +59,7 @@ test("a run in progress is running while its worker lives and crashed when it is
 test("a broken status.json gives an unreadable run with site and date from the id, and hides nothing else", async () => {
   const dir = await newRunsDir();
   await makeRun(dir, "20261024-120000-ok.example-0001");
-  const broken = ["{ \"id\": ", "", "{}", "5", "[]", '{"status":"<b>new</b>"}'];
+  const broken = ["{ \"id\": ", "", "{}", "5", "[]", "null", '{"status":"<b>new</b>"}'];
   for (const [index, content] of broken.entries()) {
     await makeBrokenRun(dir, `20261025-12000${index}-careers-page.com-0002`, content);
   }
@@ -69,10 +69,11 @@ test("a broken status.json gives an unreadable run with site and date from the i
     assert.equal(run.status, "unreadable");
     assert.equal(run.site, "careers-page.com");
     assert.equal(run.hasRule, true);
+    assert.equal(run.recordedHasRule, null);
     assert.equal(run.link, null);
     assert.match(run.error ?? "", /status\.json cannot be read/);
   }
-  assert.equal(runs[0]?.createdAt, new Date(2026, 9, 25, 12, 0, 5).toISOString());
+  assert.equal(runs[0]?.createdAt, new Date(2026, 9, 25, 12, 0, broken.length - 1).toISOString());
 });
 
 test("wrong types in status.json do not break the list", async () => {
@@ -109,10 +110,43 @@ test("has_rule of a finished extraction is used; before that the current rules d
     extraction: extraction({ status: "succeeded", site: "careers-page.com", method: "llm", has_rule: false }),
   });
   assert.equal(recorded.hasRule, false);
+  assert.equal(recorded.recordedHasRule, false);
   assert.equal(recorded.siteHasRule, true);
   // `running` holds has_rule: false only as a placeholder.
   const running = await single({ url, extraction: extraction({ status: "running", pid: process.pid }) });
   assert.equal(running.hasRule, true);
+  assert.equal(running.recordedHasRule, null);
   assert.equal((await single({ url })).hasRule, true);
-  assert.equal((await single({})).hasRule, false);
+});
+
+test("only an extraction that looked the rule up records has_rule: false", async () => {
+  const recorded = async (change: Partial<JobStatus>) => (await single(change)).recordedHasRule;
+  const noRule = extraction({ status: "no_rule", has_rule: false });
+  assert.equal(await recorded({ extraction: noRule }), false);
+  assert.equal(await recorded({ extraction: extraction({ status: "failed", method: "llm", has_rule: false }) }), false);
+  assert.equal(await recorded({ extraction: extraction({ status: "succeeded", method: "rule", has_rule: true }) }), true);
+  // An old run without the field.
+  const old = { ...noRule, has_rule: undefined } as unknown as typeof noRule;
+  assert.equal(await recorded({ extraction: old }), null);
+  // Not looked up: failed fetch, queued, running, extraction in progress or stopped before the lookup.
+  const failed = await single({ status: "failed" });
+  assert.deepEqual([failed.hasRule, failed.recordedHasRule], [false, null]);
+  assert.equal(await recorded({ status: "queued", createdAt: new Date().toISOString() }), null);
+  assert.equal(await recorded({ status: "running", pid: process.pid }), null);
+  assert.equal(await recorded({ extraction: extraction({ status: "running", pid: process.pid }) }), null);
+  assert.equal(await recorded({ extraction: extraction({ status: "failed" }) }), null);
+});
+
+test("mapInBatches keeps the order and the limit", async () => {
+  let active = 0;
+  let most = 0;
+  const items = Array.from({ length: 10 }, (_, index) => index);
+  const results = await mapInBatches(items, 4, async (item) => {
+    most = Math.max(most, ++active);
+    await new Promise((resolve) => setTimeout(resolve, 10 - item));
+    active--;
+    return item * 2;
+  });
+  assert.deepEqual(results, items.map((item) => item * 2));
+  assert.equal(most, 4);
 });

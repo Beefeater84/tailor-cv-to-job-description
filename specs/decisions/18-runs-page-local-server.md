@@ -17,10 +17,11 @@ Each fetch run is its own folder `vacancy-reader/runs/<job-id>/`, and there is n
 - A run opens as a page of the server that lists the files of its folder. Files are served as `text/plain` with `nosniff`; `page.html` is never rendered.
 - The server binds to 127.0.0.1 and checks the `Host` header against DNS rebinding. Job ids must match the known format, and a file is served only when its name equals a name in the folder listing.
 - View and filters live in the URL query.
+- The filter "Sites without a rule" uses only a recorded `extraction.has_rule: false`. A run that never got to the rule lookup (failed, queued, running, unreadable) is not listed, even when its label says that the site has no rule now.
 
 ## Consequences
 
 - No new dependencies.
-- Every poll reads all `status.json` files. This is fine for hundreds of runs; for many thousands the server needs a cache.
+- Every poll reads all `status.json` files, in batches so that it does not run out of file handles. This is fine for hundreds of runs; for many thousands the server needs a cache.
 - Another local page can reuse `router.ts`, `files.ts`, `host.ts` and `respond.ts` from `vacancy-reader/src/ui/`, and must follow the same security rules.
 - An action that changes data (such as starting a fetch) would need protection against cross-site requests first, which a read-only server does not need.

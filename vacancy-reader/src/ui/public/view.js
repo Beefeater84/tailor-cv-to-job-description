@@ -6,7 +6,7 @@
  * @typedef {object} ViewState
  * @property {"site" | "flat"} view Grouped by site, or one flat list.
  * @property {RunState[]} statuses Statuses to show; empty means all.
- * @property {boolean} noRule Only runs of sites without a rule.
+ * @property {boolean} noRule Only runs whose extraction recorded that the site has no rule.
  */
 
 /** @type {readonly RunState[]} */
@@ -49,13 +49,14 @@ export function formatState(state) {
 }
 
 /**
+ * The rule filter uses the recorded value only: a run that was not extracted says nothing about a missing rule.
  * @param {RunView[]} runs
  * @param {ViewState} state
  */
 export function filterRuns(runs, state) {
   return runs.filter(
     (run) =>
-      (state.statuses.length === 0 || state.statuses.includes(run.status)) && (!state.noRule || !run.hasRule),
+      (state.statuses.length === 0 || state.statuses.includes(run.status)) && (!state.noRule || run.recordedHasRule === false),
   );
 }
 

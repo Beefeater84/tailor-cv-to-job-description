@@ -191,7 +191,10 @@ export async function readStatus(id: string, runsDir: string = RUNS_DIR): Promis
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw error;
   }
-  return JSON.parse(text) as JobStatus;
+  const status = JSON.parse(text) as JobStatus | null;
+  // null means "no such job" to the callers, so a file that holds `null` must not look like one.
+  if (status === null) throw new Error("the file holds null instead of a job status");
+  return status;
 }
 
 function isPidAlive(pid: number): boolean {

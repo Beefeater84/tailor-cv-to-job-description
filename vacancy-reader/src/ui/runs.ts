@@ -24,7 +24,9 @@ export interface RunView {
   finishedAt: string | null;
   httpStatus: number | null;
   error: string | null;
-  /** Whether the site had a rule when the vacancy was extracted; without an extraction, whether it has one now. */
+  /** `has_rule` recorded by the extraction, or null when no extraction got to the rule lookup. */
+  recordedHasRule: boolean | null;
+  /** The recorded value, else whether the site has a rule now. */
   hasRule: boolean;
   /** Whether the site has a rule now. */
   siteHasRule: boolean;
@@ -38,6 +40,9 @@ export interface RunDetails {
   folder: string;
   files: FileEntry[];
 }
+
+/** How many runs are read at the same time; reading all at once runs out of file handles with thousands of runs. */
+const READ_BATCH = 64;
 
 type RuleLookup = (site: string) => Promise<boolean>;
 
@@ -108,6 +113,7 @@ async function unreadableRun(id: string, reason: string, hasRuleNow: RuleLookup)
     finishedAt: null,
     httpStatus: null,
     error: `status.json cannot be read: ${reason}`,
+    recordedHasRule: null,
     hasRule,
     siteHasRule: hasRule,
     extraction: null,
@@ -128,6 +134,9 @@ async function runView(id: string, job: JobStatus, hasRuleNow: RuleLookup): Prom
   const siteHasRule = await hasRuleNow(site);
   // `has_rule` is a placeholder (false) until the extraction has looked the rule up.
   const ruleKnown = extraction !== null && (extraction.method !== null || extraction.status === "no_rule");
+  // Runs made before the field existed have none: nothing was recorded.
+  const hasRuleField: unknown = job.extraction?.has_rule;
+  const recordedHasRule = ruleKnown && typeof hasRuleField === "boolean" ? hasRuleField : null;
   return {
     id,
     status: stored.status as JobState,
@@ -138,7 +147,8 @@ async function runView(id: string, job: JobStatus, hasRuleNow: RuleLookup): Prom
     finishedAt: timestamp(stored.finishedAt),
     httpStatus: typeof stored.httpStatus === "number" ? stored.httpStatus : null,
     error: text(stored.error),
-    hasRule: ruleKnown ? job.extraction?.has_rule === true : siteHasRule,
+    recordedHasRule,
+    hasRule: recordedHasRule ?? siteHasRule,
     siteHasRule,
     extraction,
   };
@@ -164,6 +174,15 @@ async function readRun(id: string, runsDir: string, hasRuleNow: RuleLookup): Pro
   return job && runView(id, job, hasRuleNow);
 }
 
+/** Maps items in order, at most `size` at the same time. */
+export async function mapInBatches<T, R>(items: T[], size: number, map: (item: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = [];
+  for (let start = 0; start < items.length; start += size) {
+    results.push(...(await Promise.all(items.slice(start, start + size).map(map))));
+  }
+  return results;
+}
+
 /** All runs, newest first. A folder that is not named like a job or has no status.json yet is not a run. */
 export async function listRuns(runsDir: string): Promise<RunView[]> {
   let ids: string[];
@@ -175,7 +194,7 @@ export async function listRuns(runsDir: string): Promise<RunView[]> {
     throw error;
   }
   const hasRuleNow = ruleLookup();
-  const runs = await Promise.all(ids.map((id) => readRun(id, runsDir, hasRuleNow)));
+  const runs = await mapInBatches(ids, READ_BATCH, (id) => readRun(id, runsDir, hasRuleNow));
   return runs
     .filter((run) => run !== null)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));

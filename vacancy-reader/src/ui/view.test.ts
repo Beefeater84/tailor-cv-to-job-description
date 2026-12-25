@@ -15,6 +15,7 @@ function run(id: string, change: Partial<RunView> = {}): RunView {
     finishedAt: null,
     httpStatus: 200,
     error: null,
+    recordedHasRule: true,
     hasRule: true,
     siteHasRule: true,
     extraction: null,
@@ -23,9 +24,9 @@ function run(id: string, change: Partial<RunView> = {}): RunView {
 }
 
 const runs = [
-  run("4", { site: "b.example", status: "failed", hasRule: false, siteHasRule: false }),
+  run("4", { site: "b.example", status: "failed", recordedHasRule: null, hasRule: false, siteHasRule: false }),
   run("3"),
-  run("2", { site: "b.example", hasRule: false, siteHasRule: false }),
+  run("2", { site: "b.example", recordedHasRule: false, hasRule: false, siteHasRule: false }),
   run("1", { status: "crashed" }),
 ];
 
@@ -44,8 +45,9 @@ test("unknown values in the URL are ignored", () => {
 test("filters combine and keep the order", () => {
   assert.equal(ids(filterRuns(runs, parseState(""))), "4321");
   assert.equal(ids(filterRuns(runs, parseState("?status=failed,crashed"))), "41");
-  assert.equal(ids(filterRuns(runs, parseState("?rule=none"))), "42");
-  assert.equal(ids(filterRuns(runs, parseState("?rule=none&status=failed"))), "4");
+  assert.equal(ids(filterRuns(runs, parseState("?rule=none"))), "2");
+  assert.equal(ids(filterRuns(runs, parseState("?rule=none&status=failed"))), "");
+  assert.equal(ids(filterRuns(runs, parseState("?rule=none&status=succeeded"))), "2");
 });
 
 test("groups follow their newest run, runs inside keep the order", () => {

@@ -110,11 +110,11 @@ npm run ui
 
 A flag wins over the environment variable. The variables can also be set in `vacancy-reader/.env`.
 
-**The list.** Every run shows its status, full URL, site, whether the site has a rule, how the vacancy was extracted, the creation date (local time) and a link to its files. Runs are newest first, either grouped by site (the site with the newest run first) or as one flat list. The filters are by status (several can be chosen) and "Sites without a rule", which shows the rules to add next. View and filters are kept in the URL (`?view=flat&status=failed,crashed&rule=none`), so a view can be reloaded or opened in another tab.
+**The list.** Every run shows its status, full URL, site, whether the site has a rule, how the vacancy was extracted, the creation date (local time) and a link to its files. Runs are newest first, either grouped by site (the site with the newest run first) or as one flat list. The filters are by status (several can be chosen) and "Sites without a rule", which shows the rules to add next: only runs whose extraction recorded `has_rule: false`. View and filters are kept in the URL (`?view=flat&status=failed,crashed&rule=none`), so a view can be reloaded or opened in another tab.
 
 - `crashed` is computed as in `npm run status`.
 - `unreadable` exists only on this page: `status.json` is broken. Site and date then come from the job id.
-- The rule flag is `extraction.has_rule` of the run. A run whose extraction did not get to the rule lookup (it did not run, is still running or stopped before) shows whether the site has a rule now. "No rule (added since)" means that the run had no rule, but the site has one now.
+- The rule flag is `extraction.has_rule` of the run. A run whose extraction did not get to the rule lookup (it did not run, is still running or stopped before), or that is older than the field, shows whether the site has a rule now, and is never listed by the "Sites without a rule" filter. "No rule (added since)" means that the run had no rule, but the site has one now.
 
 **The run page** (`/runs/<job-id>`) shows the details with the full error, the folder path with a copy button, and the files of the folder. Every file opens as plain text; `page.html` is a third-party page and is never rendered.
 
