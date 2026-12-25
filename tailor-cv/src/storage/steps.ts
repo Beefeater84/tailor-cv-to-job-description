@@ -268,7 +268,11 @@ export function confirmGroup(root: string, groupId: string, answers: GroupAnswer
   const items = [...(previous?.items ?? []).filter(({ item }) => !replaced.has(item)), ...entries];
   const applied = applyConfirmation(restored, items);
   // The hash covers the value after the answer: the corrected title is what the candidate confirmed.
-  const hashes = new Map(groupItems(applied, match).map(({ item, sha256 }) => [item, sha256]));
+  const hashes = new Map(groupItems(applied, match).map((entry) => [entry.item, entry]));
+  const hashFor = ({ item, decision, sha256 }: ConfirmationItem): string => {
+    const found = hashes.get(item);
+    return (decision === "corrected" ? found?.content : undefined) ?? found?.sha256 ?? sha256;
+  };
   const answered: GroupConfirmation = {
     schema_version: WRITER_VERSION,
     group_id: groupId,
@@ -277,7 +281,7 @@ export function confirmGroup(root: string, groupId: string, answers: GroupAnswer
     profile_questions: previous?.profile_questions ?? null,
     rerun_allowed: false,
     items: pruned(
-      items.map((entry) => (replaced.has(entry.item) ? { ...entry, sha256: hashes.get(entry.item) ?? entry.sha256 } : entry)),
+      items.map((entry) => (replaced.has(entry.item) ? { ...entry, sha256: hashFor(entry) } : entry)),
       applied,
       match,
     ),

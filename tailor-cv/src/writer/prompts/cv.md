@@ -31,6 +31,7 @@ When a unit in `left_out` is needed for a requirement or a problem, do not write
 
 - Every text names in `units` the units it comes from, and says nothing they do not say. Numbers, scales, technologies, team sizes and causes come from the units word for word in meaning. Do not make one fact the cause of another when the profile does not: no "by", "thanks to" or "which led to" between a duty of a job and a result of a project that only stand near each other. Say them side by side.
 - A team's result stays a team's result: say it with the candidate's own part.
+- `candidate_says` in a requirement is the candidate's correction of an earlier match. It outweighs the units: write nothing that contradicts it, also when a unit seems to show the opposite.
 - For what the match calls `partial`, claim the part that is there. A `gap` is never mentioned or talked around.
 - A text of a job or a project names a unit of that job or project, and nothing of another one.
 - Copy the name, the contacts, companies, job titles, periods, project names, links and education exactly as they are.

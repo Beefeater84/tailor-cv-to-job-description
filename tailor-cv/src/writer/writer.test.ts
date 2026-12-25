@@ -7,6 +7,7 @@
 // - one vacancy is merged without a model, with the ids it had;
 // - a fourth vacancy: only it is analysed, the other steps run again, the confirmation is asked once more;
 // - a plain "ok" needs no second match; answers are saved all or nothing;
+// - a correction stays open until the match changes, also when the priority changes in the same answer;
 // - the writer gets everything the match names, and what is left out is said; --also adds it;
 // - a revision changes only the named places, and is refused when the CV has changed.
 import assert from "node:assert/strict";
@@ -257,6 +258,31 @@ test("answers are saved all or nothing, and the questions before the profile", a
   assert.match(readFileSync(join(dir, "asked.json"), "utf8"), /Kubernetes\?/);
   answer(dir, matchDraft(readMatch(root, GROUP) as GroupMatch));
   assert.equal((await acceptMatch(root, dir)).rerun, true);
+  assert.equal(nextStep(root, GROUP).step, "cv");
+});
+
+test("a correction is not dropped by a new priority in the same answer", async (t) => {
+  const root = exampleRoot(t);
+  const id = "mreq-ab-testing";
+  const { members } = readRequirements(root, GROUP)?.requirements.find((entry) => entry.id === id) as GroupRequirements["requirements"][number];
+  const before = readRequirements(root, GROUP)?.requirements.find((entry) => entry.id === id)?.priority;
+  answerGroup(root, GROUP, {
+    ...agreed,
+    group: [{ item: `requirements/${id}`, decision: "corrected", answer: "I never ran an A/B test." }],
+    vacancies: Object.fromEntries(members.map(({ vacancy_id, requirement_id }) => [vacancy_id, [{ item: `requirements/${requirement_id}`, decision: "corrected", value: before === "must_have" ? "nice_to_have" : "must_have" }]])),
+  });
+  assert.equal((await prepareRequirements(root, GROUP)).state, "done");
+  assert.notEqual(readRequirements(root, GROUP)?.requirements.find((entry) => entry.id === id)?.priority, before);
+  assert.equal(openItems(root, GROUP).group?.find(({ item }) => item === `requirements/${id}`)?.reason, "correction");
+
+  const dir = dirOf(await prepareMatch(root, GROUP));
+  assert.match(readFileSync(join(dir, "previous.json"), "utf8"), /I never ran an A\/B test/);
+  const match = loose(matchDraft(readMatch(root, GROUP) as GroupMatch));
+  answer(dir, match);
+  assert.ok((await violations(acceptMatch(root, dir))).some((line) => line.includes(id)));
+  Object.assign(match.matches.find((entry: Loose) => entry.requirement_id === id), { status: "gap", units: null, missing: null, question: null });
+  answer(dir, match);
+  await acceptMatch(root, dir);
   assert.equal(nextStep(root, GROUP).step, "cv");
 });
 

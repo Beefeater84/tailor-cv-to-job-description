@@ -19,8 +19,16 @@ export interface OpenGroupItem {
   required: boolean;
 }
 
+export interface GroupItem {
+  item: string;
+  value: string | null;
+  sha256: string;
+  /** Only for a requirement: the hash without its priority. A correction rests on it: a new priority does not carry it out. */
+  content?: string;
+}
+
 /** Every item that can be answered, with its value and the hash of what the candidate sees. */
-export function groupItems(requirements: GroupRequirements, match: GroupMatch): { item: string; value: string | null; sha256: string }[] {
+export function groupItems(requirements: GroupRequirements, match: GroupMatch): GroupItem[] {
   const matchOf = new Map(match.matches.map((m) => [m.requirement_id, m]));
   return [
     { item: "target_title", value: requirements.target_title, sha256: hashOf(requirements.target_title) },
@@ -33,12 +41,11 @@ export function groupItems(requirements: GroupRequirements, match: GroupMatch): 
         text,
         kind,
         members: members.map((m) => `${m.vacancy_id}/${m.requirement_id}`).sort(),
-        priority,
         status: found?.status,
         units: found?.units && [...found.units].sort(),
         missing: found?.missing,
       };
-      return { item: `requirements/${id}`, value: text, sha256: hashOf(shown) };
+      return { item: `requirements/${id}`, value: text, sha256: hashOf({ ...shown, priority }), content: hashOf(shown) };
     }),
   ];
 }
@@ -50,15 +57,16 @@ export function openGroupItems(
   confirmation: GroupConfirmation | null,
 ): OpenGroupItem[] {
   const answers = new Map((confirmation?.items ?? []).map((entry) => [entry.item, entry]));
-  return groupItems(requirements, match).flatMap(({ item, value, sha256 }): OpenGroupItem[] => {
+  return groupItems(requirements, match).flatMap(({ item, value, sha256, content }): OpenGroupItem[] => {
     const answer = answers.get(item);
     const required = item === "target_title";
     if (!answer) return [{ item, reason: value === null ? "missing" : "new", value, required }];
-    if (answer.sha256 !== sha256) return [{ item, reason: "changed", value, required }];
     // A corrected requirement or match must run again; a corrected title, seniority or problem is applied by code.
     if (item.startsWith("requirements/") && answer.decision === "corrected" && answer.via === "candidate") {
-      return [{ item, reason: "correction", value, required }];
+      // An older file has the hash with the priority.
+      return [{ item, reason: answer.sha256 === content || answer.sha256 === sha256 ? "correction" : "changed", value, required }];
     }
+    if (answer.sha256 !== sha256) return [{ item, reason: "changed", value, required }];
     return [];
   });
 }
