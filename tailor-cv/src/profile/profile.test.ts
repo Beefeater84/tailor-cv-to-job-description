@@ -17,6 +17,7 @@ import {
   answersIn,
   listProfileHistory,
   profileDir,
+  questionsInEffect,
   readMatch,
   readProfile,
   readProfileLog,
@@ -261,6 +262,27 @@ test("a correction is not made on another unit that got the same id", (t) => {
   assert.equal(profile.achievements?.find(({ id }) => id === "ach-support-tickets")?.number, null);
   assert.match(lost[0]?.reason ?? "", /is now "Support tickets got a new form"/);
   assert.equal(replayChanges(first, applied).lost.length, 0);
+});
+
+test("an answer that a restore undid is asked again, one that changed nothing is not", (t) => {
+  const root = exampleRoot(t);
+  const question = (field: string, unit: string | null = null) => ({ id: `pq-${field}`, unit, field, requirement_id: null, period: null, question: "?", decision: "answered" as const, answer: "x", date: "2026-12-01" });
+  const asked = [question("region", "search"), question("github", "contacts"), question("hobbies")];
+  const fields = (): string[] => questionsInEffect(root, asked).map(({ field }) => field);
+  const start = profileOf(root);
+  start.search.region = null;
+  start.contacts.github = null;
+  writeFileSync(join(profileDir(root), "profile.json"), JSON.stringify(start));
+  const changes: ProfileChange[] = [
+    { op: "set", unit: "search", fields: { region: "Iberia" }, origin: "candidate" },
+    { op: "add", block: "hobbies", value: { name: "Go tournaments" }, origin: "candidate" },
+  ];
+  updateProfile(root, changes, { now: NOW });
+  assert.deepEqual(fields(), ["region", "github", "hobbies"]);
+  restoreProfile(profileDir(root), listProfileHistory(profileDir(root))[0] as string, NOW);
+  assert.deepEqual(fields(), ["github"]);
+  updateProfile(root, changes, { now: new Date("2026-12-02T10:00:00.000Z") });
+  assert.deepEqual(fields(), ["region", "github", "hobbies"]);
 });
 
 test("cv:read says which answers it would lose", async (t) => {

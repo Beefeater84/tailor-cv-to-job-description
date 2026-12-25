@@ -9,6 +9,7 @@ import {
   hashOf,
   listGroups,
   openItems,
+  questionsInEffect,
   readAnalysis,
   readConfirmation,
   readGroup,
@@ -36,14 +37,14 @@ function material(root: string, groupId: string): Material {
   return { requirements, match, profile };
 }
 
-/** What the profile still lacks for this group; without the questions the group has a record of. */
+/** What the profile still lacks for this group; without the questions the group has an answer to that still counts. */
 export function groupMissingFacts(root: string, groupId: string, now?: Date): MissingFacts {
   const { requirements, match, profile } = material(root, groupId);
   return missingFacts(profile, {
     requirements,
     match,
     computed: facts(profile, now),
-    asked: readConfirmation(root, groupId)?.profile_questions ?? [],
+    asked: questionsInEffect(root, readConfirmation(root, groupId)?.profile_questions ?? []),
   });
 }
 

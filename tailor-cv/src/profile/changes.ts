@@ -1,7 +1,7 @@
 // Changes of the candidate profile from the chat (#48): the candidate's answers, corrections and decisions. Pure: the
 // storage reads, writes and keeps the history. Every changed unit gets the origin of the answer with its date.
 import { ContractError, validateProfile } from "../contract/index.ts";
-import type { CandidateProfile, Decision, Origin } from "../contract/index.ts";
+import type { CandidateProfile, Decision, Origin, ProfileQuestion } from "../contract/index.ts";
 import { IdAllocator, slugify } from "./ids.ts";
 
 /** candidate: the candidate gave the fact. agent_confirmed: the agent proposed it and the candidate confirmed it. */
@@ -311,6 +311,35 @@ export function candidateAnswers(profile: CandidateProfile): string[] {
   }
   for (const { rule, subject, date } of profile.decisions ?? []) found.push(`decision about ${rule}: ${subject} (${date})`);
   return found;
+}
+
+/**
+ * Whether a question of the group must be asked again: the answer had changed the profile, and a restore or a new
+ * reading took the change out. `earlier`: the logs of all versions; `log`: the one of the current profile. An answer
+ * that changed nothing ("I have no GitHub") stays an answer.
+ */
+export function answerIsLost(
+  { unit, field, decision, date }: Pick<ProfileQuestion, "unit" | "field" | "decision" | "date">,
+  profile: CandidateProfile,
+  { earlier, log }: { earlier: AppliedChange[]; log: AppliedChange[] },
+): boolean {
+  if (decision !== "answered") return false;
+  if (unit !== null) {
+    const value = find(profile, unit)?.unit[field] ?? null;
+    const gave = ({ change }: AppliedChange): boolean => change.op === "set" && change.unit === unit && (change.fields[field] ?? null) !== null;
+    const tookOut = log.some(({ change }) => change.op === "set" && change.unit === unit && change.fields[field] === null);
+    return value === null && !tookOut && earlier.some(gave);
+  }
+  return earlier.some(({ change, name, date: day }) => {
+    if (change.op !== "add" || day !== date) return false;
+    const block = change.block.endsWith("/projects") ? "projects" : change.block.split("/")[0];
+    if (block !== field) return false;
+    const at = listOf(profile, change.block);
+    const { name: key } = BLOCKS[change.block] ?? JOB_PROJECT;
+    // By the id too: a later correction may have changed the name.
+    const there = ((at?.holder[at.key] ?? []) as Unit[]).some((entry) => same(entry[key], name) || (entry.id !== undefined && entry.id === change.value.id));
+    return !there && !log.some((entry) => entry.change.op === "remove" && same(entry.name, name));
+  });
 }
 
 const show = (value: unknown): string => (value === null || value === undefined ? "nothing" : JSON.stringify(value));

@@ -12,6 +12,7 @@ import {
   matchChanges,
   openItems,
   profileDir,
+  questionsInEffect,
   readConfirmation,
   readMatch,
   readProfile,
@@ -77,7 +78,7 @@ export async function prepareMatch(
   const corrections = new Map(
     (confirmation?.items ?? []).filter(({ decision, via }) => decision === "corrected" && via === "candidate").map(({ item, answer }) => [item, answer]),
   );
-  const asked = confirmation?.profile_questions ?? [];
+  const asked = questionsInEffect(root, confirmation?.profile_questions ?? []);
   const parts = [
     ...(previous ? ["previous"] : []),
     ...(corrected ? ["corrections"] : []),

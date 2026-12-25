@@ -12,7 +12,7 @@ export {
   readRequirements,
   readVacancy,
 } from "./read.ts";
-export { answersIn, archiveProfile, listProfileHistory, profileDir, readProfileLog, replaceProfile, restoreProfile, updateProfile } from "./profile.ts";
+export { answersIn, archiveProfile, listProfileHistory, profileDir, questionsInEffect, readProfileLog, replaceProfile, restoreProfile, updateProfile } from "./profile.ts";
 export type { ProfileLog, ProfileOptions, ReplacedProfile } from "./profile.ts";
 export { matchChanges, requirementChanges } from "./changes.ts";
 export { currentInputs, hashOf, inputChanges, stepInputs } from "./inputs.ts";

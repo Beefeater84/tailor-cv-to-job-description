@@ -2,8 +2,8 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { ContractError, validateProfile } from "../contract/index.ts";
-import type { CandidateProfile } from "../contract/index.ts";
-import { candidateAnswers, changeProfile, replayChanges } from "../profile/changes.ts";
+import type { CandidateProfile, ProfileQuestion } from "../contract/index.ts";
+import { answerIsLost, candidateAnswers, changeProfile, replayChanges } from "../profile/changes.ts";
 import type { AppliedChange, ChangedProfile, ProfileChange } from "../profile/changes.ts";
 import { StorageError, readJson, readUnlessBroken, writeJsonTogether } from "./files.ts";
 
@@ -53,6 +53,16 @@ export function listProfileHistory(dir: string): string[] {
   const history = join(dir, "history");
   if (!existsSync(history)) return [];
   return readdirSync(history).filter((name) => existsSync(join(history, name, PROFILE))).sort().reverse();
+}
+
+/** The questions whose answers are still in effect; the others were undone by a restore or a new reading. */
+export function questionsInEffect<T extends ProfileQuestion>(root: string, questions: T[]): T[] {
+  const dir = profileDir(root);
+  const profile = readJson(join(dir, PROFILE), validateProfile);
+  if (!profile || questions.length === 0) return questions;
+  const log = readProfileLog(dir);
+  const earlier = listProfileHistory(dir).flatMap((name) => readUnlessBroken(() => readProfileLog(join(dir, "history", name))) ?? []);
+  return questions.filter((question) => !answerIsLost(question, profile, { earlier, log }));
 }
 
 export interface ProfileOptions {
