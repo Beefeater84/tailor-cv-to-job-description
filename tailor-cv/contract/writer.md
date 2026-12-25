@@ -15,7 +15,7 @@ The files between the steps of the writer, and the tailored CV the PDF creator p
 - **Example:** [`examples/data/`](examples/data/) is a complete invented `data/` folder: a group of three vacancies with every file, and a fourth vacancy that is analysed but not in the group.
 - **Code:** `src/contract/writer/`: types, `validateAnalysis`, `validateGroup`, `validateRequirements`, `validateMatch`, `validateConfirmation`, `validateCv`, `validateDraft`, `WRITER_SCHEMAS`, `DRAFT_SCHEMAS`. The files are read and written by `src/storage/`.
 
-`report.json` and `pdf-report.json` get their contracts with the validator (#59) and the PDF creator (#61).
+`pdf-report.json` is a contract of the PDF creator: `pdf-creator/contract/README.md`. `report.json` gets its contract with the validator (#59).
 
 ## Common rules
 

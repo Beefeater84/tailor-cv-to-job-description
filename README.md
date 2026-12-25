@@ -9,8 +9,9 @@ An AI agent that helps tailor a CV to a job opening. It runs in [Claude Code](ht
 - **Check a CV against the writing rules.** Give Claude Code your CV, and it checks it against the rules in [`tailor-cv/rules/`](tailor-cv/rules/README.md) (header, summary, skills, experience, gaps, projects, education, general rules) and the style rules in [`tailor-cv/style/`](tailor-cv/style/README.md) (signs of AI writing). You get a list of what breaks a rule, why it matters to a recruiter, and how to fix it.
 - **Check a CV against a vacancy.** Add a link to a vacancy, and the check also covers how well the CV fits it: its requirements and keywords.
 - **Read a vacancy by URL.** The vacancy reader opens the page, extracts the title, the company and the job description, and saves them as Markdown. See [`vacancy-reader/README.md`](vacancy-reader/README.md).
+- **Print a tailored CV as a PDF.** The PDF creator turns a tailored CV in the project's format (`cv.json`) into a one-column PDF and reports what is in it. See [`pdf-creator/README.md`](pdf-creator/README.md).
 
-Not yet: writing the tailored CV and the cover letter automatically, and making the PDFs. Until then you can ask Claude Code to rewrite your CV by the rules in the chat.
+Not yet: writing the tailored CV and the cover letter automatically. Until then you can ask Claude Code to rewrite your CV by the rules in the chat.
 
 ## Install on Windows
 
@@ -128,4 +129,5 @@ vacancy URLs, collected into a group
 - [specs/tech-stack.md](specs/tech-stack.md): stack, data flow, checks
 - [tailor-cv/README.md](tailor-cv/README.md): writing rules, contracts, vacancy groups, style
 - [vacancy-reader/README.md](vacancy-reader/README.md): the vacancy reader
+- [pdf-creator/README.md](pdf-creator/README.md): the PDF creator
 - Tasks: [GitHub Issues](https://github.com/Beefeater84/tailor-cv-to-job-description/issues) and the project board
