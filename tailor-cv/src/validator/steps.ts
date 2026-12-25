@@ -238,7 +238,8 @@ function failuresOf({ rules, unbacked }: Pick<CvReport, "rules" | "unbacked">): 
     if (rule === "GEN-05" || rule === "LAYOUT-03") continue;
     for (const { place, whole, at, result, quote, reason, checked_by } of places ?? []) {
       if (result !== "fail" || checked_by === "pdf") continue;
-      const single = place.startsWith("/") && !whole;
+      // A section or a job holds many texts: there the quote says which one.
+      const single = !whole && /^\/(?:header\/title|(?:summary|competencies|skills|hobbies)\/\d+|.+\/(?:intro|bullets\/\d+))(?:#|$)/.test(place);
       found.set(`${rule} ${place}`, { places: single ? [place.replace(/#.*$/, "")] : (at ?? []), quote: single ? null : quote, reason: `${rule}: ${reason ?? "fails"}` });
     }
   }
@@ -246,15 +247,18 @@ function failuresOf({ rules, unbacked }: Pick<CvReport, "rules" | "unbacked">): 
 }
 
 /**
- * The edits that broke something: those at the place of a new failure, or with the words it quotes. A new failure about
+ * The edits that broke something: those at the place of a new failure, with the words it quotes, or without the words
+ * the check had passed on. A new failure about
  * another text stays in the report: no edit is to blame for it.
  */
 function brokenEdits(edits: NonNullable<CvReport["edits"]>, before: CvReport, now: Pick<CvReport, "rules" | "unbacked">): Map<string, string> {
   const old = failuresOf(before);
+  const passed = new Map<string, string>(before.rules.flatMap(({ rule, places }) => (places ?? []).flatMap(({ place, result, quote }) => (result === "pass" && quote !== null ? [[`${rule} ${place}`, quote] as const] : []))));
   const broken = new Map<string, string>();
   for (const [key, { places, quote, reason }] of failuresOf(now)) {
     if (old.has(key)) continue;
-    const near = edits.filter(({ place, after }) => (quote === null ? places.some((at) => at === place || at.startsWith(`${place}/`) || place.startsWith(`${at}/`)) : hasQuote(after, quote)));
+    const held = passed.get(key);
+    const near = edits.filter(({ place, before: old, after }) => (held && hasQuote(old, held) && !hasQuote(after, held)) || (quote === null ? places.some((at) => at === place || at.startsWith(`${place}/`) || place.startsWith(`${at}/`)) : hasQuote(after, quote)));
     for (const { place } of near) if (!broken.has(place)) broken.set(place, reason);
   }
   return broken;

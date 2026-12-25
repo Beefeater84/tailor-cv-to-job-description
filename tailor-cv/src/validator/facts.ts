@@ -53,7 +53,7 @@ function locationFact({ cv, profile: { search } }: CheckContext): Outcome {
       [/\bremote/i, "remote"],
       [/\bhybrid/i, "hybrid"],
       // The office days of a hybrid job are no job on site.
-      [/\bhybrid/i.test(format) ? /\bon[- ]?site only/i : /\bon[- ]?site|\boffice/i, "on_site"],
+      [/\bhybrid/i.test(format) ? /\bon[- ]?site/i : /\bon[- ]?site|\boffice/i, "on_site"],
     ];
     const wrong = formats.find(([pattern, name]) => pattern.test(format) && !(search.work_formats as string[] | null)?.includes(name));
     if (wrong) return fail(`The profile does not name the work format "${wrong[1]}".`, format);

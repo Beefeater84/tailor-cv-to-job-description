@@ -414,6 +414,17 @@ test("amounts with any unit, and numbers in words", () => {
   assert.deepEqual(source("Doubled the use, halved the time"), [0.5, 2, 50, 100]);
   assert.deepEqual(source("three hundred thousand orders, six teams"), [6, 3e5]);
   assert.deepEqual(source("two, three teams"), [2, 3]);
+  assert.deepEqual(values("$2B, $10B, 2.5B"), [[2e9], [1e10], [2.5, 2.5e9]]);
+  assert.deepEqual(values("5FTE, 3GHz, 5Gbps, $5D"), [[5], [3], [5], [5]]);
+  assert.deepEqual(values("B2B and 3D"), []);
+  // The factor belongs to the digits: "5 million" does not give a million too.
+  assert.deepEqual(source("5 million users, 40 thousand orders, 10+ million"), [5e6, 1e7, 4e4].sort((a, b) => a - b));
+  assert.deepEqual(source("$300 million and 1.5 million"), [1.5e6, 3e8]);
+  assert.deepEqual(source("revenue of $10 billion"), [1e10]);
+  assert.deepEqual(source("thirty six-person teams"), [6, 30]);
+  assert.deepEqual(source("thirty-six-person team"), [36]);
+  assert.deepEqual(source("the twenty-first shop"), [21]);
+  assert.deepEqual(source("two and a half million users"), [2.5e6]);
 });
 
 test("copied words, regions and time zones", () => {
@@ -557,4 +568,31 @@ test("a wish of the candidate that changes nothing keeps the rounds", async (t) 
   answer(dir, { changes: [], unchanged: [{ place: BULLET, reason: "The profile has none." }] });
   await acceptCvRevision(root, dir);
   assert.equal(readReport(root, GROUP)?.rounds.writer, 1);
+});
+
+test("an edit is judged by the words a failure of a section is about", async (t) => {
+  const run = async (planted: (cv: Loose) => Planted, first: Planted[] = []): Promise<CvReport> => {
+    const root = exampleRoot(t);
+    changeCv(root, (d) => text(d, "Moved six product teams to one component library — within a year."));
+    await check(root, first);
+    const dir = dirOf(await prepareHumanize(root, GROUP));
+    const id = (input(dir, "texts.json") as Loose[]).find((entry) => entry.text.startsWith("Moved six"))?.id;
+    answer(dir, { edits: [{ id, text: "Six product teams use one component library within a year." }], flagged: null });
+    const { refused } = await acceptHumanize(root, dir);
+    assert.deepEqual(refused, []);
+    return check(root, [planted(cvOf(root))]);
+  };
+  // GEN-08 quotes another bullet: the edit stays.
+  const other = await run((cv) => ({ rule: "GEN-08", place: "/experience", quote: cv.experience[0].bullets[0].text, reason: "Weak." }));
+  assert.deepEqual([other.reverted, rule(other, "GEN-08").places?.find(({ place }) => place === "/experience")?.result], [null, "fail"]);
+  // GEN-13 had passed on words the edit took out.
+  const problem = "problem:";
+  const lost = await run((cv) => ({ rule: "GEN-13", place: problem, quote: cv.summary[0].text, reason: "Does not show it." }), [{ rule: "GEN-13", place: problem, result: "pass", quote: "Moved six product teams", reason: "Shows it." }]);
+  assert.deepEqual(lost.reverted?.map(({ place }) => place), [BULLET]);
+});
+
+test("on-site work the profile does not name is no hybrid work", async (t) => {
+  const root = exampleRoot(t);
+  changeCv(root, (d) => (d.header.location.work_format = "Hybrid or on-site"));
+  assert.deepEqual((await check(root)).unbacked?.map(({ place }) => place), ["/header/location"]);
 });
