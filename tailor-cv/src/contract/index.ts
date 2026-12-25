@@ -26,6 +26,7 @@ export type {
 } from "./types.ts";
 export { PROFILE_SCHEMA, validateProfile } from "./validate.ts";
 export { ContractError, ProfileError } from "./error.ts";
+export { consumerSchema } from "./schema.ts";
 export { PROFILE_UNIT_KINDS, profileUnits } from "./units.ts";
 export type { ProfileUnit, ProfileUnitKind } from "./units.ts";
 export * from "./writer/index.ts";

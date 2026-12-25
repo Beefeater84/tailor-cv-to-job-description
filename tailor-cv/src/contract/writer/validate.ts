@@ -2,6 +2,7 @@
 // Without the related files a validator checks what the file says about itself; with them, the links to them too.
 // Each throws ContractError listing every violation of the failed step.
 import { isDeepStrictEqual } from "node:util";
+import type { SchemaObject } from "ajv";
 import analysisSchema from "../../../contract/analysis.schema.json" with { type: "json" };
 import confirmationSchema from "../../../contract/confirmation.schema.json" with { type: "json" };
 import cvSchema from "../../../contract/cv.schema.json" with { type: "json" };
@@ -9,8 +10,8 @@ import groupSchema from "../../../contract/group.schema.json" with { type: "json
 import matchSchema from "../../../contract/match.schema.json" with { type: "json" };
 import requirementsSchema from "../../../contract/requirements.schema.json" with { type: "json" };
 import { ContractError } from "../error.ts";
-import { compileSchema } from "../schema.ts";
-import type { CandidateProfile } from "../types.ts";
+import { compileSchema, consumerSchema } from "../schema.ts";
+import type { CandidateProfile, Period } from "../types.ts";
 import { profileUnits } from "../units.ts";
 import type { ProfileUnit } from "../units.ts";
 import { checkMembers, mergeAnalyses, mergedPriority } from "./merge.ts";
@@ -36,24 +37,43 @@ export const WRITER_SCHEMAS = {
   cv: cvSchema,
 };
 
+/** Checks as the producer: this version, no unknown keys. `consumer` accepts any 1.x and ignores unknown keys (ADR 8). */
+interface Validator<T, R> {
+  (value: unknown, related?: R): T;
+  consumer(value: unknown): T;
+}
+
 function validator<T, R>(
   name: string,
-  schema: object,
+  schema: SchemaObject,
   references: (value: T, related: R | undefined) => string[],
-): (value: unknown, related?: R) => T {
-  const schemaViolations = compileSchema(schema);
-  return (value, related) => {
-    const broken = schemaViolations(value);
+): Validator<T, R> {
+  const strict = compileSchema(schema);
+  const relaxed = schema.$id ? compileSchema(consumerSchema(schema)) : strict;
+  const check = (broken: string[], value: unknown, related?: R): T => {
     if (broken.length > 0) throw new ContractError(name, broken);
     const violations = references(value as T, related);
     if (violations.length > 0) throw new ContractError(name, violations);
     return value as T;
   };
+  return Object.assign((value: unknown, related?: R) => check(strict(value), value, related), {
+    consumer: (value: unknown) => check(relaxed(value), value),
+  });
 }
 
 /** Violations for values that occur twice. `at` gives the path of the i-th value. */
 function duplicates(values: string[], at: (index: number) => string): string[] {
   return values.flatMap((value, i) => (values.indexOf(value) < i ? [`${at(i)}: duplicate "${value}"`] : []));
+}
+
+/** A bound of a period as a month, so that "2018" and "2018-04" compare: a year starts in January and ends in December. */
+function bound(date: string, edge: "start" | "end"): string {
+  if (date === "present") return "9999-12";
+  return date.length === 4 ? `${date}-${edge === "start" ? "01" : "12"}` : date;
+}
+
+function inOrder({ start, end }: Period): boolean {
+  return bound(start, "start") <= bound(end, "end");
 }
 
 const NULLABLE_TEXT = { type: ["string", "null"], minLength: 1 };
@@ -216,8 +236,10 @@ export const validateMatch = validator<GroupMatch, MatchRelated>("Match", matchS
 
 /** Checks `confirmation.json`. */
 export const validateConfirmation = validator<GroupConfirmation, never>("Group confirmation", confirmationSchema, (file) => [
-  ...duplicates(file.items.map(({ item }) => item), (i) => `/items/${i}/item`),
-  ...file.items.flatMap(({ item, decision }, i) =>
+  ...duplicates((file.items ?? []).map(({ item }) => item), (i) => `/items/${i}/item`),
+  ...duplicates((file.profile_questions ?? []).map(({ id }) => id), (i) => `/profile_questions/${i}/id`),
+  ...(file.profile_questions ?? []).flatMap(({ period }, i) => (period && !inOrder(period) ? [`/profile_questions/${i}/period: ends before it starts`] : [])),
+  ...(file.items ?? []).flatMap(({ item, decision }, i) =>
     item === "target_title" && decision === "skipped" ? [`/items/${i}/decision: the target title cannot be skipped`] : [],
   ),
 ]);
@@ -231,6 +253,32 @@ function checkCopiedFacts(cv: TailoredCv, profile: CandidateProfile): string[] {
       violations.push(`${at}: ${JSON.stringify(value)} is not the value of the profile, ${JSON.stringify(fact ?? null)}`);
     }
   };
+  // The dates of a single line are those of the jobs, projects and notes it names.
+  const periodsOf = new Map<string, Period[]>([
+    ...(profile.jobs ?? []).map((job) => [job.id, job.roles.map(({ period }) => period)] as const),
+    ...[...(profile.jobs ?? []).flatMap((job) => job.projects), ...(profile.projects ?? []), ...(profile.period_notes ?? [])].map(
+      ({ id, period }) => [id, period ? [period] : []] as const,
+    ),
+  ]);
+  cv.experience?.forEach((entry, i) => {
+    if (entry.type !== "line" || !entry.period) return;
+    const periods = entry.units.flatMap((ref) => periodsOf.get(ref) ?? []);
+    const [first, ...others] = periods;
+    if (!first) {
+      violations.push(`/experience/${i}/period: the line names no job, project or note with dates`);
+      return;
+    }
+    const { start, end } = others.reduce(
+      (span, period) => ({
+        start: bound(period.start, "start") < bound(span.start, "start") ? period.start : span.start,
+        end: bound(period.end, "end") > bound(span.end, "end") ? period.end : span.end,
+      }),
+      first,
+    );
+    if (entry.period.start !== start || entry.period.end !== end) {
+      violations.push(`/experience/${i}/period: the units of the line give ${start} to ${end}`);
+    }
+  });
   same(cv.header.name, profile.person.name, "/header/name");
   for (const key of ["phone", "email", "linkedin", "github"] as const) {
     same(cv.header.contacts[key], profile.contacts[key], `/header/contacts/${key}`);
@@ -309,7 +357,7 @@ function cvTexts(cv: TailoredCv): { units: string[]; requirements: string[] | nu
 
 /**
  * Checks `cv.json`; with the related files, also that every unit and merged requirement exists, that the texts of a
- * job or a project use no achievement or project of another one, and that copied facts equal the profile.
+ * job or a project name something of it and nothing of another one, and that copied facts equal the profile.
  */
 export const validateCv = validator<TailoredCv, MatchRelated>("Tailored CV", cvSchema, (cv, related) => {
   const jobs = (cv.experience ?? []).map((entry, i) => ({ entry, i })).filter(({ entry }) => entry.type === "job");
@@ -322,6 +370,9 @@ export const validateCv = validator<TailoredCv, MatchRelated>("Tailored CV", cvS
     ...duplicates((cv.projects ?? []).map(({ project_id }) => project_id), (i) => `/projects/${i}/project_id`),
     ...duplicates((cv.education ?? []).map(({ unit }) => unit), (i) => `/education/${i}/unit`),
   ];
+  cv.experience?.forEach((entry, i) => {
+    if (entry.type === "line" && entry.period && !inOrder(entry.period)) violations.push(`/experience/${i}/period: ends before it starts`);
+  });
   if (!related) return violations;
 
   const units = new Map<string, ProfileUnit>(profileUnits(related.profile).map((unit) => [unit.ref, unit]));
@@ -332,8 +383,13 @@ export const validateCv = validator<TailoredCv, MatchRelated>("Tailored CV", cvS
       if (!unit) violations.push(`${at}/units/${i}: unknown profile unit "${ref}"`);
       else if (owner !== null && unit.owner !== null && unit.owner !== owner) {
         violations.push(`${at}/units/${i}: "${ref}" belongs to "${unit.owner}", not to "${owner}"`);
+      } else if (owner !== null && unit.evidence_owners && !unit.evidence_owners.includes(owner)) {
+        violations.push(`${at}/units/${i}: the evidence of "${ref}" is not in "${owner}"`);
       }
     });
+    if (owner !== null && !refs.some((ref) => units.get(ref)?.owner === owner)) {
+      violations.push(`${at}/units: names nothing of "${owner}": the job, a project or an achievement`);
+    }
     requirements?.forEach((id, i) => {
       if (!requirementIds.has(id)) violations.push(`${at}/requirements/${i}: unknown merged requirement "${id}"`);
     });

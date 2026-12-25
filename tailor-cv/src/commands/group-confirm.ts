@@ -11,6 +11,6 @@ export const groupConfirm = storageCommand({
   async run({ root, args: [id = "", path], flags }) {
     const rest = flags.has("rest");
     const { items } = confirmGroup(root, id, await readAnswers(path, rest), { rest });
-    console.log(`${items.length} answers saved for ${id}`);
+    console.log(`${items?.length ?? 0} answers saved for ${id}`);
   },
 });

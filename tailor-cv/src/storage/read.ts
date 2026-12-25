@@ -1,4 +1,5 @@
 // Reads the files of `data/`. A missing file is null; a file that breaks its contract is an error.
+// Reading is the consumer side of ADR 8: any 1.x is accepted and unknown keys are ignored.
 import { join } from "node:path";
 import {
   validateAnalysis,
@@ -27,31 +28,31 @@ export function readProfile(root: string): CandidateProfile | null {
 }
 
 export function readVacancy(root: string, vacancyId: string): Vacancy | null {
-  return readJson(join(vacancyDir(root, vacancyId), "vacancy.json"), (value) => validateVacancy(value));
+  return readJson(join(vacancyDir(root, vacancyId), "vacancy.json"), validateVacancy.consumer);
 }
 
 export function readAnalysis(root: string, vacancyId: string): VacancyAnalysis | null {
-  return readJson(join(vacancyDir(root, vacancyId), "analysis.json"), (value) => validateAnalysis(value));
+  return readJson(join(vacancyDir(root, vacancyId), "analysis.json"), validateAnalysis.consumer);
 }
 
 export function readGroup(root: string, groupId: string): VacancyGroup | null {
-  return readJson(join(groupDir(root, groupId), "group.json"), (value) => validateGroup(value));
+  return readJson(join(groupDir(root, groupId), "group.json"), validateGroup.consumer);
 }
 
 export function readRequirements(root: string, groupId: string): GroupRequirements | null {
-  return readJson(join(groupDir(root, groupId), "requirements.json"), (value) => validateRequirements(value));
+  return readJson(join(groupDir(root, groupId), "requirements.json"), validateRequirements.consumer);
 }
 
 export function readMatch(root: string, groupId: string): GroupMatch | null {
-  return readJson(join(groupDir(root, groupId), "match.json"), (value) => validateMatch(value));
+  return readJson(join(groupDir(root, groupId), "match.json"), validateMatch.consumer);
 }
 
 export function readConfirmation(root: string, groupId: string): GroupConfirmation | null {
-  return readJson(join(groupDir(root, groupId), "confirmation.json"), (value) => validateConfirmation(value));
+  return readJson(join(groupDir(root, groupId), "confirmation.json"), validateConfirmation.consumer);
 }
 
 export function readCv(root: string, groupId: string): TailoredCv | null {
-  return readJson(join(groupDir(root, groupId), "cv.json"), (value) => validateCv(value));
+  return readJson(join(groupDir(root, groupId), "cv.json"), validateCv.consumer);
 }
 
 export function requireVacancy(root: string, vacancyId: string): Vacancy {

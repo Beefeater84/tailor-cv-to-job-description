@@ -1,10 +1,10 @@
 // Groups of `data/groups/`: create, rename, delete, add and remove vacancies.
 import { randomBytes } from "node:crypto";
-import { mkdirSync, renameSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { WRITER_VERSION, normalizeSpace, validateGroup } from "../contract/index.ts";
 import type { VacancyGroup } from "../contract/index.ts";
-import { StorageError, groupDir, isSafeId, listIds, retryLocked, slug, writeJson } from "./files.ts";
+import { StorageError, groupDir, isBroken, isSafeId, listIds, retryLocked, slug, writeJson } from "./files.ts";
 import { requireGroup, requireVacancy } from "./read.ts";
 
 /** Options of the functions that change a group. */
@@ -25,11 +25,21 @@ function saveGroup(root: string, group: VacancyGroup, options: ChangeOptions): V
   return changed;
 }
 
-/** All groups, sorted by name. */
-export function listGroups(root: string): VacancyGroup[] {
+/** A group in the list. A broken `group.json` has `group: null` and says why in `error`; it can be deleted. */
+export type ListedGroup = { id: string; group: VacancyGroup; error: null } | { id: string; group: null; error: string };
+
+/** All groups, sorted by name; the broken ones last. */
+export function listGroups(root: string): ListedGroup[] {
   return listIds(root, "groups")
-    .map((id) => requireGroup(root, id))
-    .sort((a, b) => a.name.localeCompare(b.name, "en"));
+    .map((id): ListedGroup => {
+      try {
+        return { id, group: requireGroup(root, id), error: null };
+      } catch (error) {
+        if (isBroken(error)) return { id, group: null, error: error.message };
+        throw error;
+      }
+    })
+    .sort((a, b) => Number(!a.group) - Number(!b.group) || (a.group?.name ?? a.id).localeCompare(b.group?.name ?? b.id, "en"));
 }
 
 /** Creates an empty group. The id comes from the name and never changes; two groups may have the same name. */
@@ -59,8 +69,9 @@ export function renameGroup(root: string, groupId: string, name: string, options
 
 /** Deletes the group with its results and history. Its vacancies stay in `data/vacancies/`. */
 export function deleteGroup(root: string, groupId: string): void {
-  requireGroup(root, groupId);
   const dir = groupDir(root, groupId);
+  // The file is not read, so a broken group can be deleted.
+  if (!existsSync(join(dir, "group.json"))) throw new StorageError("not_found", `Group not found: ${groupId}`);
   // The rename makes it all or nothing: with an open file (a PDF viewer) it fails and the group stays whole.
   const trash = join(root, "groups", `.deleted-${groupId}-${randomBytes(4).toString("hex")}`);
   retryLocked(dir, () => renameSync(dir, trash));

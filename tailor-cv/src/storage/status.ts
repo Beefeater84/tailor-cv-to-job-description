@@ -1,7 +1,10 @@
 // Whether the results of a group are missing, current or stale, and why.
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import type { Input } from "../contract/index.ts";
 import { openGroupItems } from "./confirmation.ts";
 import type { OpenGroupItem } from "./confirmation.ts";
+import { groupDir, isBroken, readUnlessBroken } from "./files.ts";
 import { currentInputs, inputChanges } from "./inputs.ts";
 import type { Step } from "./inputs.ts";
 import { readAnalysis, readConfirmation, readCv, readMatch, readRequirements, requireGroup, requireVacancy } from "./read.ts";
@@ -9,8 +12,9 @@ import { openVacancyItems } from "./vacancies.ts";
 import type { OpenVacancyItem } from "./vacancies.ts";
 
 export interface StepStatus {
-  state: "missing" | "current" | "stale";
-  /** Why the result is stale, in words; empty otherwise. */
+  /** broken: the file does not match its contract; save the result again to replace it. */
+  state: "missing" | "current" | "stale" | "broken";
+  /** Why the result is stale or broken, in words; empty otherwise. */
   reasons: string[];
 }
 
@@ -32,18 +36,35 @@ export interface OpenItems {
   group: OpenGroupItem[] | null;
 }
 
-function status(root: string, step: Step, id: string, file: { inputs: Input[] } | null, upstream: [string, StepStatus][] = []): StepStatus {
+/** Reasons from the results a file is built from. */
+function upstreamReasons(upstream: [string, StepStatus][]): string[] {
+  return upstream.filter(([, { state }]) => state === "stale" || state === "broken").map(([name, { state }]) => `${name} is ${state}`);
+}
+
+function status(
+  root: string,
+  step: Step,
+  id: string,
+  read: (root: string, id: string) => { inputs: Input[] } | null,
+  upstream: [string, StepStatus][] = [],
+): StepStatus {
+  let file: { inputs: Input[] } | null;
+  try {
+    file = read(root, id);
+  } catch (error) {
+    if (isBroken(error)) return { state: "broken", reasons: [error.message] };
+    throw error;
+  }
   if (!file) return { state: "missing", reasons: [] };
   const reasons = [
     ...inputChanges(file.inputs, currentInputs(root, step, id)),
-    ...upstream.filter(([, { state }]) => state === "stale").map(([name]) => `${name} is stale`),
+    ...upstreamReasons(upstream),
   ];
   return { state: reasons.length > 0 ? "stale" : "current", reasons };
 }
 
 export function analysisStatus(root: string, vacancyId: string): StepStatus {
-  requireVacancy(root, vacancyId);
-  return status(root, "analysis", vacancyId, readAnalysis(root, vacancyId));
+  return status(root, "analysis", vacancyId, readAnalysis);
 }
 
 /** The open items of a group and of its analysed vacancies. */
@@ -66,21 +87,46 @@ export function groupStatus(root: string, groupId: string): GroupStatus {
     root,
     "requirements",
     groupId,
-    readRequirements(root, groupId),
+    readRequirements,
     analyses.map((analysis) => [`the analysis of "${analysis.vacancy_id}"`, analysis]),
   );
-  const match = status(root, "match", groupId, readMatch(root, groupId), [["requirements.json", requirements]]);
+  const match = status(root, "match", groupId, readMatch, [["requirements.json", requirements]]);
 
-  const confirmation = status(root, "confirmation", groupId, readConfirmation(root, groupId));
-  if (confirmation.state !== "missing") {
-    const open = openItems(root, groupId);
-    const count = open.vacancies.reduce((sum, { items }) => sum + items.length, open.group?.length ?? 0);
-    if (count > 0) confirmation.reasons.push(`${count} item(s) wait for the candidate's answer`);
-    if (confirmation.reasons.length > 0) confirmation.state = "stale";
-  }
-  const cv = status(root, "cv", groupId, readCv(root, groupId), [
+  const confirmation = confirmationStatus(root, groupId, [
     ["requirements.json", requirements],
     ["match.json", match],
   ]);
+  const cv = status(root, "cv", groupId, readCv, [
+    ["requirements.json", requirements],
+    ["match.json", match],
+    ["confirmation.json", confirmation],
+  ]);
   return { group_id: groupId, analyses, requirements, match, confirmation, cv };
+}
+
+/**
+ * The confirmation is current when nothing waits for an answer. Its recorded inputs do not matter here: each answer has
+ * the hash of what was confirmed, so a change that reaches no item asks nothing.
+ */
+function confirmationStatus(root: string, groupId: string, upstream: [string, StepStatus][]): StepStatus {
+  try {
+    if (!readConfirmation(root, groupId)) return { state: "missing", reasons: [] };
+  } catch (error) {
+    if (isBroken(error)) return { state: "broken", reasons: [error.message] };
+    throw error;
+  }
+  const reasons = upstreamReasons(upstream);
+  // Broken files are already in the reasons of the results above.
+  const open = readUnlessBroken(() => openItems(root, groupId));
+  if (!open) reasons.push("a file it depends on is broken");
+  else {
+    const count = open.vacancies.reduce((sum, { items }) => sum + items.length, open.group?.length ?? 0);
+    if (count > 0) reasons.push(`${count} item(s) wait for the candidate's answer`);
+  }
+  return { state: reasons.length > 0 ? "stale" : "current", reasons };
+}
+
+/** Whether the group has a CV or a history, which deleting the group would delete too. Reads no file. */
+export function hasCv(root: string, groupId: string): boolean {
+  return ["cv.json", "CV.pdf", "history"].some((name) => existsSync(join(groupDir(root, groupId), name)));
 }

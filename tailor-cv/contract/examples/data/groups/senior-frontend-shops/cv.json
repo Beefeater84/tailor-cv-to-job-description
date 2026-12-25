@@ -17,12 +17,12 @@
     {
       "kind": "requirements",
       "vacancy_id": null,
-      "sha256": "b4859b1e365d98c22b17b37b796268a21d2b798b6391f1193edcd7da54a935d0"
+      "sha256": "26ac617c421610b40eee7ec166249ec852b83b5966be01fa4b008448ae8df362"
     },
     {
       "kind": "match",
       "vacancy_id": null,
-      "sha256": "29e6f02eded5025f63e775b071d82fcc67d2362e820bf81661fb9d420a7564b1"
+      "sha256": "66e52af4a6b21fd86e6c865e9a966680322c4fec2a1ac3a6d3d46cbb7ff1e74b"
     },
     {
       "kind": "profile",

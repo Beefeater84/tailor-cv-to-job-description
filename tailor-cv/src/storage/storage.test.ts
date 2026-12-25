@@ -8,9 +8,10 @@
 // - what makes results stale and what does not;
 // - the candidate's answers: kept by a new analysis, asked again only for new or changed items, carried by a rerun;
 // - the CV needs every answer; history keeps the previous CV, a revision does not add to it;
-// - no temporary files are left.
+// - no temporary files are left;
+// - the review of PR #66, one test per point ("review 1" and so on).
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { cvDraft, matchDraft, requirementsDraft } from "../contract/index.ts";
@@ -35,6 +36,7 @@ import {
   readMatch,
   readRequirements,
   readVacancy,
+  recordProfileQuestions,
   refreshRequirements,
   removeFromGroup,
   renameGroup,
@@ -139,7 +141,7 @@ test("groups: create, rename, share a vacancy, delete", (t) => {
   assert.throws(() => addToGroup(root, first.id, ["missing"]), { code: "not_found" });
 
   assert.equal(renameGroup(root, first.id, "Other").id, first.id);
-  assert.equal(listGroups(root).length, 4);
+  assert.deepEqual(listGroups(root).map(({ group }) => group?.name), ["CON", "Other", "Разработчик", "Senior Developer AI first"].sort((a, b) => a.localeCompare(b, "en")));
   deleteGroup(root, first.id);
   assert.equal(readGroup(root, first.id), null);
   assert.throws(() => deleteGroup(root, first.id), { code: "not_found" });
@@ -175,8 +177,8 @@ test("three vacancies go through every step; a fourth makes the CV stale", (t) =
       ["mreq-kubernetes", 1, 0, "nice_to_have"],
     ],
   );
-  assert.deepEqual(merged.languages, [{ name: "English", level: "C1", vacancy_ids: [NIMBUS, ORBIT] }]);
-  assert.deepEqual(merged.market_types?.map(({ value }) => value), ["B2C", "B2B"]);
+  assert.deepEqual(merged.languages, [{ name: "English", level: "C1", vacancy_ids: [ORBIT, NIMBUS] }]);
+  assert.deepEqual(merged.market_types?.map(({ value }) => value), ["B2B", "B2C"]);
   assert.equal(merged.technical_role, true);
 
   saveMatch(root, id, MATCH);
@@ -224,11 +226,11 @@ test("a merge with broken references lists all of them and writes nothing", (t) 
   const before = readRequirements(root, GROUP);
   const merge: Loose = structuredClone(MERGE);
   const of = (id: string): Loose => merge.requirements.find((r: Loose) => r.id === `mreq-${id}`);
-  of("typescript").members.pop();
+  of("typescript").members = of("typescript").members.filter((m: Loose) => m.vacancy_id !== ORBIT);
   of("ab-testing").members.push({ vacancy_id: NIMBUS, requirement_id: "req-english" });
   of("browser-tests").members.push({ vacancy_id: KESTREL, requirement_id: "req-playwright" });
   of("kubernetes").members[0].requirement_id = "req-missing";
-  merge.problems[1].members.push(merge.problems[0].members[0]);
+  merge.problems[1].members.push({ vacancy_id: NIMBUS, problem_id: "prob-conversion" });
   const text = violationsOf(() => saveRequirements(root, GROUP, merge)).join("\n");
   for (const part of [
     `"${ORBIT}/req-typescript" is in no merged requirement`,
@@ -316,7 +318,7 @@ test("a new text from the LLM fallback is confirmed again", (t) => {
   assert.throws(() => answerVacancy(root, PAPERLANE, []), { code: "not_ready" });
   saveAnalysis(root, PAPERLANE, draftOf(PAPERLANE));
   assert.deepEqual(openItems(root, GROUP).vacancies, [
-    { vacancy_id: PAPERLANE, items: [{ item: "extraction", reason: "extraction", value: null, required: true }] },
+    { vacancy_id: PAPERLANE, items: [{ item: "extraction", reason: "extraction", value: null, page_value: null, required: true }] },
   ]);
 });
 
@@ -347,7 +349,7 @@ test("only new and changed items of a group are asked again", (t) => {
   assert.deepEqual(openItems(root, GROUP), { vacancies: [], group: [] });
   addToGroup(root, GROUP, [KESTREL]);
   saveRequirements(root, GROUP, mergeOfFour());
-  assert.throws(() => saveMatch(root, GROUP, matchOfFour(), { afterAnswers: true }), /not the one the candidate confirmed/);
+  assert.throws(() => saveMatch(root, GROUP, matchOfFour(), { afterAnswers: true }), /No rerun without a question is allowed/);
   saveMatch(root, GROUP, matchOfFour());
   assert.deepEqual(
     openItems(root, GROUP).group?.map(({ item, reason }) => `${item} ${reason}`),
@@ -368,9 +370,9 @@ test("a rerun with the candidate's answers asks nothing again", (t) => {
   assert.deepEqual([merged.target_title, merged.seniority], ["Frontend Engineer", null]);
   assert.deepEqual(openItems(root, GROUP).group?.map(({ reason }) => reason), ["correction"]);
 
+  assert.equal(groupStatus(root, GROUP).cv.state, "stale");
   const match: Loose = structuredClone(MATCH);
-  saveMatch(root, GROUP, match, { afterAnswers: true });
-  assert.deepEqual(openItems(root, GROUP).group?.map(({ reason }) => reason), ["correction"], "nothing followed the correction");
+  assert.throws(() => saveMatch(root, GROUP, match, { afterAnswers: true }), /"mreq-kubernetes" was corrected by the candidate/);
   Object.assign(match.matches.find((m: Loose) => m.requirement_id === "mreq-kubernetes"), {
     status: "partial",
     units: ["job-example-corp"],
@@ -379,13 +381,14 @@ test("a rerun with the candidate's answers asks nothing again", (t) => {
   });
   saveMatch(root, GROUP, match, { afterAnswers: true });
   assert.deepEqual(openItems(root, GROUP).group, []);
-  const entry = readConfirmation(root, GROUP)?.items.find(({ item }) => item === "requirements/mreq-kubernetes");
+  const entry = readConfirmation(root, GROUP)?.items?.find(({ item }) => item === "requirements/mreq-kubernetes");
   assert.deepEqual([entry?.via, entry?.decision], ["rerun", "corrected"]);
   saveCv(root, GROUP, CV);
 });
 
 test("a changed proposal is not confirmed by a rerun", (t) => {
   const root = exampleRoot(t);
+  confirmGroup(root, GROUP, [{ item: "seniority", decision: "confirmed" }]);
   saveRequirements(root, GROUP, { ...MERGE, target_title: "Principal Engineer" });
   saveMatch(root, GROUP, MATCH, { afterAnswers: true });
   assert.deepEqual(openItems(root, GROUP).group, [
@@ -426,4 +429,289 @@ test("a file that breaks its contract is named", (t) => {
   assert.throws(() => readGroup(root, GROUP), (error: Error) => error.message.includes(path));
   writeFileSync(path, "{}");
   assert.throws(() => readGroup(root, GROUP), (error: Error) => error.message.includes(path) && /missing key "name"/.test(error.message));
+});
+
+/** Changes the profile file of a data root. */
+function editProfile(root: string, change: (profile: Loose) => void): void {
+  const path = join(root, "profile", "profile.json");
+  const profile: Loose = JSON.parse(readFileSync(path, "utf8"));
+  change(profile);
+  writeFileSync(path, JSON.stringify(profile));
+}
+
+function replaceText(root: string, id: string, change: (text: string) => string): void {
+  const source = readVacancy(root, id) as Loose;
+  assert.equal(addVacancy(root, { ...source, description: change(source.description) }).status, "replaced");
+}
+
+const reviewOf = (root: string, id: string, item: string): Loose => readAnalysis(root, id)?.review?.find((entry) => entry.item === item);
+
+test("review 1: with nothing open the confirmation is current", (t) => {
+  const root = exampleRoot(t);
+  replaceText(root, NIMBUS, (text) => `${text}\n\nApply by Friday.`);
+  saveAnalysis(root, NIMBUS, draftOf(NIMBUS));
+  refreshRequirements(root, GROUP);
+  saveMatch(root, GROUP, MATCH);
+  assert.deepEqual(openItems(root, GROUP), { vacancies: [], group: [] });
+  assert.equal(groupStatus(root, GROUP).confirmation.state, "current");
+  confirmGroup(root, GROUP, [], { rest: true });
+  saveCv(root, GROUP, CV);
+  assert.equal(groupStatus(root, GROUP).cv.state, "current");
+});
+
+test("review 1: a removed vacancy with requirements of its own leaves nothing to confirm", (t) => {
+  const root = exampleRoot(t);
+  const { id } = addVacancy(root, vacancy({ description: "Cobol required." }));
+  const reading: Loose = draftOf(KESTREL);
+  const requirement = { id: "req-cobol", text: "Cobol", kind: "skill", priority: "must_have", priority_source: "stated", quote: "Cobol required" };
+  saveAnalysis(root, id, {
+    ...reading,
+    seniority: null,
+    company_context: null,
+    industry: null,
+    requirements: [requirement],
+    keywords: [{ term: "Cobol", requirements: ["req-cobol"] }],
+  });
+  addToGroup(root, GROUP, [id]);
+  const merge: Loose = structuredClone(MERGE);
+  merge.requirements.push({ id: "mreq-cobol", text: "Cobol", kind: "skill", members: [{ vacancy_id: id, requirement_id: "req-cobol" }] });
+  saveRequirements(root, GROUP, merge);
+  removeFromGroup(root, GROUP, [id]);
+  refreshRequirements(root, GROUP);
+  saveMatch(root, GROUP, MATCH);
+  assert.equal(groupStatus(root, GROUP).confirmation.state, "current");
+  saveCv(root, GROUP, CV);
+});
+
+test("review 2: a rerun confirms nothing the candidate has not seen", (t) => {
+  const root = exampleRoot(t);
+  rmSync(join(root, "groups", GROUP, "confirmation.json"));
+  const partly = confirmGroup(
+    root,
+    GROUP,
+    ["target_title", "seniority", "problems/mprob-conversion", "problems/mprob-migration"].map((item) => ({ item, decision: "confirmed" })),
+  );
+  assert.equal(partly.rerun_allowed, false);
+  assert.throws(() => saveMatch(root, GROUP, MATCH, { afterAnswers: true }), { code: "not_ready" });
+  assert.equal(openItems(root, GROUP).group?.length, 7);
+  assert.equal(confirmGroup(root, GROUP, [], { rest: true }).rerun_allowed, true);
+});
+
+test("review 2: only the one rerun after the answers carries the confirmation", (t) => {
+  const root = exampleRoot(t);
+  confirmGroup(root, GROUP, [{ item: "seniority", decision: "confirmed" }]);
+  saveMatch(root, GROUP, MATCH, { afterAnswers: true });
+  editProfile(root, (profile) => (profile.languages = null));
+  const match: Loose = structuredClone(MATCH);
+  Object.assign(match.matches.find((m: Loose) => m.requirement_id === "mreq-english"), { status: "gap", units: null });
+  assert.throws(() => saveMatch(root, GROUP, match, { afterAnswers: true }), { code: "not_ready" });
+  saveMatch(root, GROUP, match);
+  assert.deepEqual(openItems(root, GROUP).group?.map(({ item, reason }) => `${item} ${reason}`), ["requirements/mreq-english changed"]);
+  // Confirming when nothing is open gives no new permission.
+  confirmGroup(root, GROUP, [], { rest: true });
+  saveMatch(root, GROUP, match);
+  assert.equal(confirmGroup(root, GROUP, [], { rest: true }).rerun_allowed, false);
+});
+
+test("review 2: a requirement read after the answers is not carried", (t) => {
+  const root = exampleRoot(t);
+  confirmGroup(root, GROUP, [{ item: "seniority", decision: "confirmed" }]);
+  const reading = draftOf(NIMBUS);
+  reading.requirements.push({ ...reading.requirements[0], id: "req-extra", text: "Extra" });
+  saveAnalysis(root, NIMBUS, reading);
+  const merge: Loose = structuredClone(MERGE);
+  merge.requirements.find((r: Loose) => r.id === "mreq-typescript").members.push({ vacancy_id: NIMBUS, requirement_id: "req-extra" });
+  saveRequirements(root, GROUP, merge);
+  assert.throws(() => saveMatch(root, GROUP, MATCH, { afterAnswers: true }), /not the one the candidate confirmed/);
+});
+
+test("review 3: a skipped problem leaves the merge and can be answered later", (t) => {
+  const root = exampleRoot(t);
+  answerVacancy(root, PAPERLANE, [{ item: "problems/prob-migration", decision: "skipped" }]);
+  assert.deepEqual(refreshRequirements(root, GROUP).problems?.map(({ id }) => id), ["mprob-conversion"]);
+  answerVacancy(root, PAPERLANE, [{ item: "problems/prob-migration", decision: "confirmed" }]);
+  const [problem] = readAnalysis(root, PAPERLANE)?.problems ?? [];
+  assert.deepEqual([problem?.text, problem?.origin.kind], ["The move to the new frontend must not break the shop.", "agent_confirmed"]);
+  answerVacancy(root, PAPERLANE, [{ item: "industry", decision: "skipped" }]);
+  assert.equal(readAnalysis(root, PAPERLANE)?.industry, null);
+  answerVacancy(root, PAPERLANE, [{ item: "industry", decision: "confirmed" }]);
+  assert.equal(readAnalysis(root, PAPERLANE)?.industry?.value, "E-commerce");
+});
+
+test("review 3: skipped items of a group can be answered later", (t) => {
+  const root = exampleRoot(t);
+  const items = ["seniority", "problems/mprob-conversion"];
+  confirmGroup(root, GROUP, items.map((item) => ({ item, decision: "skipped" })));
+  assert.deepEqual([readRequirements(root, GROUP)?.seniority, readRequirements(root, GROUP)?.problems?.length], [null, 1]);
+  confirmGroup(root, GROUP, [
+    { item: "seniority", decision: "confirmed" },
+    { item: "problems/mprob-conversion", decision: "corrected", answer: "Many carts are left." },
+  ]);
+  const { seniority, problems } = readRequirements(root, GROUP) as GroupRequirements;
+  assert.equal(seniority, "Senior");
+  assert.equal(problems?.find(({ id }) => id === "mprob-conversion")?.text, "Many carts are left.");
+  assert.deepEqual(openItems(root, GROUP).group, []);
+});
+
+test("review 4: after a replaced text a confirmed value gives way to a new reading", (t) => {
+  const root = exampleRoot(t);
+  replaceText(root, NIMBUS, (text) => `${text}\n\nWe are a bank now.`);
+  const reading = draftOf(NIMBUS);
+  reading.industry = { value: "Banking", origin: { kind: "vacancy", quote: "We are a bank now", date: null } };
+  reading.market_types.value = ["B2B"];
+  const analysis = saveAnalysis(root, NIMBUS, reading);
+  assert.equal(analysis.industry?.value, "Banking");
+  assert.equal(analysis.market_types?.origin.kind, "proposal");
+  // The problem was read the same, so its confirmation holds.
+  assert.equal(analysis.problems?.[0]?.origin.kind, "agent_confirmed");
+  assert.deepEqual(openItems(root, GROUP).vacancies[0]?.items.map(({ item, reason }) => `${item} ${reason}`), ["market_types proposal"]);
+});
+
+test("review 4: a corrected value stays and is asked again when the page states something else", (t) => {
+  const root = exampleRoot(t);
+  answerVacancy(root, NIMBUS, [
+    { item: "title", decision: "corrected", value: "Checkout Engineer" },
+    { item: "company", decision: "corrected", value: "Nimbus Ltd" },
+  ]);
+  const source = readVacancy(root, NIMBUS) as Loose;
+  addVacancy(root, { ...source, title: "Principal Frontend Engineer", description: `${source.description}\n\nPrincipal role.` });
+  const reading = draftOf(NIMBUS);
+  reading.seniority = null;
+  reading.keywords = reading.keywords.filter((keyword: Loose) => keyword.requirements);
+  assert.equal(saveAnalysis(root, NIMBUS, reading).title?.value, "Checkout Engineer");
+  const open = openItems(root, GROUP).vacancies[0]?.items.filter(({ reason }) => reason === "changed");
+  // The company is still what the candidate corrected, so it is not asked.
+  assert.deepEqual(open, [
+    { item: "title", reason: "changed", value: "Checkout Engineer", page_value: "Principal Frontend Engineer", required: false },
+  ]);
+  answerVacancy(root, NIMBUS, [], { rest: true });
+  assert.deepEqual(openItems(root, GROUP).vacancies, []);
+  assert.deepEqual([reviewOf(root, NIMBUS, "title").decision, reviewOf(root, NIMBUS, "title").value], ["corrected", "Checkout Engineer"]);
+});
+
+const QUESTION = {
+  id: "pq-checkout-context",
+  unit: "ach-checkout-conversion",
+  field: "number_context",
+  requirement_id: "mreq-ab-testing",
+  period: null,
+  question: "What was the conversion before?",
+  decision: "skipped",
+  answer: null,
+} as const;
+
+test("review 5: questions about the profile are recorded and never block the CV", (t) => {
+  const root = exampleRoot(t);
+  const gap = { ...QUESTION, id: "pq-gap", unit: null, field: "projects", requirement_id: null, period: { start: "2020-10", end: "2021-01" } };
+  const file = recordProfileQuestions(root, GROUP, [QUESTION, gap], { now: new Date("2026-10-24T10:00:00Z") });
+  assert.deepEqual(file.profile_questions?.map(({ id, decision, date }) => [id, decision, date]), [
+    ["pq-graphql-use", "skipped", "2026-10-23"],
+    ["pq-checkout-context", "skipped", "2026-10-24"],
+    ["pq-gap", "skipped", "2026-10-24"],
+  ]);
+  assert.equal(file.rerun_allowed, false);
+  assert.equal(groupStatus(root, GROUP).cv.state, "current");
+  confirmGroup(root, GROUP, [{ item: "seniority", decision: "confirmed" }]);
+  assert.equal(readConfirmation(root, GROUP)?.profile_questions?.length, 3);
+
+  const violations = violationsOf(() =>
+    recordProfileQuestions(root, GROUP, [
+      { ...QUESTION, unit: "ach-missing" },
+      { ...QUESTION, id: "pq-b", field: "salary" },
+      { ...QUESTION, id: "pq-c", unit: null, field: "contacts", requirement_id: "mreq-missing" },
+    ]),
+  );
+  assert.equal(violations.length, 4, violations.join("\n"));
+  assert.throws(() => recordProfileQuestions(root, GROUP, [{ ...QUESTION, decision: "answered" }]), { name: "ContractError" });
+});
+
+test("review 5: an answer about the profile allows the rerun that follows it", (t) => {
+  const root = exampleRoot(t);
+  recordProfileQuestions(root, GROUP, [{ ...QUESTION, decision: "answered", answer: "It was 3%." }]);
+  editProfile(root, (profile) => (profile.achievements[0].number_context = "From 3% within three months."));
+  saveMatch(root, GROUP, MATCH, { afterAnswers: true });
+  assert.equal(groupStatus(root, GROUP).confirmation.state, "current");
+});
+
+test("review 5: a question can be recorded before anything is confirmed", (t) => {
+  const root = exampleRoot(t);
+  rmSync(join(root, "groups", GROUP, "confirmation.json"));
+  const file = recordProfileQuestions(root, GROUP, [{ ...QUESTION, decision: "answered", answer: "It was 3%." }]);
+  assert.deepEqual([file.items, file.rerun_allowed], [null, false]);
+  assert.equal(groupStatus(root, GROUP).confirmation.state, "stale");
+});
+
+test("review 6: the order of members, units and vacancies changes nothing", (t) => {
+  const root = exampleRoot(t);
+  removeFromGroup(root, GROUP, [NIMBUS]);
+  addToGroup(root, GROUP, [NIMBUS]);
+  const merge: Loose = structuredClone(MERGE);
+  for (const requirement of merge.requirements) requirement.members.reverse();
+  for (const problem of merge.problems) problem.members.reverse();
+  saveRequirements(root, GROUP, merge);
+  const match: Loose = structuredClone(MATCH);
+  for (const entry of match.matches) entry.units?.reverse();
+  saveMatch(root, GROUP, match);
+  assert.deepEqual(openItems(root, GROUP).group, []);
+  assert.equal(groupStatus(root, GROUP).cv.state, "current");
+});
+
+test("review 10: an answer that corrects the match makes the CV stale", (t) => {
+  const root = exampleRoot(t);
+  confirmGroup(root, GROUP, [{ item: "requirements/mreq-graphql", decision: "corrected", answer: "I used it at Example Corp." }]);
+  assert.deepEqual(groupStatus(root, GROUP).cv, { state: "stale", reasons: ["confirmation.json is stale"] });
+});
+
+test("review 11: a broken file does not block its repair", (t) => {
+  const root = exampleRoot(t);
+  const dir = join(root, "groups", GROUP);
+  for (const name of ["requirements", "match", "confirmation", "cv"] as const) {
+    writeFileSync(join(dir, `${name}.json`), "{");
+    assert.equal(groupStatus(root, GROUP)[name].state, "broken", name);
+  }
+  writeFileSync(join(root, "vacancies", NIMBUS, "analysis.json"), "{}");
+  const status = groupStatus(root, GROUP);
+  assert.equal(status.analyses[0]?.state, "broken");
+  assert.equal(status.cv.state, "broken");
+
+  saveAnalysis(root, NIMBUS, draftOf(NIMBUS));
+  answerVacancy(root, NIMBUS, [], { rest: true });
+  saveRequirements(root, GROUP, MERGE);
+  saveMatch(root, GROUP, MATCH);
+  confirmGroup(root, GROUP, [], { rest: true });
+  saveCv(root, GROUP, CV);
+  assert.equal(groupStatus(root, GROUP).cv.state, "current");
+  assert.ok(readdirSync(dir).some((name) => name.startsWith("match.json.broken-")), "the broken file is kept");
+
+  const source = readFileSync(join(EXAMPLE_ROOT, "vacancies", ORBIT, "vacancy.json"), "utf8");
+  writeFileSync(join(root, "vacancies", ORBIT, "vacancy.json"), "{");
+  assert.equal(groupStatus(root, GROUP).analyses[2]?.state, "stale");
+  assert.deepEqual(addVacancy(root, JSON.parse(source)), { id: ORBIT, status: "replaced" });
+  assert.equal(groupStatus(root, GROUP).cv.state, "current");
+
+  const other = createGroup(root, "Other");
+  writeFileSync(join(dir, "group.json"), "{");
+  assert.deepEqual(listGroups(root).map(({ id, group }) => [id, group === null]), [
+    [other.id, false],
+    [GROUP, true],
+  ]);
+  deleteGroup(root, GROUP);
+  assert.equal(listGroups(root).length, 1);
+});
+
+test("review 11: the answers in a broken analysis are saved when they can be read", (t) => {
+  const root = exampleRoot(t);
+  answerVacancy(root, NIMBUS, [{ item: "company", decision: "corrected", value: "Nimbus Ltd" }]);
+  const path = join(root, "vacancies", NIMBUS, "analysis.json");
+  const analysis: Loose = JSON.parse(readFileSync(path, "utf8"));
+  analysis.keywords = "none";
+  writeFileSync(path, JSON.stringify(analysis));
+  assert.equal(saveAnalysis(root, NIMBUS, draftOf(NIMBUS)).company?.value, "Nimbus Ltd");
+});
+
+test("review 15: a byte order mark is accepted", (t) => {
+  const root = exampleRoot(t);
+  const path = join(root, "groups", GROUP, "group.json");
+  writeFileSync(path, `\uFEFF${readFileSync(path, "utf8")}`);
+  assert.equal(readGroup(root, GROUP)?.id, GROUP);
 });

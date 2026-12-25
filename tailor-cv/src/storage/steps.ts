@@ -20,13 +20,14 @@ import type {
   GroupMatch,
   GroupRequirements,
   Input,
+  ProfileQuestion,
   RequirementsDraft,
   ReviewDecision,
   TailoredCv,
   VacancyAnalysis,
 } from "../contract/index.ts";
 import { applyConfirmation, groupItems, openGroupItems } from "./confirmation.ts";
-import { StorageError, groupDir, retryLocked, writeJson } from "./files.ts";
+import { StorageError, groupDir, readUnlessBroken, replaceJson, retryLocked, writeJson } from "./files.ts";
 import { inputChanges, stepInputs } from "./inputs.ts";
 import { readAnalysis, readConfirmation, readMatch, readProfile, readRequirements, requireGroup, requireVacancy } from "./read.ts";
 import { analysisStatus, groupStatus } from "./status.ts";
@@ -58,7 +59,7 @@ export function saveRequirements(root: string, groupId: string, draft: unknown, 
   const checked = validateDraft("requirements", draft);
   const violations = checkMembers(checked, analyses);
   if (violations.length > 0) throw new ContractError("Draft of requirements.json", violations);
-  const content = applyConfirmation(checked, readConfirmation(root, groupId)?.items ?? []);
+  const content = applyConfirmation(checked, readUnlessBroken(() => readConfirmation(root, groupId))?.items ?? []);
   const file: GroupRequirements = {
     schema_version: WRITER_VERSION,
     group_id: groupId,
@@ -68,25 +69,29 @@ export function saveRequirements(root: string, groupId: string, draft: unknown, 
     ...mergeAnalyses(content, analyses),
   };
   validateRequirements(file, { analyses });
-  writeJson(join(groupDir(root, groupId), "requirements.json"), file);
+  const path = join(groupDir(root, groupId), "requirements.json");
+  replaceJson(path, file, readUnlessBroken(() => [readRequirements(root, groupId)]) === null);
   return file;
 }
 
 /**
- * Counts again without a model: takes the stored merge, drops the vacancies that left the group and derives the rest
- * from the current analyses. Fails, listing the requirements without a place, when a new merge is needed.
+ * Counts again without a model: takes the stored merge, drops the vacancies that left the group and the requirements
+ * and problems that left their analysis, and derives the rest from the current analyses. Fails, listing the requirements without a place, when a new merge is needed.
  */
 export function refreshRequirements(root: string, groupId: string, options: Pick<SaveOptions, "now"> = {}): GroupRequirements {
-  const ids = requireGroup(root, groupId).vacancy_ids ?? [];
   const stored = readRequirements(root, groupId);
   if (!stored) throw new StorageError("not_ready", `The group has no merged requirements yet: ${groupId}`);
-  const keep = <M extends { vacancy_id: string }, T extends { members: M[] }>(list: T[]): T[] =>
+  const analyses = groupAnalyses(root, groupId);
+  const known = new Set(
+    analyses.flatMap((a) => [...a.requirements, ...(a.problems ?? [])].map(({ id }) => `${a.vacancy_id}/${id}`)),
+  );
+  const keep = <M extends { vacancy_id: string }, T>(list: (T & { members: M[] })[], idOf: (member: M) => string): (T & { members: M[] })[] =>
     list
-      .map((entry) => ({ ...entry, members: entry.members.filter((m) => ids.includes(m.vacancy_id)) }))
+      .map((entry) => ({ ...entry, members: entry.members.filter((m) => known.has(`${m.vacancy_id}/${idOf(m)}`)) }))
       .filter(({ members }) => members.length > 0);
   const old = requirementsDraft(stored);
-  const problems = keep(old.problems ?? []);
-  const draft: RequirementsDraft = { ...old, requirements: keep(old.requirements), problems: problems.length > 0 ? problems : null };
+  const problems = keep(old.problems ?? [], (m) => m.problem_id);
+  const draft: RequirementsDraft = { ...old, requirements: keep(old.requirements, (m) => m.requirement_id), problems: problems.length > 0 ? problems : null };
   return saveRequirements(root, groupId, draft, { ...options, usage: stored.usage });
 }
 
@@ -98,8 +103,9 @@ function requireProfile(root: string): CandidateProfile {
 
 export interface SaveMatchOptions extends SaveOptions {
   /**
-   * The merge and the match ran again only because the candidate's answers were saved. Requirements and matches that
-   * changed count as confirmed (`via: "rerun"`). A changed title, seniority or problem is a new proposal and stays open.
+   * The one merge and match that follow the candidate's answers. Requirements and matches that changed count as
+   * confirmed (`via: "rerun"`). Allowed only while `rerun_allowed` in confirmation.json is true. A changed title,
+   * seniority or problem is a new proposal and stays open.
    */
   afterAnswers?: boolean;
 }
@@ -123,7 +129,13 @@ export function saveMatch(root: string, groupId: string, draft: unknown, options
   validateMatch({ ...file, matches }, { requirements, profile });
 
   const carried = options.afterAnswers ? carryConfirmation(root, groupId, requirements, file) : null;
-  writeJson(join(groupDir(root, groupId), "match.json"), file);
+  const path = join(groupDir(root, groupId), "match.json");
+  const confirmation = readUnlessBroken(() => readConfirmation(root, groupId));
+  // Closed first: an interruption then asks once more, it never confirms something unseen later.
+  if (confirmation?.rerun_allowed) {
+    writeJson(join(groupDir(root, groupId), "confirmation.json"), { ...confirmation, rerun_allowed: false });
+  }
+  replaceJson(path, file, readUnlessBroken(() => [readMatch(root, groupId)]) === null);
   if (carried) writeJson(join(groupDir(root, groupId), "confirmation.json"), carried);
   return file;
 }
@@ -131,21 +143,33 @@ export function saveMatch(root: string, groupId: string, draft: unknown, options
 function carryConfirmation(root: string, groupId: string, requirements: GroupRequirements, match: GroupMatch): GroupConfirmation {
   const confirmation = readConfirmation(root, groupId);
   if (!confirmation) throw new StorageError("not_ready", "The candidate has not confirmed the group yet");
+  if (!confirmation.rerun_allowed) {
+    throw new StorageError(
+      "not_ready",
+      "No rerun without a question is allowed: not every item was answered, or a match was already saved after the answers. Save the match without this option and ask the candidate what is open.",
+    );
+  }
   const changes = inputChanges(confirmation.inputs, stepInputs(root, "confirmation", groupId));
   if (changes.length > 0) {
     throw new StorageError("not_ready", `The group is not the one the candidate confirmed: ${changes.join("; ")}`);
   }
-  const items = new Map(confirmation.items.map((entry) => [entry.item, entry]));
+  const items = new Map((confirmation.items ?? []).map((entry) => [entry.item, entry]));
   const date = confirmation.confirmed_at.slice(0, 10);
-  for (const { item, reason } of openGroupItems(requirements, match, confirmation)) {
+  const open = openGroupItems(requirements, match, confirmation);
+  const ignored = open.filter(({ reason }) => reason === "correction");
+  if (ignored.length > 0) {
+    throw new ContractError(
+      "Draft of match.json",
+      ignored.map(({ item }) => `/matches: "${item.split("/")[1]}" was corrected by the candidate, and neither the merge nor the match changed it`),
+    );
+  }
+  for (const { item } of open) {
     if (!item.startsWith("requirements/")) continue;
     const { sha256 } = groupItems(requirements, match).find((entry) => entry.item === item) as { sha256: string };
     const old = items.get(item);
-    // A correction with no effect stays open: the step did not follow the candidate's answer.
-    if (reason === "correction") continue;
-    items.set(item, old ? { ...old, sha256, via: "rerun" } : { item, decision: "confirmed", answer: null, sha256, date, via: "rerun" });
+    items.set(item, old ? { ...old, sha256, via: "rerun" } : { item, decision: "confirmed", answer: null, proposed: null, members: null, sha256, date, via: "rerun" });
   }
-  return validateConfirmation({ ...confirmation, items: pruned([...items.values()], requirements, match) });
+  return validateConfirmation({ ...confirmation, items: pruned([...items.values()], requirements, match), rerun_allowed: false });
 }
 
 /** Without the answers about items that are gone. A skipped problem is gone because it was skipped, so it is kept. */
@@ -174,7 +198,7 @@ export function confirmGroup(root: string, groupId: string, answers: GroupAnswer
   requireCurrent("match.json", matched);
   const requirements = readRequirements(root, groupId) as GroupRequirements;
   const match = readMatch(root, groupId) as GroupMatch;
-  const previous = readConfirmation(root, groupId);
+  const previous = readUnlessBroken(() => readConfirmation(root, groupId));
 
   const all = [...answers];
   if (options.rest) {
@@ -188,7 +212,11 @@ export function confirmGroup(root: string, groupId: string, answers: GroupAnswer
   const shown = new Map(groupItems(requirements, match).map((entry) => [entry.item, entry]));
   const violations: string[] = [];
   const entries = all.map(({ item, decision, answer }, i): ConfirmationItem => {
-    const current = shown.get(item);
+    const before = previous?.items?.find((entry) => entry.item === item);
+    const seen = shown.get(item);
+    // A skipped item has no value any more; the candidate now answers what was proposed.
+    const skipped = before?.decision === "skipped" && (seen?.value ?? null) === null ? before : null;
+    const current = skipped ? { value: skipped.proposed, sha256: skipped.sha256 } : seen;
     const fail = (message: string): void => void violations.push(`/${i} (${item}): ${message}`);
     if (all.findIndex((other) => other.item === item) < i) fail("answered twice");
     if (!current) fail("the group has no such item");
@@ -201,6 +229,9 @@ export function confirmGroup(root: string, groupId: string, answers: GroupAnswer
       item,
       decision,
       answer: decision === "corrected" ? (answer ?? null) : null,
+      proposed: current?.value ?? null,
+      members:
+        decision === "skipped" ? (skipped?.members ?? requirements.problems?.find(({ id }) => item === `problems/${id}`)?.members ?? null) : null,
       sha256: current?.sha256 ?? "",
       date: now.slice(0, 10),
       via: "candidate",
@@ -213,24 +244,139 @@ export function confirmGroup(root: string, groupId: string, answers: GroupAnswer
   }
 
   const replaced = new Set(entries.map(({ item }) => item));
+  const restored = withoutSkips(root, groupId, requirements, previous?.items ?? [], entries);
   const items = [...(previous?.items ?? []).filter(({ item }) => !replaced.has(item)), ...entries];
-  const applied = applyConfirmation(requirements, items);
+  const applied = applyConfirmation(restored, items);
   // The hash covers the value after the answer: the corrected title is what the candidate confirmed.
   const hashes = new Map(groupItems(applied, match).map(({ item, sha256 }) => [item, sha256]));
-  const file = validateConfirmation({
+  const answered: GroupConfirmation = {
     schema_version: WRITER_VERSION,
     group_id: groupId,
     confirmed_at: now,
     inputs: stepInputs(root, "confirmation", groupId),
+    profile_questions: previous?.profile_questions ?? null,
+    rerun_allowed: false,
     items: pruned(
       items.map((entry) => (replaced.has(entry.item) ? { ...entry, sha256: hashes.get(entry.item) ?? entry.sha256 } : entry)),
       applied,
       match,
     ),
-  });
+  };
+  const merged = validateRequirements(applied);
+  const file = validateConfirmation({ ...answered, rerun_allowed: allAnswered(applied, match, answered) });
   // In this order an interruption leaves items open, never a confirmation of something not shown.
+  replaceJson(join(groupDir(root, groupId), "confirmation.json"), file, previous === null);
+  writeJson(join(groupDir(root, groupId), "requirements.json"), merged);
+  return file;
+}
+
+/** Whether the candidate has answered everything about this merge and match. An answer that corrects one counts. */
+function allAnswered(requirements: GroupRequirements, match: GroupMatch, confirmation: GroupConfirmation): boolean {
+  return openGroupItems(requirements, match, confirmation).every(({ reason }) => reason === "correction");
+}
+
+/** The merge with the seniority and the problems that were skipped before and are answered now. */
+function withoutSkips(
+  root: string,
+  groupId: string,
+  requirements: GroupRequirements,
+  previous: ConfirmationItem[],
+  entries: ConfirmationItem[],
+): GroupRequirements {
+  const analyses = groupAnalyses(root, groupId);
+  const result = { ...requirements };
+  const violations: string[] = [];
+  for (const { item, decision, proposed } of entries) {
+    const before = previous.find((entry) => entry.item === item);
+    if (decision === "skipped" || before?.decision !== "skipped") continue;
+    if (item === "seniority") result.seniority ??= proposed;
+    const id = item.split("/")[1];
+    if (!item.startsWith("problems/") || !id || result.problems?.some((problem) => problem.id === id)) continue;
+    const used = (result.problems ?? []).flatMap(({ members }) => members.map((m) => `${m.vacancy_id}/${m.problem_id}`));
+    const members = (before.members ?? []).filter(
+      (m) =>
+        !used.includes(`${m.vacancy_id}/${m.problem_id}`) &&
+        analyses.some((a) => a.vacancy_id === m.vacancy_id && a.problems?.some((problem) => problem.id === m.problem_id)),
+    );
+    if (members.length === 0) violations.push(`/ (${item}): the vacancies of the group no longer have it`);
+    else result.problems = [...(result.problems ?? []), { id, text: proposed ?? "", members }];
+  }
+  if ((result.problems?.length ?? 0) > 3) violations.push("/ (problems): a group keeps at most three problems, skip another one first");
+  if (violations.length > 0) throw new ContractError("Answers about the group", violations);
+  return result;
+}
+
+/** A question about the profile as it is given to `recordProfileQuestions`; the date is added by code. */
+export type AskedProfileQuestion = Omit<ProfileQuestion, "date">;
+
+/** The fields of a unit of the profile, or null when there is no such unit. */
+function unitFields(profile: CandidateProfile, unit: string): string[] | null {
+  if (unit === "person" || unit === "search" || unit === "contacts") return Object.keys(profile[unit]);
+  const units = [
+    ...(profile.jobs ?? []),
+    ...(profile.jobs ?? []).flatMap((job) => job.projects),
+    ...(profile.projects ?? []),
+    ...(profile.achievements ?? []),
+    ...(profile.skills ?? []),
+    ...(profile.period_notes ?? []),
+  ];
+  const found = units.find(({ id }) => id === unit);
+  return found ? Object.keys(found) : null;
+}
+
+/** Blocks of the profile that can get a new entry. */
+const PROFILE_BLOCKS = ["skills", "achievements", "jobs", "projects", "period_notes", "languages", "education", "hobbies"];
+
+/**
+ * Records the questions about the profile the candidate was asked, also the skipped ones, in `confirmation.json`
+ * (ADR 43). A question with a known id replaces its record. Save the facts themselves in the profile after this call.
+ * Nothing here blocks the CV.
+ */
+export function recordProfileQuestions(
+  root: string,
+  groupId: string,
+  questions: AskedProfileQuestion[],
+  options: Pick<SaveOptions, "now"> = {},
+): GroupConfirmation {
+  const contract = "Questions about the profile";
+  if (!Array.isArray(questions) || questions.length === 0) throw new ContractError(contract, ["/: must be a list with at least one question"]);
+  const profile = requireProfile(root);
+  const requirements = readRequirements(root, groupId);
+  const match = readMatch(root, groupId);
+  const previous = readConfirmation(root, groupId);
+  const now = (options.now ?? new Date()).toISOString();
+  const asked = questions.map((question) => ({ ...question, date: now.slice(0, 10) }));
+  const kept = (previous?.profile_questions ?? []).filter(({ id }) => !asked.some((question) => question.id === id));
+  const file: GroupConfirmation = validateConfirmation({
+    ...(previous ?? {
+      schema_version: WRITER_VERSION,
+      group_id: groupId,
+      confirmed_at: now,
+      inputs: stepInputs(root, "confirmation", groupId),
+      items: null,
+      rerun_allowed: false,
+    }),
+    profile_questions: [...kept, ...asked],
+  });
+  const violations = asked.flatMap(({ unit, field, requirement_id }, i) => {
+    const found: string[] = [];
+    const fields = unit === null ? PROFILE_BLOCKS : unitFields(profile, unit);
+    if (!fields) found.push(`/${i}/unit: unknown profile unit "${unit}"`);
+    else if (!fields.includes(field)) found.push(`/${i}/field: ${unit === null ? "the profile has no block" : `"${unit}" has no field`} "${field}"`);
+    if (requirement_id !== null && !requirements?.requirements.some(({ id }) => id === requirement_id)) {
+      found.push(`/${i}/requirement_id: unknown merged requirement "${requirement_id}"`);
+    }
+    return found;
+  });
+  if (violations.length > 0) throw new ContractError(contract, violations);
+  // A new fact changes the match; when everything about the current merge was answered, that match needs no second
+  // confirmation. A stale merge does not count: the candidate has not seen the new one.
+  const { state } = groupStatus(root, groupId).requirements;
+  if (requirements && match && state === "current" && asked.some(({ decision }) => decision === "answered") && allAnswered(requirements, match, file)) {
+    file.rerun_allowed = true;
+    file.inputs = stepInputs(root, "confirmation", groupId);
+  }
   writeJson(join(groupDir(root, groupId), "confirmation.json"), file);
-  writeJson(join(groupDir(root, groupId), "requirements.json"), validateRequirements(applied));
   return file;
 }
 

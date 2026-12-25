@@ -715,6 +715,18 @@
       ],
       "additionalProperties": false
     },
+    "answer_value": {
+      "type": [
+        "string",
+        "boolean",
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "string"
+      },
+      "description": "A text, true or false for a flag, a list for market_types, must_have or nice_to_have for a requirement."
+    },
     "review_entry": {
       "type": "object",
       "description": "One answer of the candidate about the vacancy.",
@@ -733,16 +745,16 @@
           "description": "confirmed: right as shown. corrected: the candidate gave the value. skipped: no answer, the value stays null and a proposal is not used."
         },
         "value": {
-          "type": [
-            "string",
-            "boolean",
-            "array",
-            "null"
-          ],
-          "items": {
-            "type": "string"
-          },
-          "description": "The value that holds after the answer: a text, true or false for a flag, a list for market_types, must_have or nice_to_have for a requirement. null for extraction and for skipped."
+          "$ref": "#/definitions/answer_value",
+          "description": "The value that holds after the answer; null for extraction and for skipped."
+        },
+        "proposed": {
+          "$ref": "#/definitions/answer_value",
+          "description": "The value of the analysis when the candidate answered; null when there was none. A skipped item can be answered later from it."
+        },
+        "page_value": {
+          "$ref": "#/definitions/answer_value",
+          "description": "Only for corrected: what the vacancy states now, after its text was replaced, when that is neither the corrected value nor what was corrected. The candidate is asked again; the corrected value holds until then. Otherwise null."
         },
         "date": {
           "$ref": "#/definitions/day",
@@ -753,6 +765,8 @@
         "item",
         "decision",
         "value",
+        "proposed",
+        "page_value",
         "date"
       ],
       "additionalProperties": false

@@ -7,8 +7,9 @@ export const analysisSave = storageCommand({
   usage: "<vacancy-id> <draft.json>",
   summary: "check the analysis of a vacancy and save it",
   count: [2, 2],
-  async run({ root, args: [id = "", path = ""] }) {
-    const { requirements } = saveAnalysis(root, id, await readInput(path));
+  step: true,
+  async run({ root, args: [id = "", path = ""], save }) {
+    const { requirements } = saveAnalysis(root, id, await readInput(path), save);
     console.log(`${requirements.length} requirements saved for ${id}`);
   },
 });

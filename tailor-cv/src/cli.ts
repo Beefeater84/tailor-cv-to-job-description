@@ -15,6 +15,8 @@ import { groupList } from "./commands/group-list.ts";
 import { groupStatusCommand } from "./commands/group-status.ts";
 import { groupQuestions } from "./commands/group-questions.ts";
 import { groupConfirm } from "./commands/group-confirm.ts";
+import { groupAsked } from "./commands/group-asked.ts";
+import { stepInputsCommand } from "./commands/step-inputs.ts";
 import { requirementsSave } from "./commands/requirements-save.ts";
 import { requirementsRefresh } from "./commands/requirements-refresh.ts";
 import { matchSave } from "./commands/match-save.ts";
@@ -35,6 +37,8 @@ const COMMANDS: Command[] = [
   groupStatusCommand,
   groupQuestions,
   groupConfirm,
+  groupAsked,
+  stepInputsCommand,
   requirementsSave,
   requirementsRefresh,
   matchSave,

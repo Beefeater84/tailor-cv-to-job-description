@@ -7,7 +7,8 @@ export const requirementsSave = storageCommand({
   usage: "<group-id> <draft.json>",
   summary: "check the merge of a group, count and save it",
   count: [2, 2],
-  async run({ root, args: [id = "", path = ""] }) {
-    printRequirements(saveRequirements(root, id, await readInput(path)));
+  step: true,
+  async run({ root, args: [id = "", path = ""], save }) {
+    printRequirements(saveRequirements(root, id, await readInput(path), save));
   },
 });

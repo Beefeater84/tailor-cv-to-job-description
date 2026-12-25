@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, writeSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ContractError } from "../contract/index.ts";
+import { ContractError, ProfileError } from "../contract/index.ts";
 
 export type StorageErrorCode = "invalid_id" | "invalid_name" | "not_found" | "not_ready" | "locked";
 
@@ -121,7 +121,8 @@ export function readJson<T>(path: string, validate: (value: unknown) => T): T | 
   }
   let value: unknown;
   try {
-    value = JSON.parse(text);
+    // PowerShell 5.1 writes a byte order mark.
+    value = JSON.parse(text.replace(/^\uFEFF/, ""));
   } catch (error) {
     throw new ContractError(path, [`/: is not JSON: ${(error as Error).message}`]);
   }
@@ -131,4 +132,28 @@ export function readJson<T>(path: string, validate: (value: unknown) => T): T | 
     if (error instanceof ContractError) throw new ContractError(`${error.contract} in ${path}`, error.violations);
     throw error;
   }
+}
+
+/** Whether the error says that a stored file is not what its contract asks for. */
+export function isBroken(error: unknown): error is ContractError | ProfileError {
+  return error instanceof ContractError || error instanceof ProfileError;
+}
+
+/** The result of a read, or null when the file is broken: for the functions that replace it. */
+export function readUnlessBroken<T>(read: () => T): T | null {
+  try {
+    return read();
+  } catch (error) {
+    if (isBroken(error)) return null;
+    throw error;
+  }
+}
+
+/** Writes JSON over a file that may be broken; a broken one is kept beside it as `<name>.broken-<time>`. */
+export function replaceJson(path: string, value: unknown, broken: boolean): void {
+  if (broken && existsSync(path)) {
+    const time = new Date().toISOString().replace(/[:.]/g, "-");
+    retryLocked(path, () => renameSync(path, `${path}.broken-${time}`));
+  }
+  writeJson(path, value);
 }

@@ -1,12 +1,12 @@
 {
   "schema_version": "1.0",
-  "created_at": "2026-12-25T10:23:43.068Z",
+  "created_at": "2026-12-25T10:27:15.768Z",
   "cv": {
-    "sha256": "3380e0f57e3cf8bd7a18f6e7333e4de93230251b9981f02bda9b091f5d4bb1db",
+    "sha256": "99431a27e7bb842620c1da1b2ed9e66f578a3f0427a8c5bd1d4b8b3d68c6931e",
     "schema_version": "1.0"
   },
   "pdf": {
-    "sha256": "0c7dc7998365cd14f40dfbf5a3d54dc3168c11d4d50a1263d19b24f02f68a496",
+    "sha256": "7276c1a68cac951435dc307465629cdc77e5bf4c5ccff6c6ed01722a0fb1124e",
     "size_bytes": 34986,
     "page_count": 1,
     "page_width_mm": 209.9,
