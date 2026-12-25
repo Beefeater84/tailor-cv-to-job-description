@@ -37,7 +37,7 @@ You do the extraction yourself. The code prepares the text and checks your resul
    npm run cv:pdf-accept -- "<absolute path of the work folder>"
    ```
 
-   This writes `profile.json` and `coverage.json` to `data/profile/`. When a profile exists there, the command stops: it may hold the user's own answers. Ask the user, then either replace it with `--force`, or write beside it with `--out "<absolute path of the repository>/data/<another folder>"`. Never use another place in the repository: git would see personal data.
+   This writes `profile.json` and `coverage.json` to `data/profile/`. When a profile exists there, the command stops: it may hold the user's own answers. Show the user the answers it lists. Then either read the CV again under them with `--keep-answers` (the answers win; what no longer fits is named), or replace everything with `--force`, or write beside it with `--out "<absolute path of the repository>/data/<another folder>"`. Never use another place in the repository: git would see personal data.
 
 5. **Report** to the user, in their language, also when you stopped early:
    - the status of each block. The command prints it; the fields with no value (`gaps`), the dropped items and the text with no place (`unmapped`) are in `coverage.json`, beside the profile. Read them there.

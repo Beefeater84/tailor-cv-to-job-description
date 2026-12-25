@@ -26,12 +26,12 @@ export function guardProfile(out: string, { force, keepAnswers }: Replace): void
   const answers = answersIn(out);
   const holds =
     answers === null
-      ? "cannot be read, so it is not known what the candidate answered in it"
+      ? "cannot be read, so it is not known what the candidate answered in it. "
       : answers.length > 0
         ? `holds ${answers.length} answers of the candidate:${list(answers)}\n`
-        : "holds no answers of the candidate";
+        : "holds no answers of the candidate. ";
   throw new Error(
-    `${path} exists and ${holds}. Use --force to replace it without them, --keep-answers to replace it and make them again, or --out for another directory.`,
+    `${path} exists and ${holds}Use --force to replace it without them, --keep-answers to replace it and make them again, or --out for another directory.`,
   );
 }
 
