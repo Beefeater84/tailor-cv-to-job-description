@@ -12,10 +12,10 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { prepareLaunch, terminalStart, vacancyUrls } from "../../tailor-cv/src/groups/index.ts";
 import { listGroups, readGroup } from "../../tailor-cv/src/storage/index.ts";
-import { GROUP, KESTREL, NIMBUS, check, emptyRoot, exampleRoot } from "../../tailor-cv/src/testing/index.ts";
+import { GROUP, KESTREL, NIMBUS, check } from "../../tailor-cv/src/testing/index.ts";
 import type { Loose } from "../../tailor-cv/src/testing/index.ts";
 import { ownOrigin } from "./http.ts";
-import { openPage, raw } from "./testing.ts";
+import { emptyRoot, exampleRoot, openPage, raw } from "./testing.ts";
 
 test("the page and its scripts are served", async (t) => {
   const { url } = await openPage(t, emptyRoot(t));

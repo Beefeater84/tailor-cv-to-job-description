@@ -75,6 +75,11 @@ test("a person searches, looks and takes a vacancy", async (t) => {
   assert.equal((await run("search:mark", "group-a", "hidden", map, "nobody")).code, 1);
   assert.match((await run("search:found", "group-a", "--mark", "hidden")).out, /^0 vacancies/);
   assert.equal((await run("search:mark", "group-a", "hidden", map)).code, 0);
+  // The group says what is in it: a vacancy that was removed from it is new again.
+  assert.match((await run("search:found", "group-a", "--mark", "taken")).out, /\[taken\] Billing Engineer/);
+  writeGroup(root, "group-a");
+  assert.match((await run("search:found", "group-a", "--mark", "taken")).out, /^0 vacancies/);
+  assert.match((await run("search:found", "group-a", billing)).out, /^\[new\]/);
   assert.match((await run("search:found", "group-a", "--mark", "hidden")).out, /\[hidden\] Map Engineer, Acorn[^]*1 vacancies/);
 });
 

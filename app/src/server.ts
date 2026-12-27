@@ -5,16 +5,26 @@ import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { ContractError } from "../../tailor-cv/src/contract/index.ts";
 import { StorageError } from "../../tailor-cv/src/storage/index.ts";
+import { ContractError as SearchContractError } from "../../vacancy-search/src/contract/index.ts";
+import { StorageError as SearchStorageError, openStore } from "../../vacancy-search/src/storage/index.ts";
+import type { Store } from "../../vacancy-search/src/storage/index.ts";
+import { groupLifeRoutes } from "./group-life.ts";
 import { groupRoutes } from "./groups.ts";
 import type { GroupOptions } from "./groups.ts";
 import { HttpError, UI_ADDRESS, asset, checkChange, ownOrigin, readBody, sendJson, sendText } from "./http.ts";
 import { findRoute } from "./router.ts";
 import type { Route } from "./router.ts";
 import { runRoutes } from "./runs.ts";
+import { searchProgram } from "./search-program.ts";
+import type { SearchProgram } from "./search-program.ts";
+import { SearchStarts } from "./search-starts.ts";
+import { searchRoutes } from "./search.ts";
 
 export interface ServerOptions extends GroupOptions {
   /** The runs of the vacancy reader. */
   runsDir: string;
+  /** Runs the commands of the vacancy search. Tests give their own. */
+  program?: SearchProgram;
 }
 
 const pathOf = (request: IncomingMessage): string => (request.url ?? "/").replace(/[?#].*$/s, "");
@@ -38,25 +48,34 @@ async function handle(routes: Route[], request: IncomingMessage, response: Serve
 
 const CODES: Record<StorageError["code"], number> = { invalid_id: 400, invalid_name: 400, invalid_url: 400, not_found: 404, not_ready: 409, locked: 409 };
 
+const SEARCH_CODES: Partial<Record<SearchStorageError["code"], number>> = { invalid_id: 400, not_found: 404 };
+
 /** The code and the text of an error for the page. One that nobody planned for goes to the window of the server only. */
 function explain(error: unknown): [number, string] {
   if (error instanceof HttpError) return [error.code, error.message];
   if (error instanceof StorageError) return [CODES[error.code], error.message];
-  if (error instanceof ContractError) return [409, error.message];
+  if (error instanceof SearchStorageError) return [SEARCH_CODES[error.code] ?? 409, error.message];
+  if (error instanceof ContractError || error instanceof SearchContractError) return [409, error.message];
   console.error(error);
   return [500, "Internal error, see the window of the server"];
 }
 
 export function createAppServer(options: ServerOptions): Server {
-  const routes = [asset("/assets/style.css", "style.css"), asset("/assets/dom.js", "dom.js"), ...groupRoutes(options), ...runRoutes(options.runsDir)];
-  return createServer((request, response) => {
+  const { root, runsDir, program = searchProgram(root) } = options;
+  // Opened when the first request needs it, and tried again when that failed.
+  let opened: Store | null = null;
+  const search = { root, store: () => (opened ??= openStore(root)), program, starts: new SearchStarts(program) };
+  const routes = [asset("/assets/style.css", "style.css"), asset("/assets/dom.js", "dom.js"), ...groupRoutes(options), ...groupLifeRoutes(search), ...searchRoutes(search), ...runRoutes(runsDir)];
+  const server = createServer((request, response) => {
     handle(routes, request, response).catch((error: unknown) => {
       const [code, message] = explain(error);
       if (response.headersSent) response.destroy();
-      else if (pathOf(request).startsWith("/api/")) sendJson(response, code, { error: message });
+      else if (pathOf(request).startsWith("/api/")) sendJson(response, code, { ...(error instanceof HttpError && error.details), error: message });
       else sendText(response, code, message);
     });
   });
+  server.once("close", () => opened?.close());
+  return server;
 }
 
 /** Starts the server on 127.0.0.1 and resolves with it and its address once it accepts connections; port 0 takes any free one. */

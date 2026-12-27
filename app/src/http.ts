@@ -13,6 +13,8 @@ export class HttpError extends Error {
   constructor(
     readonly code: number,
     message: string,
+    /** More for the page, sent next to the text. */
+    readonly details: Record<string, unknown> = {},
   ) {
     super(message);
   }

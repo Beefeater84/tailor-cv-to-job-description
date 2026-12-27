@@ -29,7 +29,7 @@ import type { Answer } from "../sources/testing.ts";
 import { WORKER_SILENT_MS, addRun, listGroupFound, listRunWork, takeRun } from "../storage/index.ts";
 import type { Store } from "../storage/index.ts";
 import { example } from "../storage/testing.ts";
-import { continueSearch, planSearch, saveFilters, startSearch, viewOf } from "./index.ts";
+import { continueSearch, planSearch, saveFilters, sourceObstacle, startSearch, viewOf } from "./index.ts";
 import type { RunView, SearchContext } from "./index.ts";
 import { fakeSource, freeSource, paidSource, rootWithGroup, writeGroup } from "./testing.ts";
 
@@ -111,9 +111,9 @@ test("a paid source needs consent to its maximum", async (t) => {
   assert.deepEqual((await startSearch({ ...context, sources: [unplanned, free] }, "group-a")).map(({ outcome }) => outcome), ["skipped", "succeeded"]);
 
   const [named] = await startSearch(context, "group-a", { only: ["paid"] });
-  assert.equal(named!.outcome, "not_started");
+  assert.deepEqual([named!.outcome, named!.refusal], ["not_started", "no_consent"]);
   assert.match(named!.reason!, /up to 1\.50 USD.*--max-cost 1\.50/);
-  assert.deepEqual(await outcomes({ only: ["paid"], maxCostUsd: 1.49 }), ["not_started"]);
+  assert.deepEqual((await startSearch(context, "group-a", { only: ["paid"], maxCostUsd: 1.49 })).map(({ outcome, refusal }) => [outcome, refusal]), [["not_started", "too_expensive"]]);
   assert.equal(paid.asked.length, 0);
 
   // Together they cost more than what is accepted.
@@ -232,7 +232,7 @@ test("a paid start without an answer is not repeated", async (t) => {
     assert.deepEqual([first.run!.is_start_uncertain, first.run!.can_continue, first.run!.run.cost_usd], [true, false, null]);
     const before = starts;
     const second = await search();
-    assert.equal(second.outcome, "not_started");
+    assert.deepEqual([second.outcome, second.refusal], ["not_started", "uncertain_start"]);
     assert.match(second.reason!, /may have started at the source.*--leave-unfinished/);
     assert.equal(starts, before);
     await assert.rejects(async () => continueSearch(context, first.run!.run.id), /not known/);
@@ -389,7 +389,9 @@ test("a paid run with unread results blocks a new one", async (t) => {
   const search = async (leaveUnfinished = false) => (await startSearch(context, "group-a", { maxCostUsd: 1, leaveUnfinished }))[0]!;
   const first = await search();
   assert.deepEqual([first.outcome, first.run!.can_continue], ["failed", true]);
-  assert.match((await search()).reason!, /search:continue -- .*--leave-unfinished/);
+  const blocked = await search();
+  assert.match(blocked.reason!, /search:continue -- .*--leave-unfinished/);
+  assert.deepEqual([blocked.refusal, sourceObstacle(views(context.store), "paid")?.run_id], ["unread_results", first.run!.run.id]);
   assert.equal(paid.asked.length, 1);
   assert.equal((await search(true)).outcome, "failed");
 

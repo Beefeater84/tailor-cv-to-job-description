@@ -3,9 +3,25 @@ import { request } from "node:http";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
 import type { Launch } from "../../tailor-cv/src/groups/index.ts";
+import * as roots from "../../tailor-cv/src/testing/index.ts";
 import type { Loose } from "../../tailor-cv/src/testing/index.ts";
 import { startServer } from "./server.ts";
 import type { ServerOptions } from "./server.ts";
+
+/** The servers of each test. Hooks run in the order they were made, and Windows does not delete an open database. */
+const servers = new WeakMap<TestContext, (() => Promise<void>)[]>();
+
+const afterServers = (t: TestContext): { after(run: () => void): void } => ({
+  after: (run) =>
+    t.after(async () => {
+      for (const close of servers.get(t) ?? []) await close();
+      run();
+    }),
+});
+
+/** A data root that is deleted after the test, when its servers are closed. */
+export const emptyRoot = (t: TestContext): string => roots.emptyRoot(afterServers(t));
+export const exampleRoot = (t: TestContext): string => roots.exampleRoot(afterServers(t));
 
 export interface Page {
   /** With a slash at the end. */
@@ -16,13 +32,18 @@ export interface Page {
   post(path: string, body: unknown, headers?: Record<string, string>): Promise<{ code: number; body: Loose }>;
 }
 
+/** `root` comes from one of the functions above. */
 export async function openPage(t: TestContext, root: string, options: Partial<ServerOptions> = {}): Promise<Page> {
   const launches: Launch[] = [];
   const { server, url } = await startServer({ root, runsDir: join(root, "no-runs"), open: async (_, launch) => launches.push(launch) > 0, ...options }, 0);
-  t.after(async () => {
-    server.closeAllConnections();
-    await new Promise((resolve) => server.close(resolve));
-  });
+  servers.set(t, [
+    ...(servers.get(t) ?? []),
+    () =>
+      new Promise((resolve) => {
+        server.close(() => resolve());
+        server.closeAllConnections();
+      }),
+  ]);
   return {
     url,
     launches,

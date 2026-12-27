@@ -2,7 +2,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { toVacancyContract } from "../contract/index.ts";
-import { requireGroup } from "../run/index.ts";
 import { UsageError } from "./command.ts";
 import type { Command } from "./command.ts";
 import { requireFound } from "./search-found.ts";
@@ -16,8 +15,7 @@ export const searchExport: Command = {
   run({ root, store, args: [groupId = "", foundId = ""], options, host }) {
     const [out, ...more] = options.out!;
     if (out === "" || more.length > 0) throw new UsageError("--out needs one file");
-    requireGroup(root, groupId);
-    const text = `${JSON.stringify(toVacancyContract(requireFound(store, groupId, foundId).vacancy), null, 2)}\n`;
+    const text = `${JSON.stringify(toVacancyContract(requireFound(store, root, groupId, foundId).vacancy), null, 2)}\n`;
     // An own file in the data folder is replaced; one that the user names is not.
     const path = out === undefined ? join(root, "work", "found", foundId, "vacancy.json") : resolve(out);
     mkdirSync(dirname(path), { recursive: true });

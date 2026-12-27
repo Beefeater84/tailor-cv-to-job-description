@@ -1,7 +1,8 @@
-// The vacancy groups: what the page shows, the changes of a group, and Claude Code started for it.
+// The vacancy groups: what the page shows, the changes of a group, and Claude Code started for it. Creating and deleting
+// are in `group-life.ts`.
 import { groupEntries, groupView, openTerminal, prepareLaunch, readGroupPdf, vacancyEntries, vacancyUrls } from "../../tailor-cv/src/groups/index.ts";
 import type { Launch } from "../../tailor-cv/src/groups/index.ts";
-import { addToGroup, createGroup, removeFromGroup, renameGroup } from "../../tailor-cv/src/storage/index.ts";
+import { addToGroup, removeFromGroup, renameGroup } from "../../tailor-cv/src/storage/index.ts";
 import { HttpError, asset, send, sendJson } from "./http.ts";
 import type { Call, Route } from "./router.ts";
 
@@ -50,7 +51,6 @@ export function groupRoutes({ root, open = openTerminal }: GroupOptions): Route[
         send(response, 200, "application/pdf", pdf, { "Content-Security-Policy": "frame-ancestors 'self'", "Content-Disposition": `inline; filename="CV-${id}.pdf"` });
       },
     },
-    { method: "POST", path: "/api/groups", handle: (response, { body }) => sendJson(response, 200, { id: createGroup(root, text(body.name, "name")).id }) },
     groupChange("rename", (id, { name }) => void renameGroup(root, id, text(name, "name"))),
     groupChange("add", (id, body) => void addToGroup(root, id, ids(body.ids))),
     groupChange("remove", (id, body) => void removeFromGroup(root, id, ids(body.ids))),

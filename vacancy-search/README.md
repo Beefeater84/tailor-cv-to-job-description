@@ -81,6 +81,8 @@ Hide the ones you do not want:
 npm run search:mark -- ai-engineer-europe hidden <found-vacancy-id>
 ```
 
+A vacancy that you remove from the group is `new` in the found list again.
+
 Search again on another day with the same command. Vacancies you have already are not added twice, and their marks stay.
 
 ## Sources
@@ -134,7 +136,7 @@ Ctrl+C stops a search. What was found stays, and the runs can be continued. Pres
 
 - The exit code is `0` when all went well, `1` for an error or when a source failed, and `2` for wrong arguments. A paid source that was skipped because no sum was given is not a failure.
 - `--json` prints one JSON value and nothing else. Use `npm run --silent`, or npm adds lines of its own. `search:mark` and `search:export` have no `--json`.
-- `search:run` gives one result for each source: `outcome` (`succeeded`, `failed`, `interrupted`, `not_started`, `skipped`), `reason` and `run`.
+- `search:run` gives one result for each source: `outcome` (`succeeded`, `failed`, `interrupted`, `not_started`, `skipped`), `reason`, `refusal` and `run`. `refusal` says in one word why a source was not asked: `no_consent`, `too_expensive`, `going_on`, `unread_results`, `uncertain_start`, `source_problem`, `stopped`, or `null`.
 - A run in the output has the record of the [contract](contract/README.md) in `run`, and next to it `status`, `can_continue`, `is_start_uncertain`, `group_id`, `since` and `warnings`.
 - To follow a search of another process, call `search:runs <group-id> --json` repeatedly: the counts are stored after every page.
 - A working process gives a sign of life every 5 seconds. After 30 seconds of silence its runs have the status `interrupted`.
@@ -166,7 +168,7 @@ The same role in several cities is one found vacancy with several postings.
 Search data is in `data/search.sqlite`, at the root of the repository. `data/` is personal data and is not committed. Set `TAILOR_CV_DATA` to use another folder.
 
 - The database keeps group sources with their filters, search runs, found vacancies and marks.
-- The profile, the vacancies, the groups and the CVs stay files in `data/`. What is in a group is said only by its `group.json`.
+- The profile, the vacancies, the groups and the CVs stay files in `data/`. What is in a group is said only by its `group.json`: the mark `taken` counts only while the vacancy is there.
 - Only `src/storage/` uses SQL. Other code calls the functions of `src/storage/index.ts`.
 - The database is created and updated when it is opened. A database made by a newer version of the program is not changed.
 - A posting belongs to one found vacancy. Saving it under another one fails with `posting_taken`.
