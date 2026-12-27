@@ -1,0 +1,65 @@
+# app
+
+The page of the project in your browser. Here you make a group of similar vacancies, search for vacancies, take the ones you like and get a CV for them.
+
+## Install
+
+You need Node 24 or later and Claude Code, see the [main README](../README.md#install-on-windows). Run `npm ci` in each of these folders. From the root of the project:
+
+```powershell
+cd app; npm ci; cd ..
+cd tailor-cv; npm ci; cd ..
+cd vacancy-reader; npm ci; npm run setup; cd ..
+cd vacancy-search; npm ci; cd ..
+cd pdf-creator; npm ci; npm run setup; cd ..
+```
+
+`npm run setup` downloads a browser, which takes a few minutes. It is needed to read vacancy pages and to make the PDF. Run `npm ci` again after an update of the project.
+
+## Start
+
+```powershell
+cd app
+npm run ui
+```
+
+Open <http://127.0.0.1:4781/> in the browser. Stop the server with Ctrl+C in its window.
+
+| Option | Does |
+|---|---|
+| `npm run ui -- --port <port>` | Another port; `0` takes any free one. The variable `TAILOR_CV_UI_PORT` does the same. |
+| `npm run ui -- --data <folder>` | Another data folder. The default is `data/` of the project, or the variable `TAILOR_CV_DATA`. |
+| `npm run ui -- --runs <folder>` | Another folder of reader runs. The default is `vacancy-reader/runs/`, or the variable `VACANCY_READER_UI_RUNS_DIR`. |
+
+## From a new group to a CV
+
+1. **Your profile, once.** Start `claude` in the folder of the project and write: "Read my CV my-cv/cv.pdf into the profile."
+2. **New group.** Type a name, for example "Senior Frontend", and press **Create**.
+3. **Filters.** Enter at least one job title. Add countries, work format and more if you want. Press **Save filters**. This costs nothing.
+4. **Search.** Press **Search the free sources**. The search goes on even when you close the page.
+5. **Pick.** In **Found vacancies**, read the texts, then press **Take** or **Hide**. A CV works best for 3 to 5 similar vacancies. You can also add vacancies by their addresses, or pick saved ones.
+6. **CV.** Press **Open Claude Code**. A terminal window opens (on Windows; elsewhere the page shows the command to run). Answer the questions there. The page follows and shows the requirements, then the CV with its PDF.
+
+To delete a group, press **Delete** and type its name. Its CV, filters and found vacancies go. The vacancies you took stay saved, and the record of what searches cost stays too.
+
+## Paid search
+
+The free sources are the job pages of companies. LinkedIn is searched through the paid service [Apify](https://apify.com), and the money is taken from your Apify account.
+
+**The key.** Copy `vacancy-search/.env.example` to `vacancy-search/.env` and put your Apify token after `APIFY_TOKEN=`. The page does not read it and never shows it.
+
+**The cost.** The price depends on the limit, the number of vacancies in your filters. Seeing the price costs nothing. The page shows the most the search can cost, and the button has this sum on it, for example "Search LinkedIn, up to ..." with the amount. Money is spent only when you press it. If the price has become higher, nothing starts. If a paid search broke off, get its results first: that costs nothing more.
+
+More about sources and costs: [`vacancy-search/README.md`](../vacancy-search/README.md).
+
+## Reader runs
+
+**Vacancy reader runs** at the top of the page (<http://127.0.0.1:4781/runs>) lists every time a vacancy page was read by its address. You see the status, the site, whether the site has a rule and how the vacancy was extracted. You can group by site and filter by status. The filter "Sites without a rule" shows which rules to add next.
+
+Open a run to see its details, errors and files. Files open as plain text, so a saved page is never run. These pages change nothing.
+
+## For developers
+
+The server answers only on your computer (`127.0.0.1`). `app/` is the only module that uses the code of other modules, through their `index.ts` files. Why: [`specs/decisions/77-one-app-module.md`](../specs/decisions/77-one-app-module.md).
+
+Checks, from `app/`: `npm run typecheck`, `npm run lint`, `npm test`. The tests work offline and never call a paid source.

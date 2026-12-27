@@ -12,8 +12,8 @@ An AI agent that helps tailor a CV to a job opening. It runs in [Claude Code](ht
 - **Write a CV for a vacancy or a group of similar vacancies.** Claude Code reads the vacancies, shows what they ask for and what your experience covers, asks you once about what is missing, and writes a tailored CV from your facts. Add a vacancy later, and it updates the CV. See [`tailor-cv/README.md`](tailor-cv/README.md#writing-a-cv).
 - **Print a tailored CV as a PDF.** The PDF creator turns a tailored CV in the project's format (`cv.json`) into a one-column PDF and reports what is in it. See [`pdf-creator/README.md`](pdf-creator/README.md).
 - **Check the written CV automatically.** Every line is compared with your facts and the writing rules, weak lines are rewritten, the signs of AI writing are taken out, and you get a score to compare versions, with the questions that are left. A CV that says more than your facts is not printed. See [`tailor-cv/README.md`](tailor-cv/README.md#checking-a-cv).
-- **See your groups in the browser.** `npm run ui` in `tailor-cv/` opens a local page with the groups, what their vacancies ask for, and the CVs. A button there starts Claude Code for a group. See [`tailor-cv/README.md`](tailor-cv/README.md#groups-page).
-- **Search for vacancies.** Set filters for a group (titles, countries, work format and more), and the search collects vacancies from the public job boards of companies for free, and from LinkedIn through the paid service Apify. A paid search shows its maximum cost and starts only when you accept it. It works from the command line for now. See [`vacancy-search/README.md`](vacancy-search/README.md).
+- **Work in the browser.** `npm run ui` in `app/` opens a local page: make groups, search for vacancies, take the ones that fit, see what they ask for and the CVs. A button there starts Claude Code for a group. See [`app/README.md`](app/README.md).
+- **Search for vacancies.** Set filters for a group (titles, countries, work format and more), and the search collects vacancies from the public job boards of companies for free, and from LinkedIn through the paid service Apify. A paid search shows its maximum cost and starts only when you accept it. The easiest way is the page in the browser ([`app/README.md`](app/README.md)); commands work too, see [`vacancy-search/README.md`](vacancy-search/README.md).
 
 Not yet: the cover letter.
 
@@ -78,6 +78,20 @@ mkdir my-cv
 
 Put your CV there as a PDF (in Word: File → Save As → PDF) or as a Markdown or text file. The folder `my-cv/` is ignored by git, so your CV never leaves your computer through this project.
 
+### 6. The page in the browser
+
+Optional: groups, vacancy search and CVs on one local page.
+
+```powershell
+cd app; npm ci; cd ..
+cd tailor-cv; npm ci; cd ..
+cd vacancy-search; npm ci; cd ..
+cd app
+npm run ui
+```
+
+It also needs step 4. Then open <http://127.0.0.1:4781/>. The whole way from a new group to a CV: [`app/README.md`](app/README.md).
+
 ## Use
 
 Start Claude Code in the project folder:
@@ -124,7 +138,10 @@ cd $HOME\Documents\tailor-cv
 git pull
 cd vacancy-reader
 npm ci
+cd ..
 ```
+
+Run `npm ci` the same way in every other folder you have set up (`app`, `tailor-cv`, `vacancy-search`, `pdf-creator`).
 
 ## How the full agent will work
 
@@ -145,4 +162,6 @@ vacancy URLs, collected into a group
 - [tailor-cv/README.md](tailor-cv/README.md): writing rules, contracts, vacancy groups, style
 - [vacancy-reader/README.md](vacancy-reader/README.md): the vacancy reader
 - [pdf-creator/README.md](pdf-creator/README.md): the PDF creator
+- [vacancy-search/README.md](vacancy-search/README.md): the vacancy search
+- [app/README.md](app/README.md): the page in the browser
 - Tasks: [GitHub Issues](https://github.com/Beefeater84/tailor-cv-to-job-description/issues) and the project board

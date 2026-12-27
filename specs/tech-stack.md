@@ -6,7 +6,7 @@ Each choice below is recorded as an ADR in `specs/decisions/` when it is made, a
 
 - Language: TypeScript. Runtime: Node 24. Package manager: npm (ADR `6-typescript-node-stack`).
 - Browser automation: Playwright, headless Chromium.
-- Vacancy reader runs page: `node:http` server bound to 127.0.0.1, with plain HTML, CSS and browser JS, no framework and no build step (ADR `18-runs-page-local-server`).
+- User interface: the module `app/`, one `node:http` server bound to 127.0.0.1:4781, with plain HTML, CSS and browser JS, no framework and no build step (ADRs `18-runs-page-local-server`, `77-one-app-module`). It is the only module that imports code of other modules, through their `index.ts` entry points, and it starts the vacancy search as a separate process.
 - Each pipeline stage is its own top-level module with its own `package.json`. The vacancy reader is `vacancy-reader/` (ADR `6-vacancy-reader-module`). The writer is `tailor-cv/`. The PDF creator is `pdf-creator/`. The vacancy search is `vacancy-search/` (ADR `75-vacancy-search-storage-and-contracts`).
 - Form of the agent: a Claude Code skill over the CLI of `tailor-cv/` for now (ADR `34-vacancy-groups-and-writer-pipeline`). Open: the form of the later paid service.
 
@@ -88,7 +88,7 @@ npm run lint
 npm test
 ```
 
-The writer module `tailor-cv/` has the same checks. `npm test` checks the contracts on their examples, the storage of `data/`, the changes of the profile, the writer's steps, the validator, the humanizer and the groups page over HTTP in temporary folders with the example data as the agent, and runs the CV reader on a synthetic index CV and on PDFs of invented candidates with a stored agent answer, offline.
+The writer module `tailor-cv/` has the same checks. `npm test` checks the contracts on their examples, the storage of `data/`, the changes of the profile, the writer's steps, the validator and the humanizer in temporary folders with the example data as the agent, and runs the CV reader on a synthetic index CV and on PDFs of invented candidates with a stored agent answer, offline.
 
 ```bash
 cd tailor-cv && npm ci
@@ -111,6 +111,15 @@ The vacancy search `vacancy-search/` has the same checks. `npm test` checks the 
 
 ```bash
 cd vacancy-search && npm ci
+npm run typecheck
+npm run lint
+npm test
+```
+
+The user interface `app/` has the same checks. It needs `npm ci` in `tailor-cv/`, `vacancy-reader/` and `vacancy-search/` too. `npm test` checks the pages over HTTP with fake sources and temporary folders, offline.
+
+```bash
+cd app && npm ci
 npm run typecheck
 npm run lint
 npm test

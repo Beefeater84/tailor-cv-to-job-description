@@ -13,7 +13,7 @@ The writer stage of the pipeline (epic "Tailored CV and cover letter writer" (#4
 - **Agent step** (available now): the way the code hands a task to the connected agent and checks the result, for the PDF reader and the writer steps. See [`src/agent-step/README.md`](src/agent-step/README.md).
 - **Writer steps** (available now): analysis, merge, match and writing of the CV, with one confirmation by the candidate between them. See [Writing a CV](#writing-a-cv).
 - **Validator and humanizer** (available now): the check of the CV against the profile and the rules, with a score, and the edits that take out the signs of AI writing. See [Checking a CV](#checking-a-cv).
-- **Groups page** (available now): the groups, their requirements and CVs in the browser. See [Groups page](#groups-page).
+- **Groups page** (available now): the groups, their search, requirements and CVs in the browser. It is in the module `app/`, see [`app/README.md`](../app/README.md).
 - **Profile from the chat** (available now): the candidate's answers and corrections go into the profile, with a history. See [Changing the profile](#changing-the-profile).
 - **Style** (in progress): rules for how a text sounds, used by the humanizer to remove the signs of AI writing. Independent of the CV, to be moved out and reused in other projects. See [`style/README.md`](style/README.md). Research: "best practices for a tailored CV and cover letter, and the data they need" (#29).
 
@@ -32,7 +32,7 @@ The module name `tailor-cv/` answers the module name question of the writer desi
 | `src/validator/` | The checks of every rule (`rules.ts`), whether the facts are backed (`facts.ts`), the score (`evaluate.ts`), what is repaired next (`repairs.ts`), and the steps of the judge and the humanizer. |
 | `src/text/` | Numbers in a text, for the validator and the humanizer. |
 | `src/humanizer/` | The task and the check of the humanizer: texts and style only, to be moved out together with `style/`. |
-| `src/ui/` | The groups page: the server, what it shows (`view.ts`), the start of Claude Code (`launch.ts`), the browser files (`public/`). |
+| `src/groups/` | What the page of a group shows (`view.ts`) and the start of Claude Code (`launch.ts`), for the module `app/`. Import it from `src/groups/index.ts`. |
 | `src/commands/`, `src/cli.ts` | The command line, one file per command. |
 
 No code calls an LLM: the connected agent runs the LLM steps, the code checks and saves what it gives. The checks of the module are listed in `specs/tech-stack.md`.
@@ -56,7 +56,7 @@ npm run group:status -- <group-id>
 | `vacancy:list` | Lists the saved vacancies. |
 | `vacancy:answer <vacancy-id> [<answers.json>] [--rest]` | Saves the candidate's answers about a vacancy. |
 | `group:create <name>`, `group:rename <group-id> <name>`, `group:list` | The id is made once and stays after a rename. |
-| `group:delete <group-id> [--with-cv]` | Deletes the group and its results, never its vacancies. `--with-cv` is needed when it has a CV or a history. |
+| `group:delete <group-id> [--with-cv]` | Deletes the group and its results, never its vacancies. `--with-cv` is needed when it has a CV or a history. It does not remove the data of the vacancy search; deleting on the page does. |
 | `group:add` / `group:remove <group-id> <vacancy-id>...` | Changes the vacancies of a group. |
 | `group:status <group-id>` | Which results are missing, current or stale and why; the merged requirements with counts. |
 | `group:questions <group-id>` | JSON with everything the candidate must still answer. |
@@ -125,15 +125,13 @@ The report: [`contract/writer.md`](contract/writer.md#report-reportjson).
 
 ## Groups page
 
-```bash
-npm run ui        # http://127.0.0.1:4781/, or --port <port>; stop with Ctrl+C
-```
+The page is in the module `app/`: run `npm run ui` there. How to use it: [`app/README.md`](../app/README.md).
 
-The groups are on the left. A group shows what it needs next, its vacancies, the merged requirements ("2 of 3", must-have or not, whether the profile has them, the words of the vacancies) and its CV with the PDF, the score and the open questions. What is out of date is marked and stays visible.
+A group shows what it needs next, its search and found vacancies, its vacancies, the merged requirements ("2 of 3", must-have or not, whether the profile has them, the words of the vacancies) and its CV with the PDF, the score and the open questions. What is out of date is marked and stays visible.
 
-- **Change a group:** create, rename, add a saved vacancy, remove one. Deleting is a command: `group:delete`.
+- **Change a group:** create, rename, delete, add a vacancy, remove one.
 - **Open Claude Code** opens a terminal window that runs the skill `tailor-cv` for the group, under your subscription. It asks its questions and for permissions there; the page follows the files. New vacancies by address go the same way. Outside Windows the page shows the command to run.
-- The page is for this computer only and calls no model. Why it works this way: `specs/decisions/60-groups-page-and-start-of-the-agent.md`.
+- The page is for this computer only and calls no model. Why it works this way: `specs/decisions/60-groups-page-and-start-of-the-agent.md` and `specs/decisions/77-one-app-module.md`.
 
 ## Changing the profile
 

@@ -4,6 +4,8 @@ Collects vacancies from job sources by the filters of a group and keeps them in 
 
 ## Search step by step
 
+The easier way is the page in the browser: filters, price, search and found vacancies are all there, see [`app/README.md`](../app/README.md). The steps below do the same with commands.
+
 You need Node 24 or later. The first time, run `npm ci` in this folder.
 
 **1. Create a group**, or use one you have. This is a command of the CV writer:
