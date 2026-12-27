@@ -308,6 +308,9 @@ test("the consumer check of vacancy.json follows the reader's schema", () => {
     const newest = { ...vacancy(), schema_version: schema.properties.schema_version.enum.at(-1), extracted_by };
     assert.equal(validateVacancy(newest), newest);
   }
+  assert.deepEqual(violationsOf(() => validateVacancy({ ...vacancy(), schema_version: "1.0", extracted_by: "api" })), [
+    '/extracted_by: "api" needs schema_version 1.1 or later, this is 1.0',
+  ]);
   assert.throws(() => validateVacancy({ ...vacancy(), extracted_by: "manual" }), /extracted_by: must be one of \["rule","llm","api"\]/);
   for (const key of schema.required) {
     const broken: Loose = vacancy();

@@ -46,7 +46,7 @@ The file is `JSON.stringify(contract, null, 2)` with a final newline. `fetched_a
 - `schema_version` is `MAJOR.MINOR`. A new optional field or a new value of `extracted_by` is a new minor version. A breaking change (a removed or renamed key, a changed type or meaning) is a new major version.
 - Version 1.1 adds the value `api` of `extracted_by`. `api` with version 1.0 is invalid; `rule` and `llm` are valid with both. The reader keeps writing 1.0, because it never writes `api`, and a new version in its files would make the analyses of stored vacancies stale.
 - The reader validates strictly against the schema before it writes anything. An invalid contract fails the extraction loudly: `extraction.status` is `failed`, the error lists every violation, and neither `vacancy.json` nor `vacancy.md` is left in the run folder.
-- A consumer checks only the major version. It ignores keys it does not know, which come from a newer minor version.
+- A consumer checks only the major version, and that `api` does not come with 1.0. It ignores keys it does not know, which come from a newer minor version.
 
 ## Rules for the consumer
 

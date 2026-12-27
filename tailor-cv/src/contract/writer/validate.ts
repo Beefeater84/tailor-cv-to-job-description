@@ -116,7 +116,10 @@ export const validateVacancy = validator<Vacancy, never>(
       "description",
     ],
   },
-  () => [],
+  ({ schema_version, extracted_by }) =>
+    extracted_by === "api" && Number(schema_version.split(".")[1]) < 1
+      ? [`/extracted_by: "api" needs schema_version 1.1 or later, this is ${schema_version}`]
+      : [],
 );
 
 /** Checks `analysis.json`; with the vacancy, also that every quote and keyword is in it. */
