@@ -38,6 +38,8 @@ The validators are in `../src/contract/`. They check the schema first, then what
 
 - Every filter that is set is in one list of `filter_use`: applied by the source, applied by code, or not applied.
 - `source_run_id` is the id of the run at the source, stored before the results are waited for. With it an interrupted run can be continued. It is `null` for a source without runs of its own.
+- In `counts`, `new` and `known` say whether a vacancy was stored before, for any group. `added` says how many of them the run added to its own group. Postings left out by the filters (`dropped`), by the limit (`over_limit`) and because they could not be read (`skipped`) are counted apart.
+- `max_results` is what the source was asked for. It can differ from the limit of the filters.
 - `max_cost_usd` is known before the start. It is `0` for a free source.
 - The state (`queued`, `running`, `succeeded`, `failed`) decides which fields must have a value.
 - The record does not say whether somebody still works on a run. The commands add a `status`: the state, or `interrupted` when the process that worked on an open run is gone. See ["For a program"](../README.md#for-a-program).

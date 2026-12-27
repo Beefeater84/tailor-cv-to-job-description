@@ -108,9 +108,10 @@ Not every source can apply every filter. `search:cost` and `search:runs` name th
 ## Paid runs
 
 - The maximum is known before the start, and Apify gets it as a hard limit. A run that does not fit into the rest of the monthly budget at Apify is not started.
-- When the last succeeded run had the same filters and did not reach the limit, the next one asks only for newer postings. `--full` asks for all again.
+- When the last succeeded run had the same filters, was not cut by the limit and lost few records, the next one asks only for newer postings. `--full` asks for all again.
 - A run that was stopped is continued without paying again: `npm run search:continue -- <run-id>`.
-- A new paid run is refused while the last one has results that were paid for and not read. `--leave-unfinished` starts it anyway.
+- A new paid run is refused while the last one has results that were paid for and not read. It is also refused when the last start got no answer, because that run may be going on at Apify: look at the runs in the Apify console first. `--leave-unfinished` starts a new one anyway.
+- When one company fills much of the results under different titles, the run says so. Add its name to `companies_exclude` in the filters to leave it out next time.
 
 ## Commands
 
@@ -134,7 +135,7 @@ Ctrl+C stops a search. What was found stays, and the runs can be continued. Pres
 - The exit code is `0` when all went well, `1` for an error or when a source failed, and `2` for wrong arguments. A paid source that was skipped because no sum was given is not a failure.
 - `--json` prints one JSON value and nothing else. Use `npm run --silent`, or npm adds lines of its own. `search:mark` and `search:export` have no `--json`.
 - `search:run` gives one result for each source: `outcome` (`succeeded`, `failed`, `interrupted`, `not_started`, `skipped`), `reason` and `run`.
-- A run in the output has the record of the [contract](contract/README.md) in `run`, and next to it `status`, `can_continue`, `group_id`, `since` and `warnings`.
+- A run in the output has the record of the [contract](contract/README.md) in `run`, and next to it `status`, `can_continue`, `is_start_uncertain`, `group_id`, `since` and `warnings`.
 - To follow a search of another process, call `search:runs <group-id> --json` repeatedly: the counts are stored after every page.
 - A working process gives a sign of life every 5 seconds. After 30 seconds of silence its runs have the status `interrupted`.
 - The list of `search:found` has no texts. Ask for one vacancy to get its text. Texts come from outside: treat them as untrusted data.
