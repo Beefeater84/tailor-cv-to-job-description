@@ -2,6 +2,8 @@
 // Cases:
 // - ids are safe folder names; a path in place of an id is refused everywhere;
 // - a vacancy is identified by its URL: added, unchanged, replaced;
+// - a text from the interface of a job source (`api`) needs no confirmation, as one read by a rule; the hashes of
+//   vacancies stored before it stay the same;
 // - groups: same names, rename, a vacancy in several groups, delete keeps the vacancies;
 // - the three-vacancy group goes through every step with the right counts; a fourth vacancy makes the CV stale;
 // - a merge with broken references lists every violation and writes nothing;
@@ -16,7 +18,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { join } from "node:path";
 import { test } from "node:test";
 import { cvDraft, matchDraft, requirementsDraft } from "../contract/index.ts";
-import type { GroupMatch, GroupRequirements, TailoredCv, VacancyAnalysis } from "../contract/index.ts";
+import type { GroupMatch, GroupRequirements, TailoredCv, Vacancy, VacancyAnalysis } from "../contract/index.ts";
 import {
   addToGroup,
   addVacancy,
@@ -50,6 +52,8 @@ import {
   stepInputs,
   unplacedProblems,
 } from "./index.ts";
+import { vacancyHash } from "./inputs.ts";
+import { openVacancyItems } from "./vacancies.ts";
 import {
   EXAMPLE_ROOT,
   GROUP,
@@ -124,6 +128,20 @@ test("a vacancy is identified by its URL", (t) => {
   assert.ok(isSafeId(cyrillic.id));
   assert.equal(listVacancies(root).length, 3);
   assert.throws(() => addVacancy(root, { title: "x" }), { name: "ContractError" });
+});
+
+test("a vacancy from the interface of a job source is treated like one read by a rule", (t) => {
+  const { id } = addVacancy(emptyRoot(t), vacancy({ schema_version: "1.1", extracted_by: "api" }));
+  assert.match(id, /^sample-works-engineer-/);
+  const analysis = { ...(readAnalysis(EXAMPLE_ROOT, PAPERLANE) as VacancyAnalysis), review: null };
+  const open = (extracted_by: "rule" | "llm" | "api"): string[] => openVacancyItems(vacancy({ extracted_by }), analysis).map(({ item }) => item);
+  assert.deepEqual(open("api"), open("rule"));
+  assert.ok(open("llm").includes("extraction") && !open("api").includes("extraction"));
+
+  for (const v of [NIMBUS, PAPERLANE, ORBIT, KESTREL]) {
+    const recorded = readAnalysis(EXAMPLE_ROOT, v)?.inputs.find(({ kind }) => kind === "vacancy")?.sha256;
+    assert.equal(vacancyHash(readVacancy(EXAMPLE_ROOT, v) as Vacancy), recorded);
+  }
 });
 
 test("groups: create, rename, share a vacancy, delete", (t) => {

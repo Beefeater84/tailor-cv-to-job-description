@@ -63,6 +63,7 @@ export interface FoundVacancy {
   id: string;
   title: string;
   company: FoundCompany;
+  /** Markdown. */
   description: string;
   language: string | null;
   work_format: WorkFormat | null;

@@ -303,7 +303,12 @@ test("keywords ignore Markdown marks, escapes and Unicode forms; quotes do not",
 test("the consumer check of vacancy.json follows the reader's schema", () => {
   const schema = JSON.parse(
     readFileSync(new URL("../../../../vacancy-reader/contract/vacancy.schema.json", import.meta.url), "utf8"),
-  ) as { required: string[] };
+  ) as { required: string[]; properties: { schema_version: { enum: string[] }; extracted_by: { enum: string[] } } };
+  for (const extracted_by of schema.properties.extracted_by.enum) {
+    const newest = { ...vacancy(), schema_version: schema.properties.schema_version.enum.at(-1), extracted_by };
+    assert.equal(validateVacancy(newest), newest);
+  }
+  assert.throws(() => validateVacancy({ ...vacancy(), extracted_by: "manual" }), /extracted_by: must be one of \["rule","llm","api"\]/);
   for (const key of schema.required) {
     const broken: Loose = vacancy();
     delete broken[key];

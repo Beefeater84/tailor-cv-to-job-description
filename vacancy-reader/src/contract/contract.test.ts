@@ -5,7 +5,8 @@
 // - absent and blank fields become null, an empty tag list becomes null;
 // - description is trimmed text, never null; an empty description is rejected;
 // - serialization is two-space JSON with a trailing newline;
-// - a missing key, an unknown key, a wrong version, a wrong method and a bad date-time are rejected with ContractError.
+// - a missing key, an unknown key, a wrong version, a wrong method and a bad date-time are rejected with ContractError;
+// - version 1.1 is valid with every method, and `api` only with it; this module writes 1.0.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -138,16 +139,29 @@ test("an unknown key is rejected", () => {
 });
 
 test("a wrong version is rejected", () => {
-  assertRejected({ ...validContract(), schema_version: "2.0" }, /\/schema_version: must be "1.0"/);
-  assertRejected({ ...validContract(), schema_version: 1 }, /\/schema_version: must be "1.0"/);
+  assertRejected({ ...validContract(), schema_version: "2.0" }, /\/schema_version: must be one of \["1\.0","1\.1"\]/);
+  assertRejected({ ...validContract(), schema_version: 1 }, /\/schema_version: must be one of \["1\.0","1\.1"\]/);
 });
 
 test("a wrong method, URL and date-time are rejected, every violation is listed", () => {
-  assertRejected({ ...validContract(), extracted_by: "manual" }, /\/extracted_by: must be one of \["rule","llm"\]/);
+  assertRejected({ ...validContract(), extracted_by: "manual" }, /\/extracted_by: must be one of \["rule","llm","api"\]/);
   assertRejected({ ...validContract(), fetched_at: "2026-10-23" }, /\/fetched_at: must match format "date-time"/);
   const both = { ...validContract(), source_url: "not a url", schema_version: "0.9" };
   assertRejected(both, /\/source_url: must match format "uri"/);
-  assertRejected(both, /\/schema_version: must be "1\.0"/);
+  assertRejected(both, /\/schema_version: must be one of \["1\.0","1\.1"\]/);
+});
+
+test("version 1.1 adds the method api", () => {
+  assert.equal(validContract().schema_version, "1.0");
+  for (const method of ["rule", "llm", "api"]) {
+    const value = { ...validContract(), schema_version: "1.1", extracted_by: method };
+    assert.equal(validateContract(value), value);
+  }
+  assert.throws(() => validateContract({ ...validContract(), extracted_by: "api" }), (error: unknown) => {
+    assert.ok(error instanceof ContractError);
+    assert.deepEqual(error.violations, ['/schema_version: must be "1.1"']);
+    return true;
+  });
 });
 
 test("a value that is not an object is rejected", () => {

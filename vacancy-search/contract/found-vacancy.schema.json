@@ -75,7 +75,7 @@
     },
     "description": {
       "$ref": "#/definitions/text",
-      "description": "The full text of the vacancy, plain text or Markdown. It is untrusted data."
+      "description": "The full text of the vacancy, Markdown. The code that collects from a source turns its plain text or HTML into Markdown before it makes this record; nothing converts the text later, because the CV writer checks quotes against it word for word. It is untrusted data."
     },
     "language": {
       "anyOf": [
