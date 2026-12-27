@@ -13,4 +13,5 @@ export {
   validateGroupSearch,
   validateRun,
 } from "./validate.ts";
-export { companyKey, fold, languageKey, vacancyKey, words } from "./words.ts";
+export { vacancyKey } from "./title.ts";
+export { companyKey, fold, languageKey, words } from "./words.ts";

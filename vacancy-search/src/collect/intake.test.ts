@@ -2,6 +2,8 @@
 // Cases:
 // - a posting becomes a found vacancy with Markdown, countries and clean values; wrong optional values become null;
 // - one opening in two cities is one vacancy, also with another spelling of the company and the title;
+// - one opening with a title for each country is one vacancy with several places; other teams, and other openings with
+//   the usual paragraphs of the company, stay apart;
 // - another opening with the same name gets its own id, and each new posting goes to the vacancy with the most alike text;
 // - ids of stored vacancies do not change with the order of later postings; a stored posting stays with its vacancy when
 //   its title or text changes, and a posting with the old title still finds that vacancy;
@@ -106,6 +108,26 @@ test("one opening in two cities is one vacancy", (t) => {
   assert.deepEqual(found(store).map(({ postings }) => postings.map(({ source_id }) => source_id)), [["1", "2"]]);
   // Another title is another vacancy, even with the same text.
   assert.equal(add(store, DAY_1, opening("3", BILLING, { title: "Senior Engineer" })).counts.new, 1);
+});
+
+test("one opening with a title for each country is one vacancy", (t) => {
+  const store = emptyStore(t);
+  const company = { ...collected("1").company, name: "Birch" };
+  const inCountry = (country: string, salary: number, text = BILLING, title = "Staff Engineer, Billing A/B") =>
+    opening(`${title} ${country}`, `${text}\n\nThis is a remote opportunity for people in ${country}.\n\nIn ${country}, the base salary is ${salary}.`, { title: `${title} | ${country} | Remote`, company, locations: [at(country)] });
+  const { counts } = add(store, DAY_1, inCountry("Germany", 100), inCountry("Ireland", 110), inCountry("Spain", 90), inCountry("Sweden", 95), inCountry("Spain", 90, BILLING, "Staff Engineer, Search"));
+  assert.deepEqual(counts, runCounts({ received: 5, new: 2, added: 2 }));
+  assert.deepEqual(found(store).map(({ postings }) => postings.flatMap(({ locations }) => locations!.map(({ text }) => text))).sort((a, b) => b.length - a.length), [["Germany", "Ireland", "Spain", "Sweden"], ["Spain"]]);
+  // The title is the one of the text that is shown.
+  assert.ok(found(store).every(({ title, description }) => description.includes(`people in ${title.split(" | ")[1]}.`)));
+
+  // Another team under the same title.
+  add(store, DAY_2, inCountry("Italy", 100, MAPS));
+  assert.equal(found(store).length, 3);
+  // The usual paragraphs are found, although every country has a title of its own.
+  const other = emptyStore(t);
+  add(other, DAY_1, inCountry("Germany", 100, STORAGE), inCountry("Spain", 90, NETWORK), inCountry("Ireland", 90, STORAGE), inCountry("Spain", 1, `${USUAL}\n\nCook for all.`, "Cook"));
+  assert.deepEqual(found(other).map(({ postings }) => postings.length).sort(), [1, 1, 2]);
 });
 
 test("another opening with the same name gets its own id", (t) => {

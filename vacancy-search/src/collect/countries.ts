@@ -1,5 +1,6 @@
 // The countries a location of a posting may be in, read from its text.
-import { fold, words } from "../contract/index.ts";
+// Not from `index.ts`: the contracts use this file to compare titles.
+import { fold, words } from "../contract/words.ts";
 import { CANADIAN_CODES, CITIES, COUNTRY_CODES, COUNTRY_NAMES, PROVINCES, REGIONS, US_STATES } from "./country-data.ts";
 
 type Countries = ReadonlySet<string>;
@@ -27,6 +28,9 @@ function split(names: string): string[] {
 const PLACES = new Map<string, Place>();
 let longestName = 0;
 
+/** The names of countries and larger regions. Some are also a city or a state: "Singapore", "Georgia". */
+const COUNTRIES_AND_REGIONS = new Set<string>();
+
 function addPlace(name: string, rank: number, codes: string[]): void {
   const parts = nameWords(name);
   const key = parts.join(" ");
@@ -34,6 +38,12 @@ function addPlace(name: string, rank: number, codes: string[]): void {
   // Georgia is a country and a state: both stay possible, and the lower rank lets a country follow.
   PLACES.set(key, { rank: Math.min(rank, known?.rank ?? rank), countries: new Set([...(known?.countries ?? []), ...codes]) });
   longestName = Math.max(longestName, parts.length);
+  if (rank >= RANK.country) COUNTRIES_AND_REGIONS.add(key);
+}
+
+/** Whether these words, joined by spaces and without "and" and "the", are the name of a country or of a larger region. */
+export function isCountryName(name: string): boolean {
+  return COUNTRIES_AND_REGIONS.has(name);
 }
 
 /** Two capital letters that are a word of their own, such as the end of "Austin, TX". */
