@@ -4,6 +4,8 @@ export { countriesIn, placesIn } from "./countries.ts";
 export { locationCountries, postingFilter, titleMatcher } from "./filters.ts";
 export { openIntake } from "./intake.ts";
 export type { CrowdingCompany, Intake, IntakeOptions, IntakeResult, PreparedPage, SkippedPosting } from "./intake.ts";
+export { ALIKE, SURELY_ALIKE, isPartOf, likeness, textWords } from "./likeness.ts";
+export type { TextWords } from "./likeness.ts";
 export { toMarkdown } from "./markdown.ts";
 export { NotStartedError } from "./source.ts";
 export type { CollectRequest, CollectedPosting, RawText, SearchRequest, SourcePage, SourcePlan, SourceUpdate, VacancySource } from "./source.ts";

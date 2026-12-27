@@ -170,13 +170,14 @@ export function setGroupInstance(store: Store, groupId: string, createdAt: strin
 }
 
 /**
- * Removes the sources, marks and assessments of a group, and its found vacancies that no other group has. Its runs stay without a
+ * Removes the sources, the proposal, marks and assessments of a group, and its found vacancies that no other group has. Its runs stay without a
  * group: they are the record of what was spent.
  */
 export function removeGroup(store: Store, groupId: string): void {
   const { db } = store;
   transaction(db, "IMMEDIATE", () => {
     db.prepare("DELETE FROM assessment WHERE group_id = ?").run(groupId);
+    db.prepare("DELETE FROM filter_proposal WHERE group_id = ?").run(groupId);
     // Before the marks, which say what was in the group. The postings and marks of a removed vacancy go with it.
     db.prepare(
       `DELETE FROM found_vacancy

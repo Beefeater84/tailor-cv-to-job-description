@@ -12,6 +12,7 @@
 //   source; every set filter is in one list; the counts must fit; a cost above the maximum is kept;
 // - a group search: `taken` needs a vacancy id and other marks have none; examples only for a source by examples; no repeated ids;
 // - a candidate summary names each skill and language once; an assessment has quotes, references, hashes and known answers;
+// - a proposal has a reason for each set filter and for no other, and names only its own examples;
 // - the id is stable, safe as a folder name, ignores case and spaces, and tells different names and openings apart.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -27,6 +28,7 @@ import {
   validateFoundMark,
   validateFoundVacancy,
   validateGroupSearch,
+  validateProposal,
   validateRun,
 } from "./index.ts";
 
@@ -65,6 +67,7 @@ test("the examples are valid", () => {
     ["group-search", validateGroupSearch],
     ["candidate", validateCandidate],
     ["assessment", validateAssessment],
+    ["proposal", validateProposal],
   ];
   for (const [name, validate] of examples) {
     const value = example(name);
@@ -307,4 +310,15 @@ test("a candidate summary and an assessment are checked", () => {
   assert.deepEqual(assessment((a) => (a.restrictions[0].stops = null)), ['/restrictions/0/stops: must be one of ["yes","no","unknown"]']);
   assert.deepEqual(assessment((a) => (a.vacancy_sha256 = "abc")), ['/vacancy_sha256: must match pattern "^[0-9a-f]{64}$"']);
   assert.deepEqual(assessment((a) => (a.covered = a.missing = a.restrictions = null)), []);
+});
+
+test("a proposal of filters is checked", () => {
+  const proposal = (change: (value: Loose) => void): string[] => violations(validateProposal, "proposal", change);
+  assert.deepEqual(proposal((p) => (p.filters.countries = null)), ["/reasons/countries: must be null when the filter is"]);
+  assert.deepEqual(proposal((p) => (p.reasons.languages = null)), ["/reasons/languages: must say why the filter is set"]);
+  assert.deepEqual(proposal((p) => (p.filters.years_of_experience = { min: 5, max: 3 })), ["/filters/years_of_experience: the minimum 5 is above the maximum 3"]);
+  assert.deepEqual(proposal((p) => (p.filters.limit = 100)), ['/filters: unknown key "limit"']);
+  assert.deepEqual(proposal((p) => (p.filters.titles_include = null)), ["/filters/titles_include: must be array"]);
+  assert.deepEqual(proposal((p) => (p.read[0].vacancy_id = "other")), ['/read/0/vacancy_id: "other" is not one of the examples']);
+  assert.deepEqual(proposal((p) => (p.examples[1] = p.examples[0])), [`/examples/1/vacancy_id: duplicate "nimbus-shop-senior-frontend-engineer-cb70d32f51"`, '/titles_not_met/0/vacancy_id: "paperlane-design-engineer-76736fabd3" is not one of the examples', '/read/0/vacancy_id: "paperlane-design-engineer-76736fabd3" is not one of the examples']);
 });

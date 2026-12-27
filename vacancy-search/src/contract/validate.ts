@@ -6,11 +6,12 @@ import candidateSchema from "../../contract/candidate.schema.json" with { type: 
 import filtersSchema from "../../contract/filters.schema.json" with { type: "json" };
 import foundVacancySchema from "../../contract/found-vacancy.schema.json" with { type: "json" };
 import groupSearchSchema from "../../contract/group-search.schema.json" with { type: "json" };
+import proposalSchema from "../../contract/proposal.schema.json" with { type: "json" };
 import runSchema from "../../contract/run.schema.json" with { type: "json" };
 import { ContractError } from "./error.ts";
 import { compileSchema } from "./schema.ts";
 import { siteOf } from "./site.ts";
-import type { Assessment, CandidateSummary, FilterName, FoundMark, FoundVacancy, GroupSearch, Range, SearchFilters, SearchRun } from "./types.ts";
+import type { Assessment, CandidateSummary, FilterName, FilterProposal, FoundMark, FoundVacancy, GroupSearch, Range, SearchFilters, SearchRun } from "./types.ts";
 
 /** The JSON Schemas, as stored in `contract/`. */
 export const SEARCH_SCHEMAS = {
@@ -20,6 +21,7 @@ export const SEARCH_SCHEMAS = {
   groupSearch: groupSearchSchema,
   candidate: candidateSchema,
   assessment: assessmentSchema,
+  proposal: proposalSchema,
 };
 
 function validator<T>(name: string, schema: SchemaObject, referenced: SchemaObject[], rules: (value: T) => string[]): (value: unknown) => T {
@@ -49,7 +51,7 @@ function isBefore(time: string, other: string): boolean {
   return Date.parse(time) < Date.parse(other);
 }
 
-function checkFilters(filters: SearchFilters, at = ""): string[] {
+function checkFilters(filters: Pick<SearchFilters, "company_size" | "years_of_experience">, at = ""): string[] {
   return [
     ...checkRange(filters.company_size, `${at}/company_size`),
     ...checkRange(filters.years_of_experience, `${at}/years_of_experience`),
@@ -190,3 +192,19 @@ export const validateAssessment = validator<Assessment>("Assessment", assessment
     (stops === "unknown") === (profile_refs === null) ? [] : [`/restrictions/${i}/profile_refs: must ${stops === "unknown" ? "be null" : "name what in the profile says so"} when stops is "${stops}"`],
   ),
 );
+
+/** Checks a proposal of filters. Whether its values come from the examples only its step can say. */
+export const validateProposal = validator<FilterProposal>("Filter proposal", proposalSchema, [filtersSchema], ({ filters, reasons, examples, titles_not_met, read }) => {
+  const ids = examples.map(({ vacancy_id }) => vacancy_id);
+  const others = (list: { vacancy_id: string }[] | null, at: string): string[] =>
+    (list ?? []).flatMap(({ vacancy_id }, i) => (ids.includes(vacancy_id) ? [] : [`/${at}/${i}/vacancy_id: "${vacancy_id}" is not one of the examples`]));
+  return [
+    ...checkFilters(filters, "/filters"),
+    ...Object.entries(reasons).flatMap(([name, reason]) =>
+      (reason === null) === (filters[name as keyof typeof filters] === null) ? [] : [`/reasons/${name}: must ${reason === null ? "say why the filter is set" : "be null when the filter is"}`],
+    ),
+    ...duplicates(ids, (i) => `/examples/${i}/vacancy_id`),
+    ...others(titles_not_met, "titles_not_met"),
+    ...others(read, "read"),
+  ];
+});

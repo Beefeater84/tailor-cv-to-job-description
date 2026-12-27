@@ -1,4 +1,4 @@
-// The command line of the ranking, e.g. `npm run rank:list -- <group-id>`.
+// The command line of the steps, e.g. `npm run rank:list -- <group-id>`.
 import { missingInstallations } from "../modules.ts";
 
 const missing = missingInstallations();
@@ -7,6 +7,7 @@ if (missing.length > 0) {
   process.exitCode = 1;
 } else {
   // Only now: these files import the other modules, which fail to load without their packages.
-  const { main } = await import("./commands.ts");
-  process.exitCode = await main(process.argv.slice(2), { out: (line) => console.log(line), err: (line) => console.error(line) });
+  const args = process.argv.slice(2);
+  const { main } = await (args[0]?.startsWith("similar:") ? import("../similar/commands.ts") : import("../rank/commands.ts"));
+  process.exitCode = await main(args, { out: (line) => console.log(line), err: (line) => console.error(line) });
 }

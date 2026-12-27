@@ -1,6 +1,7 @@
 // The order in which the candidate looks at the found vacancies: the estimate by code together with what a model said.
 import type { FitBand } from "../contract/index.ts";
 import type { RankedGroupVacancy } from "./rank.ts";
+import { BAND_HEIGHT } from "./similar.ts";
 
 const HEIGHT: Record<FitBand, number> = { poor: 0, possible: 1, good: 2 };
 
@@ -27,5 +28,28 @@ export function inFinalOrder(vacancies: RankedGroupVacancy[]): RankedGroupVacanc
     if (bandA === null || bandB === null) return 0;
     const better = (bandA === "poor" ? -1 : 1) * (knowledge(b) - knowledge(a));
     return HEIGHT[bandB] - HEIGHT[bandA] || better || b.fit!.score - a.fit!.score;
+  });
+}
+
+/**
+ * Whether the vacancy is no choice whatever it is similar to: a model that has read it says poor, or, while none has, a
+ * fact clearly does not suit the candidate.
+ */
+export function isRuledOut({ fit, assessment, outdated }: RankedGroupVacancy): boolean {
+  if (assessment && outdated === null) return assessment.fit === "poor";
+  return fit !== null && [fit.country, fit.language, fit.work_format].some(({ suits }) => suits === "no");
+}
+
+/**
+ * The most similar to the examples first: the band of the similarity, in it the final order, and what is ruled out at the
+ * end of its band. What cannot be compared stands before what has little in common. The examples themselves come last.
+ * Without a candidate there is no final order, and the score of the similarity decides.
+ */
+export function inSimilarOrder(vacancies: RankedGroupVacancy[]): RankedGroupVacancy[] {
+  const height = ({ similarity }: RankedGroupVacancy): number => (similarity ? BAND_HEIGHT[similarity.band] : -1);
+  return inFinalOrder(vacancies).sort((a, b) => {
+    const byBand = height(b) - height(a);
+    if (byBand !== 0 || !a.similarity || !b.similarity) return byBand;
+    return Number(isRuledOut(a)) - Number(isRuledOut(b)) || (a.fit && b.fit ? 0 : b.similarity.score - a.similarity.score);
   });
 }

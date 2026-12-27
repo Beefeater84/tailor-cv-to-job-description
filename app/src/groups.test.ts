@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { prepareLaunch, rankingLaunch, terminalStart, vacancyUrls } from "../../tailor-cv/src/groups/index.ts";
+import { prepareLaunch, rankingLaunch, similarLaunch, terminalStart, vacancyUrls } from "../../tailor-cv/src/groups/index.ts";
 import { listGroups, readGroup } from "../../tailor-cv/src/storage/index.ts";
 import { GROUP, KESTREL, NIMBUS, check } from "../../tailor-cv/src/testing/index.ts";
 import type { Loose } from "../../tailor-cv/src/testing/index.ts";
@@ -130,6 +130,8 @@ test("Claude Code is started to read the found vacancies", async (t) => {
   assert.deepEqual([started.code, started.body.opened], [200, true]);
   assert.deepEqual(launches.map(({ prompt }) => prompt), [`/rank-vacancies From the groups page. Group ${GROUP}: read its best found vacancies`], "nothing of the request is in it");
   assert.match(rankingLaunch(root, GROUP).command, /^env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u APIFY_TOKEN TAILOR_CV_DATA=/);
+  assert.equal(similarLaunch(root, GROUP).prompt, `/similar-vacancies From the groups page. Group ${GROUP}: propose filters from its vacancies`);
+  assert.throws(() => similarLaunch(root, "no-such-group"), /not found/);
   assert.equal((await post(assess, {}, { Origin: "http://evil.example" })).code, 403);
   assert.equal((await post("api/groups/no-such-group/assess", {})).code, 404);
   assert.equal((await post("api/groups/con/assess", {})).code, 400);

@@ -89,6 +89,13 @@ export const MIGRATIONS: readonly string[] = [
     FOREIGN KEY (group_id, found_vacancy_id) REFERENCES group_found (group_id, found_vacancy_id) ON DELETE CASCADE
   ) STRICT;
   `,
+  `
+  -- The filters a model has proposed for a group from its vacancies, until the candidate saves or discards them.
+  CREATE TABLE filter_proposal (
+    group_id TEXT PRIMARY KEY,
+    record TEXT NOT NULL
+  ) STRICT;
+  `,
 ];
 
 /** The version of the database, after checking that this code knows it. */

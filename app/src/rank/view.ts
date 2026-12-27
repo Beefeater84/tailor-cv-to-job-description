@@ -4,9 +4,9 @@ import type { Assessment, FitBand, Range, WorkFormat } from "../../../vacancy-se
 import { bandOf, bandOfShare, inFinalOrder, rankGroup } from "../../../vacancy-search/src/rank/index.ts";
 import type { AssessmentChanges, FitSkill, Lowering, MarketMap, QuickFit, RankedGroupVacancy, Suits, TitleMatch } from "../../../vacancy-search/src/rank/index.ts";
 import type { Store } from "../../../vacancy-search/src/storage/index.ts";
+import { openWork } from "../steps/open.ts";
 import { readCandidate, refNames } from "./candidate.ts";
 import type { GroupCandidate } from "./candidate.ts";
-import { openReadings } from "./open.ts";
 import { DEFAULT_TOTAL, openToRead } from "./step.ts";
 
 /** What code has compared, without reading the text. */
@@ -90,6 +90,9 @@ function assessmentView({ fit, reason, covered, missing, restrictions, assessed_
     outdated,
   };
 }
+
+/** Which found vacancies of a group are being read now, and since when. */
+export const openReadings = (root: string, groupId: string, now = new Date()): { ids: string[]; since: string | null } => openWork(root, "assessment", groupId, now);
 
 export function rankingView(store: Store, root: string, groupId: string): RankingView {
   let candidate: GroupCandidate | null = null;

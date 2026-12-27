@@ -9,7 +9,7 @@ import type { RawText } from "./source.ts";
 export const ALIKE = 0.7;
 
 /** Texts at least this alike are one opening: they differ in a city, a salary or a language. */
-const SURELY_ALIKE = 0.9;
+export const SURELY_ALIKE = 0.9;
 
 /** Different openings each say at least this many words about the role that the other does not. */
 const WORDS_OF_ITS_OWN = 30;
@@ -92,6 +92,15 @@ export function likeness(a: TextWords, b: TextWords): number {
   if (total === 0) return 1;
   if ((2 * commonWords(a, b)) / total < ALIKE) return 0;
   return (2 * commonInOrder(a, b)) / total;
+}
+
+/** Fewer words can stand in a longer text by chance. */
+const WORDS_OF_A_PART = 50;
+
+/** Whether nearly all of the shorter text stands in the longer one: one site gives the whole page, another only a part. */
+export function isPartOf(a: TextWords, b: TextWords): boolean {
+  const shorter = Math.min(a.list.length, b.list.length);
+  return shorter >= WORDS_OF_A_PART && commonWords(a, b) >= shorter * SURELY_ALIKE && commonInOrder(a, b) >= shorter * SURELY_ALIKE;
 }
 
 const BLOCK_TAG = /<\/?(?:address|article|blockquote|br|dd|div|dl|dt|footer|h[1-6]|header|hr|li|ol|p|pre|section|table|tbody|td|th|thead|tr|ul)\b[^<>]*>/gi;

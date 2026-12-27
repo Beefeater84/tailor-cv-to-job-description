@@ -12,7 +12,7 @@ import type { QuickFit, RankedGroupVacancy } from "./index.ts";
 const CHANGED = { vacancy: false, candidate: true };
 
 function ranked(id: string, band: FitBand | null, score = 0.5, said: FitBand | null = null, outdated: RankedGroupVacancy["outdated"] = null): RankedGroupVacancy {
-  return { found_vacancy_id: id, mark: "new", fit: band && ({ band, score } as QuickFit), assessment: said && { ...example("assessment"), found_vacancy_id: id, fit: said }, outdated };
+  return { found_vacancy_id: id, mark: "new", similarity: null, same_as: null, fit: band && ({ band, score } as QuickFit), assessment: said && { ...example("assessment"), found_vacancy_id: id, fit: said }, outdated };
 }
 const order = (...vacancies: RankedGroupVacancy[]): string[] => inFinalOrder(vacancies).map(({ found_vacancy_id }) => found_vacancy_id);
 

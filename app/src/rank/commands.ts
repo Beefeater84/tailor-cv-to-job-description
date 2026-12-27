@@ -1,45 +1,14 @@
 // The commands of the ranking: `rank:list`, `rank:map`, `rank:prepare`, `rank:accept`, `rank:drop`.
-import { existsSync } from "node:fs";
-import { isAbsolute, join } from "node:path";
-import { parseArgs } from "node:util";
-import { plain } from "../../../vacancy-search/src/commands/index.ts";
+import { join } from "node:path";
 import type { FitBand } from "../../../vacancy-search/src/contract/index.ts";
 import { bandOf, inFinalOrder, rankGroup } from "../../../vacancy-search/src/rank/index.ts";
 import type { MarketSkill, QuickFit, RankedGroupVacancy } from "../../../vacancy-search/src/rank/index.ts";
-import { getFoundVacancy, openStore } from "../../../vacancy-search/src/storage/index.ts";
+import { getFoundVacancy } from "../../../vacancy-search/src/storage/index.ts";
 import type { Store } from "../../../vacancy-search/src/storage/index.ts";
-import { dataRoot } from "../options.ts";
+import { runCommands, tokensOf, workFolder } from "../steps/command-line.ts";
+import type { Command, Output } from "../steps/command-line.ts";
 import { DEFAULT_BATCH, DEFAULT_TOTAL, acceptAssessment, dropBatch, prepareAssessment, readCandidate } from "./index.ts";
 import type { Wanted } from "./index.ts";
-
-export interface Output {
-  out(line: string): void;
-  err(line: string): void;
-}
-
-/** Wrong arguments: printed with the usage, and the exit code is 2. */
-class UsageError extends Error {}
-
-interface Call {
-  root: string;
-  store: Store;
-  args: string[];
-  /** A number given with an option, else its default. */
-  number(name: string, fallback: number, most: number): number;
-  flags: Set<string>;
-  /** Prints a command that goes on, with the data folder of this one. */
-  goOn(command: string, args: string): void;
-  out(line: string): void;
-}
-
-interface Command {
-  usage: string;
-  summary: string;
-  count: [number, number];
-  options: string[];
-  flags?: string[];
-  run(call: Call): Promise<void> | void;
-}
 
 const LIST = 20;
 const MAP = 30;
@@ -125,7 +94,7 @@ const COMMANDS: Record<string, Command> = {
       } else {
         for (const { title, company } of vacancies) out(`${title}, ${company}`);
         const all = characters.candidate + characters.vacancies + characters.prompt;
-        out(`${vacancies.length} vacancies, ${all} characters to read, about ${Math.ceil(all / 4)} tokens (characters / 4, an estimate); ${characters.candidate} of them are the candidate`);
+        out(`${vacancies.length} vacancies, ${tokensOf(all)}; ${characters.candidate} of them are the candidate`);
         out(`Next: do the task in ${join(dir, "prompt.md")}, then run`);
         goOn("rank:accept", `"${dir}"`);
       }
@@ -144,8 +113,7 @@ const COMMANDS: Record<string, Command> = {
     count: [1, 1],
     options: [],
     async run({ root, store, args: [dir = ""], goOn, out }) {
-      if (!isAbsolute(dir)) throw new UsageError(`Give the absolute path of the work folder, not "${dir}"`);
-      const { group_id, saved, skipped, rest } = await acceptAssessment(store, root, dir);
+      const { group_id, saved, skipped, rest } = await acceptAssessment(store, root, workFolder(dir));
       for (const { title, company, fit, reason, outdated } of saved) out(`[${fit}] ${title}, ${company}: ${reason}${outdated ? " (outdated already: it changed while it was read)" : ""}`);
       for (const { id, why } of skipped) out(`not saved: ${id}: ${why}`);
       if (rest) {
@@ -160,66 +128,9 @@ const COMMANDS: Record<string, Command> = {
     count: [1, 1],
     options: [],
     run({ root, store, args: [dir = ""], out }) {
-      if (!isAbsolute(dir)) throw new UsageError(`Give the absolute path of the work folder, not "${dir}"`);
-      out(dropBatch(store, root, dir) ? "Its vacancies can be read again" : "This batch was not open");
+      out(dropBatch(store, root, workFolder(dir)) ? "Its vacancies can be read again" : "This batch was not open");
     },
   },
 };
 
-const usageOf = (name: string, { usage }: Command): string => `npm run ${name} -- ${usage} [--data <dir>]`;
-
-/** Returns the exit code: 0 done, 1 an error or a refused result, 2 wrong arguments. */
-export async function main([name = "", ...argv]: string[], { out, err }: Output): Promise<number> {
-  const print = (text: string): void => out(plainLine(text));
-  const command = Object.hasOwn(COMMANDS, name) ? COMMANDS[name]! : null;
-  if (!command) {
-    err(`Usage:\n${Object.entries(COMMANDS).map(([known, entry]) => `  ${usageOf(known, entry)}\n      ${entry.summary}`).join("\n")}`);
-    return 2;
-  }
-  try {
-    const { values, positionals } = parse(command, argv);
-    const root = dataRoot(values.data as string | undefined);
-    // Opening the storage would create the folder, also one with a mistake in its name.
-    if (!existsSync(root)) throw new Error(`There is no data folder ${root}`);
-    const store = openStore(root);
-    try {
-      await command.run({
-        root,
-        store,
-        args: positionals,
-        flags: new Set((command.flags ?? []).filter((flag) => values[flag] === true)),
-        number(option, fallback, most) {
-          const value = (values[option] as string | undefined) ?? String(fallback);
-          if (!/^[1-9]\d{0,5}$/.test(value) || Number(value) > most) throw new UsageError(`--${option} needs a number from 1 to ${most}`);
-          return Number(value);
-        },
-        goOn: (next, args) => print(`  npm run ${next} -- ${args}${values.data === undefined ? "" : ` --data "${root}"`}`),
-        out: print,
-      });
-    } finally {
-      store.close();
-    }
-    return 0;
-  } catch (error) {
-    err((error instanceof Error ? error.message : String(error)).split("\n").map(plainLine).join("\n"));
-    if (!(error instanceof UsageError)) return 1;
-    err(`Usage: ${usageOf(name, command)}`);
-    return 2;
-  }
-}
-
-/** Titles and answers come from outside, so they cannot control the terminal. The indent stays. */
-const plainLine = (text: string): string => /^ */.exec(text)![0] + plain(text);
-
-function parse({ count, options, flags = [] }: Command, argv: string[]): { values: Record<string, unknown>; positionals: string[] } {
-  const parsed = (() => {
-    try {
-      const text = { type: "string" } as const;
-      return parseArgs({ args: argv, allowPositionals: true, options: { data: text, ...Object.fromEntries(options.map((option) => [option, text])), ...Object.fromEntries(flags.map((flag) => [flag, { type: "boolean" as const }])) } });
-    } catch (error) {
-      throw new UsageError((error as Error).message);
-    }
-  })();
-  if (parsed.positionals.length < count[0] || parsed.positionals.length > count[1]) throw new UsageError("Wrong number of arguments");
-  return parsed;
-}
+export const main = (args: string[], output: Output): Promise<number> => runCommands(COMMANDS, args, output);

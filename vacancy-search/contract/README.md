@@ -9,6 +9,7 @@ The data formats of the search. The JSON Schema of each one describes every fiel
 | Run | One request to one source: filters, state, counts, cost | [`run.schema.json`](run.schema.json) | [`examples/run.example.json`](examples/run.example.json) |
 | Group search | The sources of a group and the marks of its found vacancies | [`group-search.schema.json`](group-search.schema.json) | [`examples/group-search.example.json`](examples/group-search.example.json) |
 | Candidate summary | What the ranking knows about the candidate | [`candidate.schema.json`](candidate.schema.json) | [`examples/candidate.example.json`](examples/candidate.example.json) |
+| Filter proposal | Filters that a model has read out of the vacancies of a group | [`proposal.schema.json`](proposal.schema.json) | [`examples/proposal.example.json`](examples/proposal.example.json) |
 | Assessment | What a model said about a found vacancy of a group | [`assessment.schema.json`](assessment.schema.json) | [`examples/assessment.example.json`](examples/assessment.example.json) |
 
 ## Common rules
@@ -59,6 +60,14 @@ The validators are in `../src/contract/`. They check the schema first, then what
 - `null` means that the profile does not say. The candidate may still have it.
 - A skill is `backed` when a job, a project or a decision of the candidate stands behind it, and `named` when the profile only names it.
 - `places` holds the words of the profile. The ranking finds the countries in them.
+
+**Filter proposal**
+
+- One per group, until the candidate saves the filters or discards it. It changes no filters and starts no search.
+- It records the hash of each example it was made from. When the group has other examples now, or one has changed, the proposal is outdated; it is not deleted.
+- The limit, the age of postings, excluded companies and agencies are not proposed: no example says them.
+- A value comes from the data of the source or from a place in the text, which is in `read`. What no example says is `null`.
+- Filters saved from it, also edited, become a source of kind `examples`.
 
 **Assessment**
 

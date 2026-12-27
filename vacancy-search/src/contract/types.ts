@@ -125,6 +125,25 @@ export type GroupSource =
   | { id: string; kind: "filters"; filters: SearchFilters; example_vacancy_ids: null }
   | { id: string; kind: "examples"; filters: SearchFilters; example_vacancy_ids: string[] };
 
+/** The filters that can be read out of example vacancies. */
+export type ProposedFilters = Pick<SearchFilters, "titles_include" | "titles_exclude" | "countries" | "work_formats" | "company_size" | "years_of_experience" | "languages">;
+
+/** Filters that a model has read out of the vacancies of a group. */
+export interface FilterProposal {
+  schema_version: typeof SEARCH_VERSION;
+  filters: ProposedFilters;
+  /** Null exactly when the filter is. */
+  reasons: { titles_include: string } & Record<Exclude<keyof ProposedFilters, "titles_include">, string | null>;
+  summary: string;
+  examples: { vacancy_id: string; sha256: string }[];
+  titles_not_met: { vacancy_id: string; reason: string }[] | null;
+  read: { vacancy_id: string; filter: "countries" | "work_formats" | "company_size" | "years_of_experience" | "languages"; quote: string }[] | null;
+  proposed_at: string;
+  model: string | null;
+  input_tokens: number | null;
+  output_tokens: number | null;
+}
+
 /** What the candidate decided about a found vacancy in a group. */
 export type FoundMark =
   | { found_vacancy_id: string; mark: "new" | "hidden"; vacancy_id: null }

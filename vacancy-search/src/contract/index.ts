@@ -13,6 +13,7 @@ export {
   validateFoundMark,
   validateFoundVacancy,
   validateGroupSearch,
+  validateProposal,
   validateRun,
 } from "./validate.ts";
 export { vacancyKey } from "./title.ts";

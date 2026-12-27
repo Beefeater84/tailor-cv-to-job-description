@@ -3,8 +3,8 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { SearchRequest, SourcePlan, VacancySource } from "../collect/index.ts";
 import { SEARCH_VERSION, validateFilters } from "../contract/index.ts";
-import type { SearchFilters, SearchRun } from "../contract/index.ts";
-import { WORKER_SILENT_MS, addRun, getGroupSearch, getRunWork, keepRuns, listRunWork, listRuns, releaseRun, saveGroupSource, saveRunWork, storeTogether, takeRun } from "../storage/index.ts";
+import type { GroupSource, SearchFilters, SearchRun } from "../contract/index.ts";
+import { WORKER_SILENT_MS, addRun, getGroupSearch, getProposal, getRunWork, keepRuns, listRunWork, listRuns, releaseRun, removeProposal, saveGroupSource, saveRunWork, storeTogether, takeRun } from "../storage/index.ts";
 import type { Store } from "../storage/index.ts";
 import { executeRun } from "./execute.ts";
 import { openGroup } from "./group.ts";
@@ -13,7 +13,7 @@ import { usd } from "./money.ts";
 import { viewOf } from "./view.ts";
 import type { RunView } from "./view.ts";
 
-/** The group source with the filters the candidate set. */
+/** The group source with the filters of the search: set by the candidate, or derived from example vacancies. */
 const FILTERS_ID = "filters";
 
 /** Asked for again on a repeat: a posting can reach a source some hours after its publication. */
@@ -38,14 +38,20 @@ export interface SearchContext {
   now?: () => Date;
 }
 
-/** The filters of a group, or null when none are saved. */
-export function getFilters(store: Store, root: string, groupId: string): SearchFilters | null {
+/** The filters of a group with where they come from, or null when none are saved. */
+export function getFilterSource(store: Store, root: string, groupId: string): GroupSource | null {
   openGroup(store, root, groupId);
-  return getGroupSearch(store, groupId).sources?.find(({ id }) => id === FILTERS_ID)?.filters ?? null;
+  return getGroupSearch(store, groupId).sources?.find(({ id }) => id === FILTERS_ID) ?? null;
 }
 
-/** Saves the filters of a group in place of the ones it had. A key that is left out is a filter that is not set. */
-export function saveFilters(store: Store, root: string, groupId: string, value: unknown): SearchFilters {
+/** The filters of a group, or null when none are saved. */
+export const getFilters = (store: Store, root: string, groupId: string): SearchFilters | null => getFilterSource(store, root, groupId)?.filters ?? null;
+
+/**
+ * Saves the filters of a group in place of the ones it had. A key that is left out is a filter that is not set.
+ * `exampleIds`: the vacancies the filters were derived from; null when the candidate set them.
+ */
+export function saveFilters(store: Store, root: string, groupId: string, value: unknown, exampleIds: string[] | null = null): SearchFilters {
   openGroup(store, root, groupId);
   if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error("The filters must be a JSON object");
   const notSet = {
@@ -53,8 +59,23 @@ export function saveFilters(store: Store, root: string, groupId: string, value: 
     posted_within_days: null, companies_exclude: null, exclude_agencies: null,
   };
   const filters = validateFilters({ schema_version: SEARCH_VERSION, ...notSet, ...value });
-  saveGroupSource(store, groupId, { id: FILTERS_ID, kind: "filters", filters, example_vacancy_ids: null });
+  saveGroupSource(store, groupId, exampleIds ? { id: FILTERS_ID, kind: "examples", filters, example_vacancy_ids: exampleIds } : { id: FILTERS_ID, kind: "filters", filters, example_vacancy_ids: null });
   return filters;
+}
+
+/**
+ * Saves filters that came from the proposal of the group, as they are or edited, with its examples. The proposal has then
+ * done its work and is removed. `proposedAt`: which proposal the candidate has seen. Throws when there is another one now, or none.
+ */
+export function saveProposedFilters(store: Store, root: string, groupId: string, value: unknown, proposedAt: string): SearchFilters {
+  return storeTogether(store, () => {
+    openGroup(store, root, groupId);
+    const proposal = getProposal(store, groupId);
+    if (proposal?.proposed_at !== proposedAt) throw new Error(`The proposal was ${proposal ? "replaced by a newer one" : "saved or discarded already"}. Nothing was saved`);
+    const filters = saveFilters(store, root, groupId, value, proposal.examples.map(({ vacancy_id }) => vacancy_id));
+    removeProposal(store, groupId);
+    return filters;
+  });
 }
 
 function requireFilters(store: Store, root: string, groupId: string): SearchFilters {

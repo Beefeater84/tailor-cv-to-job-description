@@ -1,5 +1,5 @@
 // Starts the connected agent for a group: Claude Code in a terminal window of its own, with the skill `tailor-cv`
-// for the CV, or `rank-vacancies` for reading its found vacancies.
+// for the CV, `rank-vacancies` for reading its found vacancies, or `similar-vacancies` for filters from its vacancies.
 // The candidate sees every step there, answers the questions and gives the permissions; the page runs no LLM step.
 import { spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
@@ -49,6 +49,11 @@ export function prepareLaunch(root: string, groupId: string, urls: string[], now
 /** Claude Code reads the best found vacancies of the group. The skill knows how many. */
 export function rankingLaunch(root: string, groupId: string): Launch {
   return launchOf(root, `/rank-vacancies From the groups page. Group ${requireGroup(root, groupId).id}: read its best found vacancies`);
+}
+
+/** Claude Code proposes filters from the vacancies of the group. It saves none and starts no search. */
+export function similarLaunch(root: string, groupId: string): Launch {
+  return launchOf(root, `/similar-vacancies From the groups page. Group ${requireGroup(root, groupId).id}: propose filters from its vacancies`);
 }
 
 function launchOf(root: string, prompt: string): Launch {
