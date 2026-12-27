@@ -112,11 +112,12 @@ test("the task for Claude Code", (t) => {
   assert.throws(() => vacancyUrls(["javascript:alert(1)"]), /Not a web address/);
   assert.throws(() => vacancyUrls(Array(21).fill("https://a.example")), /at most 20/);
 
-  const env = { ComSpec: "C:\\cmd.exe", Path: "x", ANTHROPIC_API_KEY: "k", CLAUDECODE: "1", CLAUDE_CODE_MESSAGING_TOKEN: "m", CLAUDE_PID: "1", CLAUDE_CONFIG_DIR: "c", CLAUDE_CODE_GIT_BASH_PATH: "g" };
+  const env = { ComSpec: "C:\\cmd.exe", Path: "x", ANTHROPIC_API_KEY: "k", APIFY_TOKEN: "a", CLAUDECODE: "1", CLAUDE_CODE_MESSAGING_TOKEN: "m", CLAUDE_PID: "1", CLAUDE_CONFIG_DIR: "c", CLAUDE_CODE_GIT_BASH_PATH: "g" };
   const start = terminalStart(root, launch, "win32", env);
   assert.deepEqual(start?.args, ["/d", "/s", "/c", `"start "Tailor CV" cmd.exe /d /k claude "${launch.prompt}""`]);
   assert.deepEqual(start?.env, { ComSpec: "C:\\cmd.exe", Path: "x", CLAUDE_CONFIG_DIR: "c", CLAUDE_CODE_GIT_BASH_PATH: "g", TAILOR_CV_DATA: root });
   assert.equal(terminalStart(root, launch, "linux", env), null);
+  assert.match(prepareLaunch(root, GROUP, []).command, /^env .*-u APIFY_TOKEN /);
   assert.ok(prepareLaunch(root, GROUP, []).command.includes(` TAILOR_CV_DATA='${root}' claude "/tailor-cv `));
 });
 

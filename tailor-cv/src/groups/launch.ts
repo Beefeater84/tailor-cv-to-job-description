@@ -16,7 +16,7 @@ const SAFE = /^[A-Za-z0-9 .,:/_-]+$/;
 
 export interface Launch {
   prompt: string;
-  /** The same for a terminal of the user on macOS and Linux: with the data of this page and without a paid key. */
+  /** The same for a terminal of the user on macOS and Linux: with the data of this page and without the keys. */
   command: string;
 }
 
@@ -45,7 +45,7 @@ export function prepareLaunch(root: string, groupId: string, urls: string[], now
   const prompt = `/tailor-cv From the groups page. Group ${id}: ${task}`;
   if (!SAFE.test(prompt)) throw new Error("The task for Claude Code has an unsafe character");
   const data = `'${resolve(root).replaceAll("'", "'\\''")}'`;
-  return { prompt, command: `env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN TAILOR_CV_DATA=${data} claude "${prompt}"` };
+  return { prompt, command: `env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u APIFY_TOKEN TAILOR_CV_DATA=${data} claude "${prompt}"` };
 }
 
 export interface Start {
@@ -59,8 +59,9 @@ export function terminalStart(root: string, { prompt }: Launch, platform = proce
   if (platform !== "win32") return null;
   const own: NodeJS.ProcessEnv = { ...env, TAILOR_CV_DATA: root };
   for (const name of Object.keys(own)) {
-    // The subscription runs the steps, not a paid key. And a page started by Claude Code must not pass its session on.
-    if (/^(?:ANTHROPIC_(?:API_KEY|AUTH_TOKEN)|CLAUDECODE|CLAUDE_PID|CLAUDE_EFFORT|CLAUDE_CODE_(?!OAUTH_TOKEN$|GIT_BASH_PATH$).*)$/i.test(name)) delete own[name];
+    // The subscription runs the steps, not a paid key, and the key of the paid search is not for an agent that reads pages
+    // from outside. And a page started by Claude Code must not pass its session on.
+    if (/^(?:APIFY_TOKEN|ANTHROPIC_(?:API_KEY|AUTH_TOKEN)|CLAUDECODE|CLAUDE_PID|CLAUDE_EFFORT|CLAUDE_CODE_(?!OAUTH_TOKEN$|GIT_BASH_PATH$).*)$/i.test(name)) delete own[name];
   }
   return { file: env.ComSpec ?? "cmd.exe", args: ["/d", "/s", "/c", `"start "Tailor CV" cmd.exe /d /k claude "${prompt}""`], env: own };
 }
