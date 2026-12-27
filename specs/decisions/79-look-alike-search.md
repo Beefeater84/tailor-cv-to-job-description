@@ -69,3 +69,4 @@ They answer two questions: "is it like the ones I chose?" and "does it suit me?"
 - A skill that the vocabulary does not know is not seen, so texts of professions outside it are often "too little text to compare".
 - Each taken vacancy makes the server compare the found ones again. That takes one to two seconds for 1000 found vacancies and 5 examples, in a thread of its own, and the list stays usable meanwhile.
 - The page starts a third fixed task in Claude Code, with the safety rules of ADR `60-groups-page-and-start-of-the-agent.md`.
+- Title filters now treat "Full Stack", "Full-Stack" and "Fullstack" as one, and front end, back end and dev ops in the same way. This holds for every search, also for filters saved before, and the paid source is sent all spellings. A repeated search asks only for newer postings, so older ones in another spelling come only with `--full`.
