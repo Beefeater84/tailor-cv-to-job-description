@@ -93,7 +93,7 @@ export const validateVacancy = validator<Vacancy, never>(
       schema_version: { type: "string", pattern: "^1\\.[0-9]+$" },
       source_url: { type: "string", format: "uri", pattern: "^https?://" },
       site: { type: "string", minLength: 1 },
-      extracted_by: { enum: ["rule", "llm"] },
+      extracted_by: { enum: ["rule", "llm", "api"] },
       fetched_at: { type: "string", format: "date-time" },
       title: NULLABLE_TEXT,
       company: NULLABLE_TEXT,
@@ -116,7 +116,10 @@ export const validateVacancy = validator<Vacancy, never>(
       "description",
     ],
   },
-  () => [],
+  ({ schema_version, extracted_by }) =>
+    extracted_by === "api" && Number(schema_version.split(".")[1]) < 1
+      ? [`/extracted_by: "api" needs schema_version 1.1 or later, this is ${schema_version}`]
+      : [],
 );
 
 /** Checks `analysis.json`; with the vacancy, also that every quote and keyword is in it. */

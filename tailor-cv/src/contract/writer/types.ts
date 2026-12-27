@@ -4,12 +4,13 @@ import type { Period } from "../types.ts";
 /** Version of every contract of the writer, `<major>.<minor>`. */
 export const WRITER_VERSION = "1.0";
 
-/** `vacancy.json` as the vacancy reader writes it. Keys of a newer minor version may be present. */
+/** `vacancy.json` as the vacancy reader or the vacancy search writes it. Keys of a newer minor version may be present. */
 export interface Vacancy {
   schema_version: string;
   source_url: string;
   site: string;
-  extracted_by: "rule" | "llm";
+  /** `api`: from the interface of a job source. Only the text of `llm` was read by a model and needs a confirmation. */
+  extracted_by: "rule" | "llm" | "api";
   fetched_at: string;
   title: string | null;
   company: string | null;

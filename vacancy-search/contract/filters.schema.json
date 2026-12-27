@@ -1,0 +1,191 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/Beefeater84/tailor-cv-to-job-description/vacancy-search/contract/filters.schema.json",
+  "title": "Search filters contract",
+  "description": "What to search for. Every key is present; null means the filter is not set. At least one title and the limit are required.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "description": "Contract version, \"<major>.<minor>\". A consumer checks the major version only."
+    },
+    "titles_include": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/definitions/text"
+      },
+      "description": "Job titles to search for; a vacancy matches when its title has any of them."
+    },
+    "titles_exclude": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/definitions/text"
+      },
+      "description": "A vacancy with any of these in its title is dropped."
+    },
+    "countries": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/definitions/country"
+      },
+      "description": "Countries of the job, ISO 3166-1 alpha-2."
+    },
+    "work_formats": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/definitions/work_format"
+      },
+      "description": "Accepted work formats."
+    },
+    "company_size": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/range"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Number of employees of the company."
+    },
+    "years_of_experience": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/range"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Years of experience the vacancy asks for."
+    },
+    "languages": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/definitions/language"
+      },
+      "description": "Languages the posting is written in, ISO 639-1."
+    },
+    "posted_within_days": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1,
+      "description": "Only postings published within this number of days."
+    },
+    "companies_exclude": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/definitions/text"
+      },
+      "description": "Names of companies whose vacancies are dropped."
+    },
+    "exclude_agencies": {
+      "enum": [
+        true,
+        null
+      ],
+      "description": "true drops the vacancies of recruitment agencies; null keeps them."
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The highest number of results to ask the source for."
+    }
+  },
+  "required": [
+    "schema_version",
+    "titles_include",
+    "titles_exclude",
+    "countries",
+    "work_formats",
+    "company_size",
+    "years_of_experience",
+    "languages",
+    "posted_within_days",
+    "companies_exclude",
+    "exclude_agencies",
+    "limit"
+  ],
+  "additionalProperties": false,
+  "definitions": {
+    "text": {
+      "type": "string",
+      "pattern": "\\S",
+      "description": "Plain text, not empty and not only spaces."
+    },
+    "country": {
+      "type": "string",
+      "pattern": "^[A-Z]{2}$",
+      "description": "Country, ISO 3166-1 alpha-2, for example \"PT\"."
+    },
+    "language": {
+      "type": "string",
+      "pattern": "^[a-z]{2}$",
+      "description": "Language, ISO 639-1, for example \"en\"."
+    },
+    "work_format": {
+      "enum": [
+        "on_site",
+        "hybrid",
+        "remote"
+      ],
+      "description": "Where the work is done, as in the candidate profile."
+    },
+    "range": {
+      "type": "object",
+      "description": "A range of whole numbers. At least one end is set, and the minimum is not above the maximum.",
+      "properties": {
+        "min": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "The lowest value, included; null for no lower end."
+        },
+        "max": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "The highest value, included; null for no upper end."
+        }
+      },
+      "required": [
+        "min",
+        "max"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

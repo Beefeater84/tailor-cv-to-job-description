@@ -2,12 +2,12 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://github.com/Beefeater84/tailor-cv-to-job-description/vacancy-reader/contract/vacancy.schema.json",
   "title": "Vacancy contract",
-  "description": "Structured vacancy written by the vacancy reader to runs/<job-id>/vacancy.json. Every key of the version is present; null means the page has no value.",
+  "description": "Structured vacancy. The vacancy reader writes version 1.0 to runs/<job-id>/vacancy.json; the vacancy search writes version 1.1. Every key of the version is present; null means the source has no value.",
   "type": "object",
   "properties": {
     "schema_version": {
-      "const": "1.0",
-      "description": "Contract version, \"<major>.<minor>\"."
+      "enum": ["1.0", "1.1"],
+      "description": "Contract version, \"<major>.<minor>\". 1.1 added the value api of extracted_by."
     },
     "source_url": {
       "type": "string",
@@ -20,8 +20,8 @@
       "description": "Site key: the host without www., lowercased."
     },
     "extracted_by": {
-      "enum": ["rule", "llm"],
-      "description": "How the fields were extracted: by a site rule or by the LLM fallback."
+      "enum": ["rule", "llm", "api"],
+      "description": "How the fields were extracted: by a site rule, by the LLM fallback, or taken from the interface of a job source (api, only from version 1.1)."
     },
     "fetched_at": {
       "type": "string",
@@ -73,5 +73,12 @@
     "tags",
     "description"
   ],
-  "additionalProperties": false
+  "additionalProperties": false,
+  "if": {
+    "properties": { "extracted_by": { "const": "api" } },
+    "required": ["extracted_by"]
+  },
+  "then": {
+    "properties": { "schema_version": { "const": "1.1" } }
+  }
 }

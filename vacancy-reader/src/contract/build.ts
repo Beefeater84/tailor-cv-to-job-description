@@ -2,15 +2,16 @@
 import type { DocumentSource } from "../rules/render.ts";
 import type { ExtractedFields, ExtractionMethod } from "../rules/types.ts";
 
-/** Version of the contract this module writes, `<major>.<minor>`. */
+/**
+ * Version of the contract this module writes, `<major>.<minor>`. It stays 1.0: version 1.1 only adds `api`, which this
+ * module never writes, and another version would make the stored analyses of its vacancies stale.
+ */
 export const CONTRACT_VERSION = "1.0";
 
-/** Vacancy contract v1.0. Every key is always present; `null` means the page has no value. */
-export interface VacancyContract {
-  schema_version: typeof CONTRACT_VERSION;
+/** The keys that are the same in every version. */
+interface VacancyFields {
   source_url: string;
   site: string;
-  extracted_by: ExtractionMethod;
   /** ISO 8601 date-time of the fetch. */
   fetched_at: string;
   title: string | null;
@@ -23,6 +24,15 @@ export interface VacancyContract {
   /** Markdown, never empty. */
   description: string;
 }
+
+/** Vacancy contract v1.0, as this module writes it. */
+export interface WrittenContract extends VacancyFields {
+  schema_version: typeof CONTRACT_VERSION;
+  extracted_by: ExtractionMethod;
+}
+
+/** Vacancy contract, any version. Every key is always present; `null` means the source has no value. */
+export type VacancyContract = WrittenContract | (VacancyFields & { schema_version: "1.1"; extracted_by: ExtractionMethod | "api" });
 
 /** Metadata of the contract that does not come from the page. */
 export interface ContractSource extends DocumentSource {
@@ -41,7 +51,7 @@ function textOrNull(value: string | undefined): string | null {
  * Absent or blank fields become `null`, an empty tag list becomes `null`; text is trimmed as in `vacancy.md`.
  * Does not validate: pass the result to `validateContract`.
  */
-export function buildContract(fields: ExtractedFields, source: ContractSource): VacancyContract {
+export function buildContract(fields: ExtractedFields, source: ContractSource): WrittenContract {
   // Insertion order is the serialized key order.
   return {
     schema_version: CONTRACT_VERSION,

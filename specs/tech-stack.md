@@ -7,7 +7,7 @@ Each choice below is recorded as an ADR in `specs/decisions/` when it is made, a
 - Language: TypeScript. Runtime: Node 24. Package manager: npm (ADR `6-typescript-node-stack`).
 - Browser automation: Playwright, headless Chromium.
 - Vacancy reader runs page: `node:http` server bound to 127.0.0.1, with plain HTML, CSS and browser JS, no framework and no build step (ADR `18-runs-page-local-server`).
-- Each pipeline stage is its own top-level module with its own `package.json`. The vacancy reader is `vacancy-reader/` (ADR `6-vacancy-reader-module`). The writer is `tailor-cv/`. The PDF creator is `pdf-creator/`.
+- Each pipeline stage is its own top-level module with its own `package.json`. The vacancy reader is `vacancy-reader/` (ADR `6-vacancy-reader-module`). The writer is `tailor-cv/`. The PDF creator is `pdf-creator/`. The vacancy search is `vacancy-search/` (ADR `75-vacancy-search-storage-and-contracts`).
 - Form of the agent: a Claude Code skill over the CLI of `tailor-cv/` for now (ADR `34-vacancy-groups-and-writer-pipeline`). Open: the form of the later paid service.
 
 ## Infrastructure & Deployment
@@ -23,6 +23,8 @@ The agent runs locally on the user's machine (ADR `3-local-agent-playwright-user
 - **Test data (vacancy examples)**: `vacancy-reader/examples/index.yaml` and `vacancy-reader/examples/<site>/<company>-<role>/{expected.md,page.html}`. Layout in `decisions/6-vacancy-reader-module.md`. `expected.md` is the human-reviewed reference extracted vacancy document (Markdown with YAML front matter) that the site rule must reproduce from `page.html` (ADR `10-site-parsing-rule-format`).
 - **Contract validation, vacancy reader**: `ajv` and `ajv-formats` check `vacancy.json` against `vacancy-reader/contract/vacancy.schema.json` (ADR `8-vacancy-output-contract`).
 - **Contract validation, candidate profile**: `ajv` and `ajv-formats` check the profile against `tailor-cv/contract/profile.schema.json`, then code checks the references between objects (ADR `30-candidate-profile-contract`).
+- **Contract validation, vacancy search**: `ajv` and `ajv-formats` check the records of a search against `vacancy-search/contract/*.schema.json`, then code checks what a schema cannot say (ADR `75-vacancy-search-storage-and-contracts`).
+- **SQLite**: `node:sqlite`, built into Node 24 and experimental there. Only `vacancy-search/src/storage/` uses it; `better-sqlite3` is the replacement if needed (same ADR).
 - **PDF text**: `pdfjs-dist` (Mozilla's PDF.js) extracts the text of an uploaded PDF CV in `tailor-cv/src/cv-reader/pdf-cv/`. No OCR.
 - **Contract validation, writer**: the files between the writer's steps (`tailor-cv/contract/writer.md`) are checked the same way, then against each other and the profile (ADR `34-vacancy-groups-and-writer-pipeline`).
 - **PDF rendering**: an HTML and CSS template printed with headless Chromium through Playwright, in the module `pdf-creator/`. The font is Carlito (`@fontsource/carlito`, SIL Open Font License), embedded in the file. `pdf-lib` sets the metadata.
@@ -30,7 +32,17 @@ The agent runs locally on the user's machine (ADR `3-local-agent-playwright-user
 
 ## Database Schema
 
-None. The agent works from files and URLs. No database is planned. Personal data and results are in `data/`, gitignored (ADR `34-vacancy-groups-and-writer-pipeline`).
+Personal data and results are in `data/`, gitignored. The profile, the vacancies, the groups and the CVs are files (ADR `34-vacancy-groups-and-writer-pipeline`). What a search keeps is numerous and searched, so it is in one SQLite database, `data/search.sqlite` (ADR `75-vacancy-search-storage-and-contracts`).
+
+| Table | Holds |
+|---|---|
+| `found_vacancy` | A found vacancy with its postings |
+| `posting` | Which found vacancy a posting (source and id in the source) belongs to |
+| `run` | A search run, with its group while the group has search data |
+| `group_source` | A source of a group: its filters, and examples when they were derived from them |
+| `group_found` | The found list of a group: the mark of each found vacancy |
+
+The columns and the numbered migration steps are in `vacancy-search/src/storage/migrations.ts`; the version is `PRAGMA user_version`. `group.json` stays the only truth about what is in a group.
 
 ## Key Flows
 
@@ -40,6 +52,11 @@ Main flow, from the project diagram:
 vacancy URLs, collected into a group
   → Vacancy reader: fetch each page, parse it
   → vacancy.json (vacancy contract v1, see vacancy-reader/contract/README.md)
+
+filters of a group (collection is not available yet)
+  → Vacancy search: a run asks a job source
+  → found list of the group, in data/search.sqlite (contracts in vacancy-search/contract/README.md)
+  → the candidate takes a vacancy → vacancy.json (v1.1, extracted_by: api) → the group
 
 source CV (llms-full.txt)
   → CV reader: npm run cv:read in tailor-cv/
@@ -82,6 +99,15 @@ The PDF creator `pdf-creator/` has the same checks. `npm test` prints CVs of inv
 ```bash
 cd pdf-creator && npm ci
 npm run setup
+npm run typecheck
+npm run lint
+npm test
+```
+
+The vacancy search `vacancy-search/` has the same checks. `npm test` checks the contracts on their examples, the storage in temporary folders, and the conversion of a found vacancy into `vacancy.json`, offline.
+
+```bash
+cd vacancy-search && npm ci
 npm run typecheck
 npm run lint
 npm test

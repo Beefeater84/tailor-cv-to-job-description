@@ -30,8 +30,10 @@ function describe(error: ErrorObject): string {
 /**
  * Validates a value against the contract schema and returns it typed.
  * Throws ContractError listing every violation (missing or unknown key, wrong version, wrong type or format).
+ * It accepts every version of the schema, also the one this module does not write.
  */
 export function validateContract(value: unknown): VacancyContract {
   if (check(value)) return value;
-  throw new ContractError((check.errors ?? []).map(describe));
+  // The failure of `if` itself is already reported by the errors of its branch.
+  throw new ContractError((check.errors ?? []).filter(({ keyword }) => keyword !== "if").map(describe));
 }

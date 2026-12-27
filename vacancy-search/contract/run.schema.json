@@ -1,0 +1,222 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/Beefeater84/tailor-cv-to-job-description/vacancy-search/contract/run.schema.json",
+  "title": "Search run contract",
+  "description": "One request to one job source: what was asked, how it went and what it cost. Every key is present; null means there is no value yet or at all.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "description": "Contract version, \"<major>.<minor>\". A consumer checks the major version only."
+    },
+    "id": {
+      "$ref": "#/definitions/folder_id",
+      "description": "Id of the run."
+    },
+    "source": {
+      "$ref": "#/definitions/source_name",
+      "description": "The job source that was asked."
+    },
+    "filters": {
+      "$ref": "filters.schema.json",
+      "description": "A copy of the filters of the run; a later change of the filters does not change it."
+    },
+    "filter_use": {
+      "type": "object",
+      "description": "Where each filter is applied. A filter that is set is in exactly one list, one that is not set is in none.",
+      "properties": {
+        "by_source": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/definitions/filter_name"
+          },
+          "description": "Filters the source applies itself."
+        },
+        "by_code": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/definitions/filter_name"
+          },
+          "description": "Filters applied by code to the answer of the source, also those the source applies only roughly."
+        },
+        "not_applied": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/definitions/filter_name"
+          },
+          "description": "Filters that cannot be applied, because the source gives no data for them."
+        }
+      },
+      "required": [
+        "by_source",
+        "by_code",
+        "not_applied"
+      ],
+      "additionalProperties": false
+    },
+    "state": {
+      "enum": [
+        "queued",
+        "running",
+        "succeeded",
+        "failed"
+      ],
+      "description": "State of the run."
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the run was asked for."
+    },
+    "started_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time",
+      "description": "When the request to the source started; null while queued, or when the run failed before it."
+    },
+    "finished_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time",
+      "description": "When the run succeeded or failed; null before that."
+    },
+    "counts": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/counts"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "What the source returned; always set for a succeeded run, null while queued."
+    },
+    "max_cost_usd": {
+      "type": "number",
+      "minimum": 0,
+      "description": "The most the run may cost, in USD; 0 for a free source."
+    },
+    "cost_usd": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "description": "What the run cost, in USD, even when it is above the maximum. Always set for a succeeded run, 0 when it was free; null while it is not known."
+    },
+    "error": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/text"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Why the run failed; set only for a failed run."
+    }
+  },
+  "required": [
+    "schema_version",
+    "id",
+    "source",
+    "filters",
+    "filter_use",
+    "state",
+    "created_at",
+    "started_at",
+    "finished_at",
+    "counts",
+    "max_cost_usd",
+    "cost_usd",
+    "error"
+  ],
+  "additionalProperties": false,
+  "definitions": {
+    "text": {
+      "type": "string",
+      "pattern": "\\S",
+      "description": "Plain text, not empty and not only spaces."
+    },
+    "folder_id": {
+      "type": "string",
+      "pattern": "^(?!(con|prn|aux|nul|com[0-9]|lpt[0-9])$)[a-z0-9]+(-[a-z0-9]+)*$",
+      "maxLength": 80,
+      "description": "Id that is safe as a folder name; the names Windows reserves for devices are not."
+    },
+    "source_name": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "maxLength": 40,
+      "description": "Name of a job source, for example \"greenhouse\"."
+    },
+    "filter_name": {
+      "enum": [
+        "titles_include",
+        "titles_exclude",
+        "countries",
+        "work_formats",
+        "company_size",
+        "years_of_experience",
+        "languages",
+        "posted_within_days",
+        "companies_exclude",
+        "exclude_agencies",
+        "limit"
+      ],
+      "description": "A key of the filters."
+    },
+    "counts": {
+      "type": "object",
+      "description": "Counts of a run. Several postings can be one vacancy, so new, known and dropped together are at most received.",
+      "properties": {
+        "received": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Postings the source returned."
+        },
+        "new": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Vacancies that were not stored before."
+        },
+        "known": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Vacancies that were already stored."
+        },
+        "dropped": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Postings dropped by the filters applied by code."
+        }
+      },
+      "required": [
+        "received",
+        "new",
+        "known",
+        "dropped"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

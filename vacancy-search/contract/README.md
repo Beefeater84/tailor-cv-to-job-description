@@ -1,0 +1,57 @@
+# Vacancy search contracts
+
+The data formats of the search. The JSON Schema of each one describes every field.
+
+| Contract | What it holds | Schema | Example |
+| --- | --- | --- | --- |
+| Filters | What to search for | [`filters.schema.json`](filters.schema.json) | [`examples/filters.example.json`](examples/filters.example.json) |
+| Found vacancy | A vacancy a job source returned, with its postings | [`found-vacancy.schema.json`](found-vacancy.schema.json) | [`examples/found-vacancy.example.json`](examples/found-vacancy.example.json) |
+| Run | One request to one source: filters, state, counts, cost | [`run.schema.json`](run.schema.json) | [`examples/run.example.json`](examples/run.example.json) |
+| Group search | The sources of a group and the marks of its found vacancies | [`group-search.schema.json`](group-search.schema.json) | [`examples/group-search.example.json`](examples/group-search.example.json) |
+
+## Common rules
+
+- Every key is present. `null` means "no value"; in filters it means "this filter is not set".
+- A string or a list is never empty: use `null`.
+- `schema_version` is `MAJOR.MINOR`, now `1.0`. A breaking change is a new major version.
+- An id is safe as a folder name, also on Windows. A time has a full offset, such as `Z` or `+02:00`.
+- A record is checked before it is written to the database and after it is read. The error lists what is wrong.
+
+The validators are in `../src/contract/`. They check the schema first, then what a schema cannot say.
+
+## Rules to know
+
+**Filters**
+
+- At least one title and a limit are required.
+- In a range, at least one end is set, and the minimum is not above the maximum.
+
+**Found vacancy**
+
+- The id is made from the company and the title, so one role in several cities has one id. Another opening with the same company and title needs an id of its own: `foundVacancyId` takes a third value for it.
+- `description` is the full text as Markdown. It comes from outside: treat it as untrusted data.
+- `description_posting` names the posting that gave the description. Its URL is the URL of the vacancy.
+- The URL of a posting must have a usable host.
+- There are no fields for the names or e-mail addresses of recruiters.
+
+**Run**
+
+- Every filter that is set is in one list of `filter_use`: applied by the source, applied by code, or not applied.
+- `max_cost_usd` is known before the start. It is `0` for a free source.
+- The state (`queued`, `running`, `succeeded`, `failed`) decides which fields must have a value.
+
+**Group search**
+
+- A source of kind `examples` names its example vacancies; a source of kind `filters` does not.
+- The marks are `new`, `hidden` and `taken`. Only `taken` has a `vacancy_id`, the id in `data/vacancies/`.
+- A mark does not say what is in a group. Only `group.json` does.
+
+## From a found vacancy to `vacancy.json`
+
+The CV writer takes the [vacancy contract](../../vacancy-reader/contract/README.md), not a found vacancy. `toVacancyContract` in `../src/contract/vacancy.ts` converts one:
+
+- the result has version `1.1` and `extracted_by: "api"`;
+- the URL is the one of the posting that gave the description;
+- `hiring_manager` and `company_description` are `null`;
+- the skills of the source become `tags`;
+- location, salary and the other search fields are not passed on.

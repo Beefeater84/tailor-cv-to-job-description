@@ -36,6 +36,8 @@ Add a row for each module or doc area when it appears (writer, PDF creator, CV r
 | `pdf-creator/`, the layout of the CV or the PDF report contract (`pdf-report.json`) | `pdf-creator/README.md`, `pdf-creator/contract/README.md`; the LAYOUT rules in the comments of the epic "PDF creator" (#5) |
 | Checking or scoring a tailored CV, `report.json`, the humanizer | `decisions/43-validator-checks-and-score.md`, `decisions/59-validator-steps-and-report.md`, `tailor-cv/contract/writer.md` ("Report") |
 | `tailor-cv/`, its sources in `tailor-cv/sources/` or the CV and cover letter writing rules | `tailor-cv/README.md`, `tailor-cv/sources/README.md` |
+| `vacancy-search/`, search filters, found vacancies, search runs, the found list of a group | `vacancy-search/README.md`, `vacancy-search/contract/README.md`, `decisions/75-vacancy-search-storage-and-contracts.md` |
+| `data/search.sqlite` or its tables (`vacancy-search/src/storage/`) | `vacancy-search/README.md` ("Storage"), `decisions/75-vacancy-search-storage-and-contracts.md` |
 | The stack, language, runtime or module layout | `decisions/6-typescript-node-stack.md` |
 
 ## Feature folders

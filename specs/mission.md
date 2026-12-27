@@ -12,7 +12,7 @@ The problem it solves: a generic CV hides the experience that matters for a give
 ## Target Audience
 
 - Primary user: the candidate (the repository owner), applying for jobs.
-- Interaction: the user passes vacancy URLs, groups them and receives a PDF CV per group. The interface is Claude Code for now, with a local page for the groups planned (ADR `decisions/34-vacancy-groups-and-writer-pipeline.md`).
+- Interaction: the user passes vacancy URLs (collecting vacancies by search is in scope, not available yet), groups them and receives a PDF CV per group. The interface is Claude Code for now, with a local page for the groups planned (ADR `decisions/34-vacancy-groups-and-writer-pipeline.md`).
 - Indirect readers of the output: recruiters, hiring managers and ATS systems that read the produced CV and cover letter.
 
 ## Terms
@@ -22,6 +22,8 @@ The problem it solves: a generic CV hides the experience that matters for a give
 - **Tailored CV**: the CV the agent writes for one vacancy or for a group of vacancies of one role.
 - **Vacancy group**: one or more vacancies with common requirements, collected by the candidate under a name. A group has one current tailored CV.
 - **Vacancy reader**: the module `vacancy-reader/`, epic "Vacancy reader" (#3). It reads a vacancy from a URL.
+- **Vacancy search**: the module `vacancy-search/`, epic of vacancy search (#74). It collects vacancies from job sources by the filters of a group. Its contracts and storage exist; collection is not available yet.
+- **Found list**: the vacancies a search collected for a group, each marked `new`, `hidden` or `taken`. They are not in the group until the candidate takes them.
 - **CV reader**: reads the source CV into the candidate profile.
 
 ## Core Business Rules
@@ -41,6 +43,8 @@ The pipeline has three stages. Each stage is an independent system with its own 
 3. **PDF creator** (#5)
    - Input: the writer's output and the design sample.
    - Output: the CV as a PDF file, and the cover letter when there is one.
+
+A vacancy search is a second way to get vacancies, next to their URLs. Its results go to the found list of a group; the candidate takes from it, and a taken vacancy reaches the writer as a vacancy contract.
 
 Rules for the content:
 
@@ -62,6 +66,7 @@ Rules for the content:
 - One CV per vacancy group; the writer's LLM steps are run by the connected agent under the user's subscription, with one confirmation before writing — see `decisions/34-vacancy-groups-and-writer-pipeline.md`.
 - The candidate's answers win over the source CV; every change of the profile is logged and can be undone — see `decisions/48-profile-change-log-and-history.md`.
 - The writing prompt is built from the rule cards when it runs, and the writer sees the part of the profile the match names — see `decisions/58-writer-prompts-selection-and-revision.md`.
+- Vacancy search: a found list before the group, which the candidate forms; SQLite for what is numerous and searched, files for the rest — see `decisions/75-vacancy-search-storage-and-contracts.md`.
 - Vacancy reader is one module, `vacancy-reader/`. Its examples (URL, expected text, HTML snapshot) are stored in `vacancy-reader/examples/` with one `index.yaml` — see `decisions/6-vacancy-reader-module.md`.
 
 ## Scope
@@ -69,6 +74,7 @@ Rules for the content:
 In scope:
 
 - Reading a vacancy from a URL and extracting its description and requirements.
+- Searching for vacancies in job sources by the filters of a group.
 - Collecting vacancies into groups and merging their requirements.
 - Writing a tailored CV for a group, and a cover letter on request, from the candidate profile, the rules and the vacancies.
 - Rendering both into PDF using the CV design sample.
@@ -77,7 +83,6 @@ Out of scope:
 
 - Editing the source CV. The index CV is maintained in `index-cv`.
 - Submitting applications or contacting employers.
-- Searching for vacancies. The agent starts from a URL the user gives it.
 
 ## Open Questions
 

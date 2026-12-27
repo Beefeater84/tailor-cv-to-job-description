@@ -1,0 +1,98 @@
+{
+  "schema_version": "1.0",
+  "group_id": "frontend-portugal",
+  "sources": [
+    {
+      "id": "src-filters",
+      "kind": "filters",
+      "filters": {
+        "schema_version": "1.0",
+        "titles_include": [
+          "Frontend Engineer",
+          "React Developer"
+        ],
+        "titles_exclude": [
+          "Intern",
+          "Manager"
+        ],
+        "countries": [
+          "PT",
+          "ES"
+        ],
+        "work_formats": [
+          "hybrid",
+          "remote"
+        ],
+        "company_size": {
+          "min": 11,
+          "max": 1000
+        },
+        "years_of_experience": {
+          "min": null,
+          "max": 5
+        },
+        "languages": [
+          "en"
+        ],
+        "posted_within_days": 14,
+        "companies_exclude": [
+          "Oldharbour Staffing"
+        ],
+        "exclude_agencies": true,
+        "limit": 100
+      },
+      "example_vacancy_ids": null
+    },
+    {
+      "id": "src-examples",
+      "kind": "examples",
+      "filters": {
+        "schema_version": "1.0",
+        "titles_include": [
+          "Product Engineer"
+        ],
+        "titles_exclude": [
+          "Intern",
+          "Manager"
+        ],
+        "countries": [
+          "PT",
+          "ES"
+        ],
+        "work_formats": [
+          "hybrid",
+          "remote"
+        ],
+        "company_size": null,
+        "years_of_experience": null,
+        "languages": [
+          "en"
+        ],
+        "posted_within_days": 14,
+        "companies_exclude": null,
+        "exclude_agencies": true,
+        "limit": 50
+      },
+      "example_vacancy_ids": [
+        "brightquay-product-engineer-0a1b2c3d4e"
+      ]
+    }
+  ],
+  "found": [
+    {
+      "found_vacancy_id": "nimbus-ledger-senior-frontend-engineer-140f046732",
+      "mark": "taken",
+      "vacancy_id": "nimbus-ledger-senior-frontend-engineer-5e6f708192"
+    },
+    {
+      "found_vacancy_id": "copperfin-react-developer-a1b2c3d4e5",
+      "mark": "new",
+      "vacancy_id": null
+    },
+    {
+      "found_vacancy_id": "tidegate-labs-frontend-engineer-b2c3d4e5f6",
+      "mark": "hidden",
+      "vacancy_id": null
+    }
+  ]
+}
