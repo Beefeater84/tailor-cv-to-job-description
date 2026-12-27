@@ -124,7 +124,7 @@ cite { display: block; color: var(--muted); font-size: 13px; font-style: normal;
 .fit .badge { margin-right: 2px; }
 .fit-box { margin: 8px 0 16px; padding: 2px 14px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 .conditions li { margin: 6px 0; }
-#reading { margin: 0 0 12px; }
+#reading, #ranking-problem { margin: 0 0 12px; }
 #reading p { overflow-wrap: anywhere; }
 #reading-command { flex-basis: 100%; }
 #market { margin-bottom: 14px; }

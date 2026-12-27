@@ -14,8 +14,10 @@ export interface EstimateView {
   in_common: FitBand | null;
   /** False: the profile has no skills, so nothing can be in common. */
   has_own_skills: boolean;
-  covered: Pick<FitSkill, "name" | "state" | "through">[] | null;
-  missing: string[] | null;
+  covered: Pick<FitSkill, "name" | "state" | "through" | "strength">[] | null;
+  missing: Pick<FitSkill, "name" | "strength">[] | null;
+  /** Skills the profile does not name, but it has another one of which the text says that one is enough. */
+  alternatives: string[] | null;
   /** Skills in the title that the profile does not name. */
   missing_in_title: string[] | null;
   lowered_by: Lowering[] | null;
@@ -56,13 +58,16 @@ export interface RankingView {
 }
 
 function estimateView({ skill_share, is_uncertain, covered, missing, title, country, work_format, language, years, lowered_by }: QuickFit, hasOwnSkills: boolean): EstimateView {
+  const orNull = <T>(list: T[]): T[] | null => (list.length > 0 ? list : null);
+  const lacking = missing?.filter(({ strength }) => strength !== "alternative") ?? [];
   const inTitle = missing?.filter(({ named_in }) => named_in === "title").map(({ name }) => name) ?? [];
   return {
     in_common: is_uncertain || skill_share === null ? null : bandOfShare(skill_share),
     has_own_skills: hasOwnSkills,
-    covered: covered?.map(({ name, state, through }) => ({ name, state, through })) ?? null,
-    missing: missing?.map(({ name }) => name) ?? null,
-    missing_in_title: inTitle.length > 0 ? inTitle : null,
+    covered: covered?.map(({ name, state, through, strength }) => ({ name, state, through, strength })) ?? null,
+    missing: orNull(lacking.map(({ name, strength }) => ({ name, strength }))),
+    alternatives: orNull((missing ?? []).filter(({ strength }) => strength === "alternative").map(({ name }) => name)),
+    missing_in_title: orNull(inTitle),
     lowered_by,
     title: title.match,
     country: { suits: country.suits, asked: country.asked },

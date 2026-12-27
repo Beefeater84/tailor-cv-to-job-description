@@ -13,6 +13,8 @@ import { groupRoutes } from "./groups.ts";
 import type { GroupOptions } from "./groups.ts";
 import { HttpError, UI_ADDRESS, asset, checkChange, ownOrigin, readBody, sendJson, sendText } from "./http.ts";
 import { Rankings } from "./rankings.ts";
+import { Readings } from "./readings.ts";
+import type { ReadingNow } from "./readings.ts";
 import { findRoute } from "./router.ts";
 import type { Route } from "./router.ts";
 import { runRoutes } from "./runs.ts";
@@ -26,6 +28,8 @@ export interface ServerOptions extends GroupOptions {
   runsDir: string;
   /** Runs the commands of the vacancy search. Tests give their own. */
   program?: SearchProgram;
+  /** How many vacancies of a group Claude Code is reading now. */
+  readingNow?: ReadingNow;
 }
 
 const pathOf = (request: IncomingMessage): string => (request.url ?? "/").replace(/[?#].*$/s, "");
@@ -62,11 +66,11 @@ function explain(error: unknown): [number, string] {
 }
 
 export function createAppServer(options: ServerOptions): Server {
-  const { root, runsDir, program = searchProgram(root) } = options;
+  const { root, runsDir, program = searchProgram(root), readingNow = () => 0 } = options;
   // Opened when the first request needs it, and tried again when that failed.
   let opened: Store | null = null;
-  const search = { root, store: () => (opened ??= openStore(root)), program, starts: new SearchStarts(program), rankings: new Rankings(root) };
-  const routes = [asset("/assets/style.css", "style.css"), asset("/assets/dom.js", "dom.js"), ...groupRoutes(options), ...groupLifeRoutes(search), ...searchRoutes(search), ...runRoutes(runsDir)];
+  const search = { root, store: () => (opened ??= openStore(root)), program, starts: new SearchStarts(program), rankings: new Rankings(root), readings: new Readings(root, readingNow) };
+  const routes = [asset("/assets/style.css", "style.css"), asset("/assets/dom.js", "dom.js"), ...groupRoutes(options, search.readings), ...groupLifeRoutes(search), ...searchRoutes(search), ...runRoutes(runsDir)];
   const server = createServer((request, response) => {
     handle(routes, request, response).catch((error: unknown) => {
       const [code, message] = explain(error);

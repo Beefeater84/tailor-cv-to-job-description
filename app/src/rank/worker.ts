@@ -5,24 +5,25 @@ import { rankingView } from "./view.ts";
 import type { RankingView } from "./view.ts";
 
 export interface RankingTask {
-  number: number;
   root: string;
   groupId: string;
 }
 
-export type RankingAnswer = { number: number; view: RankingView } | { number: number; error: string };
+/** Before the first answer the thread says "ready" once. */
+export type RankingAnswer = { view: RankingView } | { error: string };
 
-function answer({ number, root, groupId }: RankingTask): RankingAnswer {
+function answer({ root, groupId }: RankingTask): RankingAnswer {
   try {
     const store = openStore(root);
     try {
-      return { number, view: rankingView(store, root, groupId) };
+      return { view: rankingView(store, root, groupId) };
     } finally {
       store.close();
     }
   } catch (error) {
-    return { number, error: (error as Error).message };
+    return { error: (error as Error).message };
   }
 }
 
 parentPort!.on("message", (task: RankingTask) => parentPort!.postMessage(answer(task)));
+parentPort!.postMessage("ready");

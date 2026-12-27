@@ -4,11 +4,12 @@ import { byId, el, externalLink, keepFocus, reconcile, setText } from "./dom.js"
 import { act, ask, busy, chosen, field, keyed, messageOf, say } from "./groups-dom.js";
 import { chooseFound, factsOf, textBlocks, yearsText } from "./found-view.js";
 import { drawMarket, drawReading, fitBox, fitLine } from "./rank-panel.js";
-import { isSameFor } from "./rank-view.js";
+import { failureWords, isSameFor } from "./rank-view.js";
 import { counted, isGoing, languageName, sourceLabel } from "./search-view.js";
 
 /** @import { FoundDetails, FoundEntry, Mark, Taken } from "../found.ts" */
 /** @import { RankedView, RankingView } from "../rank/index.ts" */
+/** @import { ReadingState } from "../readings.ts" */
 /** @import { SearchView } from "../search.ts" */
 
 const PATH = `/api/groups/${chosen}`;
@@ -31,7 +32,14 @@ let ranked = new Map();
 let places = new Map();
 let rankingVersion = "";
 let isRanking = false;
+/** It failed or takes long: new vacancies come into the list without a place. */
 let hasNoRanking = false;
+/** @type {ReadingState} */
+let reading = { started: null, now: 0 };
+/** The first ranking takes so long that the list is shown without it. */
+const PATIENCE_MS = 5000;
+/** The server stops a ranking before that. */
+const RANKING_MS = 90_000;
 /** The order the user wants. Without a profile the list is by date all the same. @type {"fit" | "date" | "company"} */
 let sort = "fit";
 /** @type {Mark} */
@@ -260,38 +268,64 @@ function useLatest() {
   drawMarket(ranking?.market ?? null);
 }
 
+/** Shows what is known now, where nobody works in the list. */
+function settle() {
+  if (!isInUse()) letIn();
+  else if (latest && isSameFor(ranking, latest, seen)) useLatest();
+  holdPlace(() => drawReading(latest, reading));
+  draw();
+}
+
+/** @param {string} text */
+function sayFailure(text) {
+  holdPlace(() => {
+    say(text, "ranking-error");
+    byId("ranking-problem").hidden = text === "";
+  });
+}
+
 /** Asks for the ranking of this version. It takes a moment, so nothing waits for it. @param {string} version */
 async function followRanking(version) {
   if (isRanking || version === rankingVersion) return;
   isRanking = true;
-  try {
-    /** @type {RankingView} */
-    const answer = await ask(`${PATH}/ranking`);
-    latest = answer;
-    rankingVersion = version;
-    hasNoRanking = false;
-    say("", "ranking-error");
-  } catch (error) {
-    // Asked again with the next poll. The list works without it.
+  const slow = setTimeout(() => {
+    if (latest) return;
     hasNoRanking = true;
-    say(`The vacancies could not be compared with your profile: ${messageOf(error)}`, "ranking-error");
+    say("The vacancies are still being compared with your profile. The list is by date meanwhile.", "ranking-slow");
+    settle();
+  }, PATIENCE_MS);
+  try {
+    /** @type {RankingView & { version: string }} */
+    const answer = await ask(`${PATH}/ranking`, undefined, RANKING_MS);
+    latest = answer;
+    rankingVersion = answer.version;
+    hasNoRanking = false;
+    sayFailure("");
+  } catch (error) {
+    const { code, details } = /** @type {{ code?: number, details?: { version?: string } }} */ (error);
+    // No answer at all: asked again with the next poll. A ranking that failed waits for another version or for the user.
+    if (code !== undefined) {
+      rankingVersion = details?.version ?? version;
+      hasNoRanking = true;
+      sayFailure(failureWords(latest?.profile === "ready"));
+    }
   }
+  clearTimeout(slow);
+  say("", "ranking-slow");
   isRanking = false;
-  if (!isInUse()) letIn();
-  else if (latest && isSameFor(ranking, latest, seen)) useLatest();
-  holdPlace(() => drawReading(latest));
-  draw();
+  settle();
 }
 
 /** Asks for the list when it may have changed. @param {SearchView | null} search null when the search cannot be read */
 export async function showFound(search) {
   if (!search) return;
   const { found, runs } = search;
+  reading = search.reading;
   byId("found-section").hidden = runs.length === 0 && found.new + found.hidden + found.taken === 0;
   const wasSearching = isSearching;
   isSearching = runs.some(isGoing);
   void followRanking(found.ranking_version);
-  holdPlace(() => drawReading(latest));
+  holdPlace(() => drawReading(latest, reading));
   if (found.version === version) return void (wasSearching !== isSearching && draw());
   const own = ++question;
   try {
@@ -340,6 +374,14 @@ byId("found-pending").addEventListener("click", () => {
   letIn();
   draw();
   byId("found-title").focus({ preventScroll: true });
+});
+byId("ranking-retry").addEventListener("click", ({ currentTarget }) => {
+  void busy([/** @type {HTMLButtonElement} */ (currentTarget)], async () => {
+    await ask(`${PATH}/ranking/retry`, {});
+    rankingVersion = "";
+    sayFailure("");
+    byId("found-title").focus({ preventScroll: true });
+  });
 });
 byId("undo-button").addEventListener("click", () => {
   const last = undo;

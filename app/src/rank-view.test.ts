@@ -3,12 +3,12 @@
 // progress of the reading, which always ends; which rankings look the same; the market map.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ANSWER_WORDS, SILENT_MS, fitDetails, isSameFor, marketNotes, marketRows, readingWords, rowWords, stateText } from "./public/rank-view.js";
+import { ANSWER_WORDS, SILENT_MS, barPart, failureWords, fitDetails, isSameFor, marketNotes, marketRows, readingWords, rowWords, stateText } from "./public/rank-view.js";
 import type { AssessmentView, EstimateView, RankedView, RankingView } from "./rank/index.ts";
 
 const estimate = (change: Partial<EstimateView> = {}): EstimateView => ({
-  in_common: "good", has_own_skills: true, missing_in_title: null, lowered_by: null, title: "wanted", missing: ["Kafka"],
-  covered: [{ name: "React", state: "backed", through: null }, { name: "SQL", state: "implied", through: ["PostgreSQL"] }],
+  in_common: "good", has_own_skills: true, missing_in_title: null, lowered_by: null, title: "wanted", missing: [{ name: "Kafka", strength: "required" }], alternatives: null,
+  covered: [{ name: "React", state: "backed", through: null, strength: "required" }, { name: "SQL", state: "implied", through: ["PostgreSQL"], strength: "mentioned" }],
   country: { suits: "yes", asked: ["PT"] }, work_format: null, language: { suits: "yes", asked: "en", level: "C1" }, years: { asked: null, own: 7 }, ...change,
 });
 const assessment = (change: Partial<AssessmentView> = {}): AssessmentView => ({ fit: "good", reason: "Leads React work.", covered: null, missing: null, restrictions: null, assessed_at: "2026-12-27T10:00:00.000Z", outdated: null, ...change });
@@ -17,7 +17,7 @@ const row = (change: Partial<EstimateView>) => rowWords(ranked("a", { estimate: 
 
 test("an estimate gives its facts", () => {
   assert.deepEqual(row({}), { label: "Many skills in common", tone: "good", kind: "Estimate", reason: "In common: React and SQL." });
-  assert.equal(row({ in_common: "poor", covered: null, missing: ["Java", "Spring", "Kafka", "Redis", "Go"] })?.reason, "Your profile names none of Java, Spring, Kafka and 2 more.");
+  assert.equal(row({ in_common: "poor", covered: null, missing: ["Java", "Spring", "Kafka", "Redis", "Go"].map((name) => ({ name, strength: "mentioned" as const })) })?.reason, "Your profile names none of Java, Spring, Kafka and 2 more.");
   const lower = row({ lowered_by: ["country", "language", "years"], country: { suits: "no", asked: ["US"] }, language: { suits: "no", asked: "de", level: "A2" }, years: { asked: { min: 12, max: null }, own: 7 } });
   assert.deepEqual([lower?.label, lower?.tone], ["Many skills in common", ""]);
   assert.match(lower!.reason, /because the country is United States, the text is in German \(your level is A2\) and it asks for 12\+ years \(your profile has 7\)\.$/);
@@ -31,7 +31,7 @@ test("a reading says who judged, and when it is out of date", () => {
   const read = (change: Partial<AssessmentView>) => rowWords(ranked("a", { assessment: assessment(change) }));
   assert.deepEqual(read({}), { label: "Good fit", tone: "good", kind: "Read by Claude", reason: "Leads React work." });
   assert.deepEqual([read({ fit: "possible" })?.label, read({ fit: "poor" })?.label], ["Possible", "Poor fit"]);
-  assert.deepEqual([read({ outdated: { vacancy: false, candidate: true } })?.kind, read({ outdated: { vacancy: true, candidate: true } })?.kind], ["Read by Claude before your profile changed", "Read by Claude before the vacancy and your profile changed"]);
+  assert.deepEqual([read({ outdated: { vacancy: false, candidate: true } })?.kind, read({ outdated: { vacancy: true, candidate: true } })?.kind], ["Read by Claude before your profile or this program changed", "Read by Claude before the vacancy and your profile or this program changed"]);
   assert.equal(rowWords(ranked("a", { band: null, estimate: null, assessment: assessment() })), null, "nothing to compare with");
   assert.equal(rowWords(undefined), null);
 });
@@ -42,6 +42,14 @@ test("an opened vacancy", () => {
   assert.deepEqual([code.covered, code.missing], [["React", "SQL (follows from PostgreSQL)"], ["Kafka"]]);
   assert.deepEqual(code.conditions.map(({ answer }) => answer), ["check", "check"]);
   assert.match(code.conditions.at(-1)!.text, /Whether you may work/);
+  const strengths = fitDetails(ranked("a", { estimate: estimate({
+    covered: [{ name: "React", state: "named", through: null, strength: "nice_to_have" }, { name: "Go", state: "backed", through: null, strength: "must_have" }],
+    missing: [{ name: "Redis", strength: "nice_to_have" }, { name: "Kafka", strength: "mentioned" }, { name: "Rust", strength: "must_have" }], alternatives: ["Python", "Java"],
+  }) }))!;
+  assert.deepEqual(strengths.covered, ["Go (must-have)", "React (nice to have, without work that shows it)"]);
+  assert.deepEqual(strengths.missing, ["Rust (must-have)", "Kafka", "Redis (nice to have)"]);
+  assert.deepEqual(strengths.alternatives, ["Python", "Java"], "one of the choice is in the profile");
+  assert.ok(![...code.missing, ...strengths.missing].includes("Java"));
   const quote = "<b>valid work permit</b>";
   const read = fitDetails(ranked("a", {
     assessment: assessment({ covered: [{ requirement: "React", shown_by: ["Checkout"] }, { requirement: "Tests", shown_by: [] }], restrictions: [{ kind: "language", text: "English", quote: "English", stops: "no" }, { kind: "right_to_work", text: "Work permit", quote, stops: "unknown" }, { kind: "country", text: "Live in Germany", quote: "in Berlin", stops: "yes" }] }),
@@ -56,20 +64,25 @@ const ranking = (change: Partial<RankingView> = {}): RankingView => ({ profile: 
 test("the reading is offered, followed, and always ends", () => {
   const since = "2026-12-27T09:00:00.000Z";
   const at = (ms: number): Date => new Date(Date.parse(since) + ms);
-  const idle = readingWords(ranking({ to_read: 20 }), null, at(0));
-  assert.deepEqual([idle.button, idle.isFollowing], ["Read the best 20 with Claude Code", false]);
+  const none = { started: null, now: 0 };
+  const idle = readingWords(ranking({ to_read: 20 }), none, at(0));
+  assert.deepEqual([idle.button, idle.state], ["Read the best 20 with Claude Code", "idle"]);
   assert.match(idle.note, /opens in its own window and uses your Claude subscription.* 20 vacancies/);
-  const follow = { since, wanted: 2 };
-  assert.match(readingWords(ranking(), follow, at(1000)).status, /0 of 2 read/);
+  const reading = { started: { since, wanted: 2 }, now: 0 };
+  const start = readingWords(ranking(), reading, at(1000));
+  assert.deepEqual([start.state, start.button], ["going", null]);
+  assert.match(start.status, /0 of 2 read/);
   const one = ranking({ to_read: 1, vacancies: [ranked("a", { assessment: assessment({ assessed_at: at(5 * 60_000).toISOString() }) }), ranked("b")] });
-  assert.deepEqual([readingWords(one, follow, at(SILENT_MS + 1000)).isFollowing, readingWords(one, follow, at(SILENT_MS + 1000)).button], [true, null], "a result starts the waiting anew");
-  const silent = readingWords(one, follow, at(SILENT_MS + 6 * 60_000));
-  assert.deepEqual([silent.isFollowing, silent.button], [false, "Read 1 vacancy with Claude Code"]);
+  assert.equal(readingWords(one, reading, at(SILENT_MS + 1000)).state, "going", "a result starts the waiting anew");
+  const silent = readingWords(one, reading, at(SILENT_MS + 6 * 60_000));
+  assert.deepEqual([silent.state, silent.button], ["silent", "Read 1 vacancy with Claude Code"]);
   assert.match(silent.status, /No new result for 10 minutes, 1 of 2 read/);
-  const done = readingWords(ranking({ to_read: 0, vacancies: one.vacancies.slice(0, 1) }), follow, at(1000));
-  assert.deepEqual([done.isFollowing, done.isDone, done.button], [false, true, null]);
-  for (const profile of ["missing", "broken"] as const) assert.deepEqual([readingWords(ranking({ profile }), follow, at(0)).button, readingWords(ranking({ profile }), follow, at(0)).isFollowing], [null, false]);
-  assert.match(readingWords(ranking({ to_read: 0, poor_left_out: 3 }), null, at(0)).note, /except 3 vacancies/);
+  const done = readingWords(ranking({ to_read: 0, vacancies: one.vacancies.slice(0, 1) }), reading, at(1000));
+  assert.deepEqual([done.state, done.button], ["done", null]);
+  for (const profile of ["missing", "broken"] as const) assert.deepEqual([readingWords(ranking({ profile }), reading, at(0)).button, readingWords(ranking({ profile }), reading, at(0)).state], [null, "idle"]);
+  assert.match(readingWords(ranking({ to_read: 0, poor_left_out: 3 }), none, at(0)).note, /except 3 vacancies/);
+  const elsewhere = readingWords(ranking(), { started: null, now: 5 }, at(0));
+  assert.deepEqual([elsewhere.state, elsewhere.button, /5 vacancies/.test(elsewhere.status)], ["going", null, true], "started in another way");
 });
 
 test("two rankings look the same when the known vacancies do", () => {
@@ -90,5 +103,11 @@ test("the market map", () => {
   assert.deepEqual([all.skills.length, all.general.map(({ name }) => name)], [22, ["Git"]]);
   assert.match(marketNotes({ ...market, vacancies: 6 }), /only 6 vacancies, so these numbers mean little/);
   assert.doesNotMatch(marketNotes(market), /mean little/);
+  assert.deepEqual([barPart(178, 499), barPart(499, 499), barPart(0, 0)], [36, 100, 0], "the full track is all vacancies");
   assert.deepEqual((["backed", "named", "not_in_profile", null] as const).map((state) => stateText({ state, through: null })), ["In your profile", "In your profile, without work that shows it", "Not in your profile", ""]);
+});
+
+test("a ranking that failed is one clear sentence", () => {
+  assert.match(failureWords(false), /list is by date\.$/);
+  assert.match(failureWords(true), /order .*earlier/);
 });

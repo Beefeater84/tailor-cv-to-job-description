@@ -1,12 +1,12 @@
 // The ranking on the page: the label and the reason of a row, what an opened vacancy says above its text, the button for
 // the reading by Claude Code with its progress, and the market map.
 import { badge, byId, el, setText } from "./dom.js";
-import { ask, busy, chosen, redraw } from "./groups-dom.js";
-import { ADD_SKILL, ANSWER_WORDS, fitDetails, marketNotes, marketRows, readingWords, rowWords, stateText } from "./rank-view.js";
+import { act, ask, busy, chosen, redraw } from "./groups-dom.js";
+import { ADD_SKILL, ANSWER_WORDS, barPart, fitDetails, marketNotes, marketRows, readingWords, rowWords, stateText } from "./rank-view.js";
 
 /** @import { MarketMap, MarketSkill } from "../../../vacancy-search/src/rank/index.ts" */
 /** @import { RankedView, RankingView } from "../rank/index.ts" */
-/** @import { Follow } from "./rank-view.js" */
+/** @import { ReadingState } from "../readings.ts" */
 
 /** The line of a row under its facts. @param {RankedView | undefined} ranked */
 export function fitLine(ranked) {
@@ -21,7 +21,7 @@ const part = (title, lines, after = null) => (lines.length > 0 ? [el("h5", "", t
 export function fitBox(ranked) {
   const details = fitDetails(ranked);
   if (!details) return null;
-  const { note, covered, missing, conditions } = details;
+  const { note, covered, missing, alternatives, conditions } = details;
   const items = conditions.map(({ answer, text, quote }) => el("li", "", badge(...ANSWER_WORDS[answer]), ` ${text}`, quote && el("blockquote", "", quote)));
   return el(
     "div",
@@ -29,62 +29,59 @@ export function fitBox(ranked) {
     el("p", "note", note),
     ...part("Your profile covers", covered),
     ...part("Not in your profile", missing, el("p", "note", ADD_SKILL)),
+    ...part("One of a choice is enough, and you have another", alternatives),
     ...(items.length > 0 ? [el("h5", "", "Conditions"), el("ul", "conditions", ...items)] : []),
   );
 }
 
 // The reading by Claude Code
 
-const FOLLOW_KEY = `reading:${chosen}`;
-/** Kept over a reload, so that the page does not offer to start the same again. @type {Follow | null} */
-let follow = JSON.parse(sessionStorage.getItem(FOLLOW_KEY) ?? "null");
 /** @type {RankingView | null} */
 let last = null;
-
-/** @param {Follow | null} next */
-function setFollow(next) {
-  follow = next;
-  if (next) sessionStorage.setItem(FOLLOW_KEY, JSON.stringify(next));
-  else sessionStorage.removeItem(FOLLOW_KEY);
-}
+/** @type {ReadingState} */
+let reading = { started: null, now: 0 };
+/** The user has said that no window is open, so what the server still counts does not matter, until it counts none. */
+let isDismissed = false;
+/** The start this page has seen at work: the end of another one is no news. */
+let seenStart = "";
 
 const start = /** @type {HTMLButtonElement} */ (byId("read"));
 
-/** @param {RankingView | null} ranking */
-export function drawReading(ranking) {
+/** @param {RankingView | null} ranking @param {ReadingState} now */
+export function drawReading(ranking, now) {
   byId("reading").hidden = !ranking;
+  reading = now;
+  if (now.now === 0) isDismissed = false;
   if (!ranking) return;
   last = ranking;
-  const words = readingWords(ranking, follow, new Date());
-  // Said until the page is loaded again.
-  if (words.isDone) sessionStorage.removeItem(FOLLOW_KEY);
-  setText(byId("reading-status"), words.status);
-  const { note, button, isFollowing } = words;
-  redraw("reading", [note, button, isFollowing], () => {
+  const known = isDismissed ? { ...now, now: 0 } : now;
+  let words = readingWords(ranking, known, new Date());
+  const { since = "" } = now.started ?? {};
+  if (words.state === "going") seenStart = since;
+  else if (since !== seenStart) words = readingWords(ranking, { started: null, now: 0 }, new Date());
+  const { state, status, note, button } = words;
+  setText(byId("reading-status"), status);
+  redraw("reading", [note, button, state], () => {
     setText(byId("reading-note"), note);
     start.hidden = !button;
     setText(start, button ?? "");
-    byId("reading-closed").hidden = !isFollowing;
-    if (!isFollowing) byId("reading-command").hidden = true;
+    byId("reading-closed").hidden = state !== "going";
+    if (state !== "going") byId("reading-command").hidden = true;
   }, "found-title");
 }
 
 start.addEventListener("click", () => {
   void busy([start], async () => {
-    const wanted = last?.to_read ?? 0;
-    const since = new Date().toISOString();
-    const { opened, command } = await ask(`/api/groups/${chosen}/assess`, {});
+    const { opened, command } = await ask(`/api/groups/${chosen}/assess`, { wanted: last?.to_read ?? 0, after: reading.started?.since ?? null });
+    isDismissed = false;
     const line = byId("reading-command");
     line.replaceChildren(...(opened ? [] : ["Run this in the folder of the project: ", el("code", "", command)]));
     line.hidden = opened;
-    setFollow({ since, wanted });
-    drawReading(last);
   });
 });
 byId("reading-closed").addEventListener("click", () => {
-  setFollow(null);
-  drawReading(last);
-  if (!start.hidden) start.focus();
+  isDismissed = true;
+  void act(() => ask(`/api/groups/${chosen}/assess/closed`, {})).then(() => (start.hidden ? byId("found-title") : start).focus({ preventScroll: true }));
 });
 
 // The market map
@@ -96,13 +93,12 @@ let shown = null;
 /** @param {MarketMap} market @param {boolean} hasState */
 function drawTable({ vacancies: total, ...market }, hasState) {
   const { skills, general, more } = marketRows({ vacancies: total, ...market }, isAll);
-  const most = Math.max(1, ...skills.map(({ vacancies }) => vacancies));
   /** @param {MarketSkill} skill */
   const row = (skill) => {
     const name = el("th", "", skill.name);
     name.scope = "row";
     const fill = el("span");
-    fill.style.width = `${(100 * Math.min(skill.vacancies, most)) / most}%`;
+    fill.style.width = `${barPart(skill.vacancies, total)}%`;
     const bar = el("span", "bar", fill);
     bar.setAttribute("aria-hidden", "true");
     return el("tr", "", name, el("td", "", el("span", "", `${skill.vacancies.toLocaleString("en")} of ${total.toLocaleString("en")}`), bar), hasState ? el("td", skill.state === "backed" ? "good" : skill.state === "not_in_profile" ? "missing" : "", stateText(skill)) : null);

@@ -15,6 +15,7 @@ import type { Mark } from "./found.ts";
 import { groupChange, ids } from "./groups.ts";
 import { HttpError, asset, sendJson } from "./http.ts";
 import { candidateState } from "./rank/index.ts";
+import type { ReadingState, Readings } from "./readings.ts";
 import type { Rankings } from "./rankings.ts";
 import type { Call, Route } from "./router.ts";
 import type { SearchProgram } from "./search-program.ts";
@@ -27,6 +28,7 @@ export interface SearchOptions {
   program: SearchProgram;
   starts: SearchStarts;
   rankings: Rankings;
+  readings: Readings;
 }
 
 export interface RunEntry extends Pick<RunView, "status" | "can_continue" | "is_start_uncertain" | "since" | "warnings"> {
@@ -58,6 +60,7 @@ export interface SearchView {
    * the same for its ranking, which also depends on the profile and on what the model has read.
    */
   found: Record<Mark, number> & { version: string; ranking_version: string };
+  reading: ReadingState;
 }
 
 export interface CostEntry {
@@ -118,6 +121,7 @@ function searchView(options: SearchOptions, group: Group): SearchView {
     runs: views.map(runEntry),
     starts: starts.list(group),
     found: { new: count("new"), hidden: count("hidden"), taken: count("taken"), version, ranking_version: rankingVersion(options, group, marks) },
+    reading: options.readings.state(groupId),
   };
 }
 
@@ -211,9 +215,17 @@ export function searchRoutes(options: SearchOptions): Route[] {
       method: "GET",
       path: "/api/groups/:id/ranking",
       async handle(response, { params: { id = "" } }) {
-        sendJson(response, 200, await options.rankings.get(id, rankingVersion(options, checkGroup(options, id))));
+        const { rankings } = options;
+        const asked = rankings.get(id, rankingVersion(options, checkGroup(options, id)));
+        const version = rankings.versionOf(id);
+        try {
+          sendJson(response, 200, { version, ...(await asked).view });
+        } catch (error) {
+          throw error instanceof HttpError ? new HttpError(error.code, error.message, { version }) : error;
+        }
       },
     },
+    change("ranking/retry", ({ id }) => options.rankings.retry(id)),
     change("filters", ({ id }, body) => {
       try {
         return { filters: saveFilters(store(), root, id, body) };

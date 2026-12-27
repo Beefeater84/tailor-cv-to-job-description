@@ -48,7 +48,7 @@ With a profile, **Found vacancies** starts with the best fit. You can also order
 
 **Estimate.** Every vacancy gets one at once, for free. The program compares the names of skills, the title, the country, the language and the years with your profile. "Many skills in common" is not a judgement: nobody has read the text yet.
 
-**Reading by Claude.** Press **Read the best 20 with Claude Code**. Claude Code opens in its own window and uses your Claude subscription. It reads the texts and says "Good fit", "Possible" or "Poor fit", with a short reason. The results come to the page by themselves. If the vacancy or your profile changes later, the page says that the reading is from before the change. Press the button again to renew it.
+**Reading by Claude.** Press **Read the best 20 with Claude Code**. Claude Code opens in its own window and uses your Claude subscription. It reads the texts and says "Good fit", "Possible" or "Poor fit", with a short reason. The results come to the page by themselves. If the vacancy or your profile changes later, the page says that the reading is from before the change. An update of this program can do the same. Press the button again to renew it.
 
 **Read** in a row opens the vacancy. Above its text you see what your profile covers, what is not in it, and conditions such as the country or a language. **Check this** means that your profile does not say it. Your right to work in a country is always such a point.
 

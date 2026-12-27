@@ -10,13 +10,14 @@ import { flag, runViews } from "./search.ts";
 import type { SearchOptions } from "./search.ts";
 
 /** An id is free again when a group is deleted, so what the search still has under it belongs to an older group. */
-function create({ root, store: open, starts }: SearchOptions, name: string): string {
+function create({ root, store: open, starts, readings }: SearchOptions, name: string): string {
   const store = open();
   // Inside the step, so that no group is made when the database cannot be opened or written.
   return storeTogether(store, () => {
     const { id } = createGroup(root, name);
     removeGroup(store, id);
     starts.forget(id);
+    readings.forget(id);
     return id;
   });
 }

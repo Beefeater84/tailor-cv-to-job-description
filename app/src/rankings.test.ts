@@ -1,12 +1,15 @@
 // The ranking of a group over HTTP. All data is invented.
 // Cases: the view with and without a profile, and with a broken one; the version the page polls changes with the
 // profile, an assessment, a hidden and a changed vacancy, and not with a taken one or by itself; an equal version makes
-// nothing again; an unknown group; an error does not stay; what the model covered is named by the profile.
+// nothing again; an unknown group; what the model covered is named by the profile; a ranking that does not end, runs out of
+// memory or dies stops neither the other groups nor the server, and is made again only for a new version or by hand;
+// a reading that was started is known in every tab.
 import assert from "node:assert/strict";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { TestContext } from "node:test";
+import { Worker } from "node:worker_threads";
 import { updateProfile } from "../../tailor-cv/src/storage/index.ts";
 import { GROUP } from "../../tailor-cv/src/testing/index.ts";
 import type { Assessment, FoundVacancy } from "../../vacancy-search/src/contract/index.ts";
@@ -99,13 +102,85 @@ test("without a readable profile the list has no estimates", async (t) => {
   assert.deepEqual([missing.profile, missing.problem, missing.market.skills?.every(({ state }) => state === null)], ["missing", null, true]);
 });
 
-test("one version is made once, and an error is not kept", async (t) => {
-  const { root } = await setUp(t);
+test("one version is made once, and an error stays until somebody tries again", async (t) => {
+  t.mock.method(console, "error", () => undefined);
+  const { root, page } = await setUp(t);
   const rankings = new Rankings(root);
   t.after(() => rankings.close());
   assert.equal(rankings.get(GROUP, "1"), rankings.get(GROUP, "1"));
-  const [one, two] = await Promise.all([rankings.get(GROUP, "1"), rankings.get(GROUP, "2")]);
-  assert.ok(one !== two);
+  assert.equal((await rankings.get(GROUP, "1")).view.vacancies.length, 2);
   await assert.rejects(rankings.get("nobody", "1"), /There is no group/);
-  await assert.rejects(rankings.get("nobody", "1"), /There is no group/);
+  assert.equal(rankings.get("nobody", "1"), rankings.get("nobody", "1"));
+  assert.equal((await page.post(`api/groups/${GROUP}/ranking/retry`, {})).code, 200);
+  assert.equal((await page.post("api/groups/nobody/ranking/retry", {})).code, 404);
+});
+
+/** A thread that gets stuck with the group "stuck", dies with "dies", and answers for the others when they are asked. */
+const FAKE = `
+  const { parentPort } = require("node:worker_threads");
+  parentPort.on("message", ({ groupId, version }) => {
+    if (groupId === "stuck") for (;;);
+    if (groupId === "dies") process.exit(1);
+    if (groupId === "large") { const all = []; for (;;) all.push(new Array(1e6).fill(Math.random())); }
+    setTimeout(() => parentPort.postMessage({ view: { made: groupId } }), 20);
+  });
+  parentPort.postMessage("ready");`;
+
+function fakeRankings(t: TestContext) {
+  let threads = 0;
+  const start = (): Worker => {
+    threads++;
+    return new Worker(FAKE, { eval: true, resourceLimits: { maxOldGenerationSizeMb: 40 } });
+  };
+  const rankings = new Rankings("no-root", { limitMs: 500, start });
+  t.after(() => rankings.close());
+  return { rankings, threads: () => threads };
+}
+
+test("a ranking that does not end is stopped, and is not made again until something changes", async (t) => {
+  t.mock.method(console, "error", () => undefined);
+  const { rankings, threads } = fakeRankings(t);
+  const stuck = rankings.get("stuck", "1");
+  const other = await Promise.race([rankings.get("other", "1"), stuck]);
+  assert.deepEqual(other, { version: "1", view: { made: "other" } }, "another group does not wait");
+  await assert.rejects(stuck, /too long/);
+  const before = threads();
+  await assert.rejects(rankings.get("stuck", "1"), /too long/);
+  assert.equal(threads(), before, "nothing is started");
+  assert.deepEqual((await rankings.get("other", "2")).version, "2");
+  for (const group of ["dies", "large"]) {
+    await assert.rejects(rankings.get(group, "1"), /broke off/, group);
+    await assert.rejects(rankings.get(group, "1"), /broke off/, group);
+  }
+  const known = threads();
+  await assert.rejects(rankings.get("dies", "2"), /broke off/);
+  rankings.retry("dies");
+  await assert.rejects(rankings.get("dies", "2"), /broke off/);
+  assert.ok(threads() >= known + 1, "asked again for a new version and by hand");
+});
+
+test("while a group is ranked, a newer version waits for its turn", async (t) => {
+  const { rankings } = fakeRankings(t);
+  const [first, second] = await Promise.all([rankings.get("other", "1"), rankings.get("other", "2")]);
+  assert.deepEqual([first.version, second.version], ["1", "1"], "the answer says which one it is of");
+  assert.equal((await rankings.get("other", "2")).version, "2");
+});
+
+test("a reading that was started is known in every tab", async (t) => {
+  let now = 0;
+  const root = exampleRoot(t);
+  const page = await openPage(t, root, { readingNow: () => now });
+  const reading = async () => (await page.get(`api/groups/${GROUP}/search`)).reading;
+  assert.deepEqual(await reading(), { started: null, now: 0 });
+  assert.equal((await page.post(`api/groups/${GROUP}/assess`, { wanted: 7, after: null })).code, 200);
+  const { started } = await reading();
+  assert.equal(started.wanted, 7);
+  const second = await page.post(`api/groups/${GROUP}/assess`, { wanted: 7, after: null });
+  assert.deepEqual([second.code, page.launches.length], [409, 1], "a tab that does not know of it");
+  now = 5;
+  assert.equal((await reading()).now, 5);
+  assert.equal((await page.post(`api/groups/${GROUP}/assess/closed`, {})).code, 200);
+  assert.equal((await reading()).started, null);
+  assert.equal((await page.post(`api/groups/${GROUP}/assess`, { wanted: 3, after: null })).code, 200);
+  assert.equal((await page.post(`api/groups/${GROUP}/assess`, { wanted: "3 & calc" })).code, 400);
 });
