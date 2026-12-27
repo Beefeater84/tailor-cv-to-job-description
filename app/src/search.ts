@@ -14,7 +14,7 @@ import { foundDetails, foundEntries, markFound, takeFound } from "./found.ts";
 import type { Mark } from "./found.ts";
 import { groupChange, ids } from "./groups.ts";
 import { HttpError, asset, sendJson } from "./http.ts";
-import { candidateState } from "./rank/index.ts";
+import { candidateState, openReadings } from "./rank/index.ts";
 import type { ReadingState, Readings } from "./readings.ts";
 import type { Rankings } from "./rankings.ts";
 import type { Call, Route } from "./router.ts";
@@ -99,9 +99,9 @@ function runEntry({ run, status, can_continue, is_start_uncertain, since, warnin
 
 const digest = (value: unknown): string => createHash("sha1").update(JSON.stringify(value)).digest("hex");
 
-/** Taking a vacancy changes nothing here; hiding one changes the counts of the market map. */
+/** Taking a vacancy changes nothing here; hiding one changes the counts of the market map. What is being read now is not offered to be read. */
 function rankingVersion({ root, store }: SearchOptions, { id, createdAt }: Group, marks = listMarks(store(), root, id)): string {
-  return digest([createdAt, marks.map(({ found_vacancy_id, mark }) => [found_vacancy_id, mark === "hidden"]), rankingState(store(), id), candidateState(root)]);
+  return digest([createdAt, marks.map(({ found_vacancy_id, mark }) => [found_vacancy_id, mark === "hidden"]), rankingState(store(), id), candidateState(root), openReadings(root, id).ids]);
 }
 
 function searchView(options: SearchOptions, group: Group): SearchView {

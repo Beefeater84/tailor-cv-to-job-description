@@ -6,6 +6,7 @@ import type { AssessmentChanges, FitSkill, Lowering, MarketMap, QuickFit, Ranked
 import type { Store } from "../../../vacancy-search/src/storage/index.ts";
 import { readCandidate, refNames } from "./candidate.ts";
 import type { GroupCandidate } from "./candidate.ts";
+import { openReadings } from "./open.ts";
 import { DEFAULT_TOTAL, openToRead } from "./step.ts";
 
 /** What code has compared, without reading the text. */
@@ -51,7 +52,7 @@ export interface RankingView {
   problem: string | null;
   /** In the final order; without a profile, in the order of the found list. */
   vacancies: RankedView[];
-  /** How many the button would have read now, and how many it leaves out as poor by the estimate. */
+  /** Without those being read now: how many the button would have read, and how many it leaves out as poor by the estimate. */
   to_read: number;
   poor_left_out: number;
   market: MarketMap;
@@ -100,7 +101,9 @@ export function rankingView(store: Store, root: string, groupId: string): Rankin
   }
   const { vacancies: ranked, market } = rankGroup(store, root, groupId, candidate);
   const names = candidate ? refNames(candidate.brief) : new Map<string, string>();
-  const { readable, poorLeftOut } = candidate ? openToRead(ranked, { ids: null, poor: false }) : { readable: [], poorLeftOut: 0 };
+  const beingRead = new Set(openReadings(root, groupId).ids);
+  const free = ranked.filter(({ found_vacancy_id }) => !beingRead.has(found_vacancy_id));
+  const { readable, poorLeftOut } = candidate ? openToRead(free, { ids: null, poor: false }) : { readable: [], poorLeftOut: 0 };
   const viewOf = (entry: RankedGroupVacancy): RankedView => ({
     id: entry.found_vacancy_id,
     band: bandOf(entry),

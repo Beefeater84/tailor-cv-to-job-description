@@ -12,6 +12,7 @@ import { groupLifeRoutes } from "./group-life.ts";
 import { groupRoutes } from "./groups.ts";
 import type { GroupOptions } from "./groups.ts";
 import { HttpError, UI_ADDRESS, asset, checkChange, ownOrigin, readBody, sendJson, sendText } from "./http.ts";
+import { openReadings } from "./rank/index.ts";
 import { Rankings } from "./rankings.ts";
 import { Readings } from "./readings.ts";
 import type { ReadingNow } from "./readings.ts";
@@ -28,7 +29,7 @@ export interface ServerOptions extends GroupOptions {
   runsDir: string;
   /** Runs the commands of the vacancy search. Tests give their own. */
   program?: SearchProgram;
-  /** How many vacancies of a group Claude Code is reading now. */
+  /** How many vacancies of a group Claude Code is reading now; by default those of its open batches. */
   readingNow?: ReadingNow;
 }
 
@@ -66,7 +67,7 @@ function explain(error: unknown): [number, string] {
 }
 
 export function createAppServer(options: ServerOptions): Server {
-  const { root, runsDir, program = searchProgram(root), readingNow = () => 0 } = options;
+  const { root, runsDir, program = searchProgram(root), readingNow = (at, id) => openReadings(at, id).ids.length } = options;
   // Opened when the first request needs it, and tried again when that failed.
   let opened: Store | null = null;
   const search = { root, store: () => (opened ??= openStore(root)), program, starts: new SearchStarts(program), rankings: new Rankings(root), readings: new Readings(root, readingNow) };

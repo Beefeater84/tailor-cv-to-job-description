@@ -14,7 +14,7 @@
 // - the fit of a vacancy does not depend on the others, also when their tags hold known names; the order;
 // - a summary of another shape is refused;
 // - an assessment is outdated when the text or the candidate changes, and not when only dates and addresses do;
-// - the ranking of a group with its assessments; 1000 vacancies in under a second.
+// - the ranking of a group with its assessments; the time grows with the number of vacancies, and not faster.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -595,17 +595,22 @@ function manyVacancies(count: number): MarkedVacancy[] {
   });
 }
 
-test("1000 vacancies with thousands of tags are ranked in under a second", () => {
+test("the time of a ranking does not grow faster than the number of vacancies and tags", () => {
   const found = manyVacancies(1000);
+  const few = found.slice(0, 250);
   assert.ok(new Set(found.flatMap(({ vacancy }) => vacancy.skills ?? [])).size > 4500);
-  // The best of three, and only the time of this thread: other tests run at the same time.
-  const times = [1, 2, 3].map(() => {
+  const timeOf = (vacancies: MarkedVacancy[]): number => {
     const start = process.threadCpuUsage();
-    rankVacancies(found, CANDIDATE);
+    rankVacancies(vacancies, CANDIDATE);
     const { user, system } = process.threadCpuUsage(start);
     return (user + system) / 1000;
-  });
-  assert.ok(Math.min(...times) < 1000, `took ${times.map(Math.round).join(", ")} ms`);
+  };
+  timeOf(few);
+  // Compared with itself, because a limit in seconds fails on a slow or busy computer. The best of several, taken by turns.
+  const times = [1, 2, 3, 4].map(() => [timeOf(few), timeOf(found)] as const);
+  const [short, long] = [Math.min(...times.map(([time]) => time)), Math.min(...times.map(([, time]) => time))];
+  // Four times as many: about 4 when it grows evenly, 16 when each is compared with each.
+  assert.ok(long / short < 7, `${Math.round(short)} ms for 250, ${Math.round(long)} ms for 1000`);
 });
 
 test("a kind of software before the noun makes a title engineering", () => {

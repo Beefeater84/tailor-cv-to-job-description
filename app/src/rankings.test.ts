@@ -3,7 +3,7 @@
 // profile, an assessment, a hidden and a changed vacancy, and not with a taken one or by itself; an equal version makes
 // nothing again; an unknown group; what the model covered is named by the profile; a ranking that does not end, runs out of
 // memory or dies stops neither the other groups nor the server, and is made again only for a new version or by hand;
-// a reading that was started is known in every tab.
+// a reading that was started is known in every tab; what is being read now is not offered again.
 import assert from "node:assert/strict";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -18,7 +18,7 @@ import { openGroup } from "../../vacancy-search/src/run/index.ts";
 import { openStore, saveAssessments, saveFoundToGroup } from "../../vacancy-search/src/storage/index.ts";
 import type { Store } from "../../vacancy-search/src/storage/index.ts";
 import { foundVacancy } from "../../vacancy-search/src/testing/index.ts";
-import { readCandidate } from "./rank/index.ts";
+import { dropBatch, prepareAssessment, readCandidate } from "./rank/index.ts";
 import type { RankingView } from "./rank/index.ts";
 import { Rankings } from "./rankings.ts";
 import { exampleRoot, openPage } from "./testing.ts";
@@ -164,6 +164,30 @@ test("while a group is ranked, a newer version waits for its turn", async (t) =>
   const [first, second] = await Promise.all([rankings.get("other", "1"), rankings.get("other", "2")]);
   assert.deepEqual([first.version, second.version], ["1", "1"], "the answer says which one it is of");
   assert.equal((await rankings.get("other", "2")).version, "2");
+});
+
+test("vacancies that are being read are counted, and not offered again until their batch is given back", async (t) => {
+  const { root, page, change, ranking, version } = await setUp(t);
+  const cedar = foundVacancy("Cedar", { title: "Senior Frontend Engineer", description: TEXT });
+  change((store) => saveFoundToGroup(store, GROUP, [cedar]));
+  const now = async (): Promise<number> => (await page.get(`api/groups/${GROUP}/search`)).reading.now;
+  const before = await ranking();
+  const versions = [await version()];
+  assert.deepEqual([await now(), before.to_read, before.poor_left_out], [0, 2, 1]);
+
+  let store = openStore(root);
+  const { dir, vacancies } = await prepareAssessment(store, root, GROUP, { total: 1, batch: 1, poor: false, ids: null }).finally(() => store.close());
+  versions.push(await version());
+  const during = await ranking();
+  assert.deepEqual([vacancies.length, await now(), during.to_read, during.poor_left_out], [1, 1, 1, 1]);
+  assert.equal(during.vacancies.length, 3);
+  assert.notEqual(versions[1], versions[0], "the page asks for the ranking again");
+
+  store = openStore(root);
+  const isDropped = dropBatch(store, root, dir!);
+  store.close();
+  assert.ok(isDropped);
+  assert.deepEqual([await now(), (await ranking()).to_read, await version()], [0, 2, versions[0]]);
 });
 
 test("a reading that was started is known in every tab", async (t) => {
