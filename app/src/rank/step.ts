@@ -83,7 +83,7 @@ const RULE = "\n---\n";
 
 const STEP: AgentStep<Meta, { assessments: Judgement[] }, Answer> = {
   name: "vacancy-assessment",
-  version: "1.2.0",
+  version: "1.3.0",
   instructions: readFileSync(new URL("./prompt.md", import.meta.url), "utf8").replace(/\r\n/g, "\n"),
   outputSchema: OUTPUT_SCHEMA,
   verify({ assessments }, { meta, inputs, agent }) {

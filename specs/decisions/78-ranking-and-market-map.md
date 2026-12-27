@@ -9,7 +9,7 @@ Affects: look-alike search (#79); `vacancy-search`, `tailor-cv`, `app`
 
 A search gives hundreds of vacancies, and a CV works best for 3 to 5 of them. The candidate needs to know which ones to look at first, and what the market asks for. A model that reads every text is slow and uses much of the subscription. Code alone cannot understand a text, and the sources often leave out data (ADR `76-collection-sources-cost-and-duplicates.md`).
 
-The owner agreed to the approach in [a comment on the ranking task (#78)](https://github.com/Beefeater84/tailor-cv-to-job-description/issues/78#issuecomment-8122038178).
+The approach is in [a comment on the ranking task (#78)](https://github.com/Beefeater84/tailor-cv-to-job-description/issues/78#issuecomment-8122038178). The owner left the decisions of this epic to the agent and has not reviewed them yet.
 
 ## Decision
 
@@ -91,3 +91,4 @@ Without a profile there is no ranking, and the list is by date.
 - The strength of a skill is read from signs, so it is sometimes wrong. A wrong must-have can cost a vacancy its good band. The page names the skill.
 - The bands rest on thresholds in `vacancy-search/src/rank/fit.ts`. They are constants to change when they are wrong.
 - Look-alike search (#79) can use the same skills and the same order for its results.
+- This extends ADR `60-groups-page-and-start-of-the-agent.md`: the page starts a second fixed task, the reading, in the same way and with the same safety rules. The database of the search now has version 6, not 5 as in ADR `77-one-app-module.md`.

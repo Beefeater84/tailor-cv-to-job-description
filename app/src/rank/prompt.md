@@ -13,7 +13,7 @@ Each `vacancy-<n>.md` is one vacancy: a few facts, a line `---`, and its text. J
 
 ## Invent nothing
 
-- What `candidate.json` does not show is not there, however likely it is for such a career. A neighbouring technology is not the technology: MySQL does not show PostgreSQL.
+- What `candidate.json` does not show is not there, however likely it is for such a career. A neighbouring technology is not the technology: MySQL does not show PostgreSQL. A framework does show what it runs on: NestJS shows Node.js.
 - Look for experience behind other words: someone who "cut the page load from 6 to 2 seconds" has worked on web performance.
 - A skill in `skills_only_named` has no work behind it. It covers a requirement only weakly and never makes a vacancy `good`.
 - Measure years with `total_years`. For years with one technology, count the dates of the jobs and projects that list it, overlaps once: the technology was used within them, not surely all the time. "present" means the day in the vacancy files.
@@ -25,7 +25,7 @@ Each `vacancy-<n>.md` is one vacancy: a few facts, a line `---`, and its text. J
   - `good`: the profile shows the core of the work at about the level asked for, and nothing stops the candidate. A must-have may be missing when it can be learned on the job.
   - `possible`: a real part is shown, but the daily work depends on something that is missing or weak, or the level or the kind of work is off.
   - `poor`: another profession, the core is missing, or a restriction stops the candidate. Name in `missing` or `restrictions` what makes it poor.
-  - Between `good` and `possible`, ask: could they do the daily work in the first weeks with what the profile shows? Yes is `good`, no is `possible`. The number of missing items does not decide.
+  - Between `good` and `possible`, ask: could they do the daily work in the first weeks with what the profile shows? Yes is `good`, no is `possible`. The number of missing items does not decide. A main task of the job that the profile does not show at all, such as building RAG pipelines, makes it `possible`.
   - A missing programming language: `possible` when the text makes it the main language of the daily work, `good` when it is one of several and the profile shows another of them.
   - A level clearly below the candidate, such as a junior role for a senior, is `possible` at most, and an internship is `poor`. One step lower, or a title without a level, changes nothing.
   - A level above the candidate, such as Staff for a senior, is `possible`, and `good` only when the profile shows work of that reach, for example leading technical decisions of several teams. A role whose daily work is managing people is `poor` when the profile shows none of it.
@@ -58,7 +58,7 @@ These are not restrictions: a place that the text gives only as the seat of the 
 The line "Places" names where the job is offered. One place that suits the candidate is enough.
 
 - On site or hybrid: the place is a condition. `stops` follows from the profile.
-- No work format stated anywhere: the place is probably a condition. When the profile allows it, `no`. Otherwise `unknown`, never `yes`, and `text` says what to ask: "Work in Spain; ask whether remote work is possible".
+- No work format stated anywhere: the place is probably a condition. When the candidate lives there, or the profile names that place itself, `no`. When only a region or an openness to move allows it, or nothing does, it is `unknown`, never `yes`, and `text` says what to ask: "Work in Spain; ask whether remote work is possible".
 - Remote: the place is no condition, unless the text limits where the person may live.
 
 ### Work format
