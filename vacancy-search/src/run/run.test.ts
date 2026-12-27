@@ -14,10 +14,15 @@
 // - a process that lost its run stores nothing more;
 // - a paid run with unread results blocks a new one until it is continued or left; an interrupted free run is replaced;
 // - a failed continuation keeps the cost; the unknown cost of a succeeded run is its maximum;
-// - postings that cannot be stored give one warning.
+// - postings that cannot be stored give one warning;
+// - a paid source is not started when another search of it was made, or the filters changed, since the price: also when
+//   that search is over before the slow one comes to its start; a free source is;
+// - the search data belongs to one group: a later group with the same id starts empty, the runs keep their cost, and a run
+//   of the earlier group stores nothing in the later one;
+// - a vacancy that came into the group in another way is taken, by the address of any of its postings.
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { rmSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { Worker } from "node:worker_threads";
@@ -26,10 +31,10 @@ import type { SourcePage, VacancySource } from "../collect/index.ts";
 import { createApifySource } from "../sources/index.ts";
 import { fakeApi } from "../sources/testing.ts";
 import type { Answer } from "../sources/testing.ts";
-import { WORKER_SILENT_MS, addRun, listGroupFound, listRunWork, takeRun } from "../storage/index.ts";
+import { WORKER_SILENT_MS, addRun, listGroupFound, listRunWork, listRuns, setMark, takeRun } from "../storage/index.ts";
 import type { Store } from "../storage/index.ts";
 import { example } from "../storage/testing.ts";
-import { continueSearch, planSearch, saveFilters, sourceObstacle, startSearch, viewOf } from "./index.ts";
+import { continueSearch, getFilters, listFound, listMarks, planSearch, saveFilters, sourceObstacle, startSearch, viewOf } from "./index.ts";
 import type { RunView, SearchContext } from "./index.ts";
 import { fakeSource, freeSource, paidSource, rootWithGroup, writeGroup } from "./testing.ts";
 
@@ -431,4 +436,102 @@ test("an unknown cost is the maximum, and postings that cannot be stored give on
   assert.equal(result!.run!.warnings.length, 2);
   assert.match(result!.run!.warnings[0]!, /^2 of 3 records could not be used, for example "1": .*url/);
   assert.match(result!.run!.warnings[1]!, /did not say what the run cost/);
+});
+
+test("the same paid search is not paid twice", async (t) => {
+  const paid = paidSource("paid", 1, page("1"));
+  const context = setUp(t, paid);
+  const options = { maxCostUsd: 1 };
+  /** The source with a price that takes long: meanwhile `during` happens. */
+  const slow = (source: VacancySource, during: () => unknown): SearchContext => ({
+    ...context,
+    sources: [{ ...source, plan: async (request) => (await during(), source.plan(request)) }],
+  });
+  const refused = async (search: ReturnType<typeof startSearch>): Promise<void> => {
+    const before = paid.asked.length;
+    const [result] = await search;
+    assert.deepEqual([result!.outcome, result!.refusal, result!.run], ["not_started", "outdated_price", null]);
+    assert.equal(paid.asked.length, before);
+  };
+
+  // Another process pays and ends while this one still asks for the price.
+  const [late] = await startSearch(slow(paid, () => startSearch({ ...context, store: context.open() }, "group-a", options)), "group-a", options);
+  assert.deepEqual([late!.outcome, late!.refusal, paid.asked.length], ["not_started", "outdated_price", 1]);
+
+  // The price was shown before a search, or for other filters.
+  const currentBasis = async (): Promise<string> => (await planSearch(context, "group-a"))[0]!.basis;
+  const basis = await currentBasis();
+  const accepted = { ...options, basis: { paid: basis } };
+  assert.equal((await startSearch(context, "group-a", accepted))[0]!.outcome, "succeeded");
+  await refused(startSearch(context, "group-a", accepted));
+  const next = await currentBasis();
+  const change = (limit: number): unknown => saveFilters(context.store, context.root, "group-a", searchFilters({ limit }));
+  change(11);
+  await refused(startSearch(context, "group-a", { ...options, basis: { paid: next } }));
+  change(10);
+  assert.equal(await currentBasis(), next, "the same filters again");
+  await refused(startSearch(slow(paid, () => change(12)), "group-a", { ...options, basis: { paid: next } }));
+
+  const free = freeSource("free", page("2"));
+  const [result] = await startSearch(slow(free, () => startSearch({ ...context, sources: [free] }, "group-a")), "group-a");
+  assert.equal(result!.outcome, "succeeded");
+});
+
+test("a later group with the same id has nothing of the earlier one", async (t) => {
+  const context = setUp(t, freeSource("free", page("1")), paidSource("paid", 1, page("2")));
+  const { store, root } = context;
+  await startSearch(context, "group-a", { maxCostUsd: 1 });
+  writeGroup(root, "group-a", ["vacancy-1"]);
+  assert.equal(listFound(store, root, "group-a").length, 2, "a change of the group is no new group");
+
+  const makeAgain = (createdAt: string): void => {
+    rmSync(join(root, "groups", "group-a"), { recursive: true });
+    writeGroup(root, "group-a", null, createdAt);
+  };
+  makeAgain("2026-12-20T09:00:00.000Z");
+  assert.equal(getFilters(store, root, "group-a"), null);
+  assert.deepEqual([listFound(store, root, "group-a"), views(store)], [[], []]);
+  assert.deepEqual(listRuns(store, null).map(({ cost_usd }) => cost_usd).sort(), [0, 0.5]);
+  await assert.rejects(startSearch(context, "group-a"), /has no filters/);
+
+  // The group is replaced while a price is asked, and while a source is read.
+  const filters = (): unknown => saveFilters(store, root, "group-a", searchFilters());
+  filters();
+  const paid = paidSource("paid", 1, page("3"));
+  const late: VacancySource = { ...paid, plan: (request) => (makeAgain("2026-12-21T09:00:00.000Z"), filters(), paid.plan(request)) };
+  const [stopped] = await startSearch({ ...context, sources: [late] }, "group-a", { maxCostUsd: 1 });
+  assert.match(stopped!.reason!, /deleted and made again/);
+  assert.equal(paid.asked.length, 0);
+  const during = fakeSource("board", 0, async function* () {
+    yield page("4");
+    makeAgain("2026-12-22T09:00:00.000Z");
+    yield page("5");
+  });
+  const [broken] = await startSearch({ ...context, sources: [during] }, "group-a");
+  assert.match(broken!.reason!, /was removed during the run/);
+  assert.deepEqual([listFound(store, root, "group-a"), views(store)], [[], []]);
+});
+
+test("a vacancy that is in the group already is taken", async (t) => {
+  const context = setUp(t, freeSource("free", page("1", "2", "3")));
+  const { store, root } = context;
+  await startSearch(context, "group-a");
+  const idOf = (url: string): string => listFound(store, root, "group-a").find(({ vacancy }) => vacancy.postings.some((posting) => posting.url === url))!.vacancy.id;
+  const [first, second] = ["1", "2"].map((id) => idOf(`https://jobs.example/${id}`)) as [string, string];
+  mkdirSync(join(root, "vacancies", "read-by-address"), { recursive: true });
+  writeFileSync(join(root, "vacancies", "read-by-address", "vacancy.json"), JSON.stringify({ source_url: "https://JOBS.example/1" }));
+  const taken = (): unknown[] => listMarks(store, root, "group-a").filter(({ mark }) => mark === "taken").map(({ found_vacancy_id, vacancy_id }) => [found_vacancy_id, vacancy_id]);
+  assert.deepEqual(taken(), []);
+  // The file of the last one is missing.
+  writeGroup(root, "group-a", ["read-by-address", "elsewhere"]);
+  assert.deepEqual(taken(), [[first, "read-by-address"]]);
+  assert.deepEqual(listFound(store, root, "group-a", "taken").map(({ mark }) => mark.vacancy_id), ["read-by-address"]);
+  // A mark wins over an address.
+  setMark(store, "group-a", { found_vacancy_id: second, mark: "taken", vacancy_id: "read-by-address" });
+  assert.deepEqual(taken(), [[second, "read-by-address"]]);
+  setMark(store, "group-a", { found_vacancy_id: second, mark: "new", vacancy_id: null });
+  setMark(store, "group-a", { found_vacancy_id: first, mark: "hidden", vacancy_id: null });
+  assert.deepEqual(taken(), [[first, "read-by-address"]]);
+  writeGroup(root, "group-a");
+  assert.equal(listMarks(store, root, "group-a").find(({ found_vacancy_id }) => found_vacancy_id === first)!.mark, "hidden");
 });

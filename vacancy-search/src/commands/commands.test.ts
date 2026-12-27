@@ -2,7 +2,7 @@
 // Cases:
 // - filters: saved from a file that leaves out keys, shown, and refused when they break the contract;
 // - the way of a person: cost, a search, a repeat, runs, the found list, export, marks;
-// - a paid source needs --max-cost, and the output says its maximum; --json gives one JSON value;
+// - a paid source needs --max-cost, and the output says its maximum; --basis refuses an old price; --json gives one JSON value;
 // - the exit code is 1 for a source that fails and 2 for wrong arguments; a wrong data folder is not created;
 // - text of a source cannot control the terminal;
 // - `cli.ts` runs as a process of its own.
@@ -98,6 +98,13 @@ test("a paid source needs --max-cost", async (t) => {
   const again = JSON.parse((await run("search:run", "group-a", "--max-cost", "2", "--json")).out) as { outcome: string; run: { since: string | null } }[];
   assert.deepEqual(again.map(({ outcome }) => outcome), ["succeeded", "succeeded"]);
   assert.notEqual(again[0]!.run.since, null);
+
+  const [{ basis }] = JSON.parse((await run("search:cost", "group-a", "--source", "paid", "--json")).out) as [{ basis: string }];
+  const accepted = ["search:run", "group-a", "--source", "paid", "--max-cost", "2", "--basis", `paid:${basis}`, "--json"];
+  assert.equal((await run(...accepted)).code, 0);
+  const outdated = await run(...accepted);
+  assert.equal(outdated.code, 1);
+  assert.equal((JSON.parse(outdated.out) as { refusal: string }[])[0]!.refusal, "outdated_price");
 });
 
 test("exit codes", async (t) => {
@@ -116,6 +123,7 @@ test("exit codes", async (t) => {
     ["search:run", "group-a", "--source", "nobody"],
     ["search:run", "group-a", "--max-cost", "1,60"],
     ["search:run", "group-a", "--max-cost", "0"],
+    ["search:run", "group-a", "--basis", "board"],
     ["search:mark", "group-a", "seen", "x"],
     ["search:mark", "group-a", "taken", "x"],
     ["search:nothing"],

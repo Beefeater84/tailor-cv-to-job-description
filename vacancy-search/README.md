@@ -57,7 +57,7 @@ To ask LinkedIn too, accept a maximum cost in USD:
 npm run search:run -- ai-engineer-europe --max-cost 1.60
 ```
 
-If LinkedIn can cost more than that, it is not started.
+If LinkedIn can cost more than that, it is not started. It is not started either when the filters change, or when another search of the group asks LinkedIn, while this one is still checking the price.
 
 **6. Look at the results:**
 
@@ -83,7 +83,7 @@ Hide the ones you do not want:
 npm run search:mark -- ai-engineer-europe hidden <found-vacancy-id>
 ```
 
-A vacancy that you remove from the group is `new` in the found list again.
+A vacancy that you remove from the group is `new` in the found list again. One that is in the group already, for example because you added it by its address, is shown as `taken`.
 
 Search again on another day with the same command. Vacancies you have already are not added twice, and their marks stay.
 
@@ -138,7 +138,8 @@ Ctrl+C stops a search. What was found stays, and the runs can be continued. Pres
 
 - The exit code is `0` when all went well, `1` for an error or when a source failed, and `2` for wrong arguments. A paid source that was skipped because no sum was given is not a failure.
 - `--json` prints one JSON value and nothing else. Use `npm run --silent`, or npm adds lines of its own. `search:mark` and `search:export` have no `--json`.
-- `search:run` gives one result for each source: `outcome` (`succeeded`, `failed`, `interrupted`, `not_started`, `skipped`), `reason`, `refusal` and `run`. `refusal` says in one word why a source was not asked: `no_consent`, `too_expensive`, `going_on`, `unread_results`, `uncertain_start`, `source_problem`, `stopped`, or `null`.
+- `search:run` gives one result for each source: `outcome` (`succeeded`, `failed`, `interrupted`, `not_started`, `skipped`), `reason`, `refusal` and `run`. `refusal` says in one word why a source was not asked: `no_consent`, `too_expensive`, `going_on`, `unread_results`, `uncertain_start`, `outdated_price`, `source_problem`, `stopped`, or `null`.
+- `search:cost` gives a `basis` for each source: what the price is for, that is the filters and the last run of the source. Pass it on with `--basis <source>:<basis>` when somebody has accepted this price. If it does not fit any more, a paid source is not started and the `refusal` is `outdated_price`.
 - A run in the output has the record of the [contract](contract/README.md) in `run`, and next to it `status`, `can_continue`, `is_start_uncertain`, `group_id`, `since` and `warnings`.
 - To follow a search of another process, call `search:runs <group-id> --json` repeatedly: the counts are stored after every page.
 - A working process gives a sign of life every 5 seconds. After 30 seconds of silence its runs have the status `interrupted`.
@@ -151,7 +152,7 @@ Ctrl+C stops a search. What was found stays, and the runs can be continued. Pres
 3. The results go to the found list of the group, not into the group. Each one has a mark: `new`, `hidden` or `taken`.
 4. The candidate takes the vacancies they want. Only then is a vacancy added to the group and written to `data/vacancies/`.
 
-The same role in several cities is one found vacancy with several postings.
+The same role in several cities is one found vacancy with several postings. So is a role with a title for each country, such as "AI Engineer | Germany | Remote", when the texts are alike.
 
 ## What is here
 
@@ -171,6 +172,7 @@ Search data is in `data/search.sqlite`, at the root of the repository. `data/` i
 
 - The database keeps group sources with their filters, search runs, found vacancies and marks.
 - The profile, the vacancies, the groups and the CVs stay files in `data/`. What is in a group is said only by its `group.json`: the mark `taken` counts only while the vacancy is there.
+- The data belongs to one group, known by its id and the `created_at` of its `group.json`. When a group is deleted and another one gets its id, the data of the first one is removed at the next use. Its runs stay without a group.
 - Only `src/storage/` uses SQL. Other code calls the functions of `src/storage/index.ts`.
 - The database is created and updated when it is opened. A database made by a newer version of the program is not changed.
 - A posting belongs to one found vacancy. Saving it under another one fails with `posting_taken`.
