@@ -44,6 +44,7 @@ Personal data and results are in `data/`, gitignored. The profile, the vacancies
 | `run` | A search run, with its group while the group has search data, the process that works on it, and its warnings |
 | `group_source` | A source of a group: its filters, and examples when they were derived from them |
 | `group_found` | The found list of a group: the mark of each found vacancy |
+| `group_instance` | Which group the search data belongs to: the group id with the `created_at` of its `group.json` |
 
 The columns and the numbered migration steps are in `vacancy-search/src/storage/migrations.ts`; the version is `PRAGMA user_version`. `group.json` stays the only truth about what is in a group.
 

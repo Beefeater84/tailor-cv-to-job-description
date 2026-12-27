@@ -38,7 +38,7 @@ The vacancy reader had a page for its runs (ADR `18-runs-page-local-server.md`),
 ### One vacancy with a title for each country
 
 - Companies publish one opening once for each country, with the country in the title: "AI Engineer | Germany | Remote". The names of countries and larger regions, and work formats, do not count at the end of a title. This refines the comparison of titles in ADR `76-collection-sources-cost-and-duplicates.md`; the comparison of the texts stays as it is and still keeps different openings apart.
-- A city counts: it can name a team. A code of two letters counts too: "ML" is also Mali.
+- A city counts: it can name a team. A code of two letters counts too ("ML" is also Mali), except US, UK and EU.
 
 ## Consequences
 

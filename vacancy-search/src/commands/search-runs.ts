@@ -21,7 +21,7 @@ export const searchRuns: Command = {
     const now = new Date();
     const views = listRunWork(store, groupId).map((work) => viewOf(work, now));
     if (flags.has("json")) host.out(json(views));
-    else if (views.length === 0) host.out("No runs");
+    else if (views.length === 0) host.out(groupId === null ? "No runs of removed groups. For the runs of a group give its id." : "No runs");
     else for (const line of views.flatMap(runLines)) host.out(line);
     return 0;
   },
