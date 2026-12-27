@@ -1,4 +1,5 @@
-// Starts the connected agent for a group: Claude Code in a terminal window of its own, with the skill `tailor-cv`.
+// Starts the connected agent for a group: Claude Code in a terminal window of its own, with the skill `tailor-cv`
+// for the CV, or `rank-vacancies` for reading its found vacancies.
 // The candidate sees every step there, answers the questions and gives the permissions; the page runs no LLM step.
 import { spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
@@ -42,7 +43,15 @@ export function prepareLaunch(root: string, groupId: string, urls: string[], now
     writeJson(join(root, "work", file), { group_id: id, urls });
     task = `add the vacancies of work/${file} to it, then ${task}`;
   }
-  const prompt = `/tailor-cv From the groups page. Group ${id}: ${task}`;
+  return launchOf(root, `/tailor-cv From the groups page. Group ${id}: ${task}`);
+}
+
+/** Claude Code reads the best found vacancies of the group. The skill knows how many. */
+export function rankingLaunch(root: string, groupId: string): Launch {
+  return launchOf(root, `/rank-vacancies From the groups page. Group ${requireGroup(root, groupId).id}: read its best found vacancies`);
+}
+
+function launchOf(root: string, prompt: string): Launch {
   if (!SAFE.test(prompt)) throw new Error("The task for Claude Code has an unsafe character");
   const data = `'${resolve(root).replaceAll("'", "'\\''")}'`;
   return { prompt, command: `env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u APIFY_TOKEN TAILOR_CV_DATA=${data} claude "${prompt}"` };

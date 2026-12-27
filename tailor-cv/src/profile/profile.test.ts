@@ -7,12 +7,14 @@
 // - a corrected number that stands in another unit too is named;
 // - computed facts: years, gaps, the order of the jobs;
 // - the summary for the ranking: backed and named skills, the texts of the places, no contacts and no name, null for what is missing;
+// - the brief for a model: every reference is a unit, long texts are cut, no contacts, no name, no empty key;
 // - the questions for missing facts come from the blocks of profile-data.md and from the match, once.
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { cvRead } from "../commands/cv-read.ts";
+import { profileUnits } from "../contract/index.ts";
 import type { CandidateProfile, GroupMatch, GroupRequirements } from "../contract/index.ts";
 import {
   answersIn,
@@ -31,7 +33,7 @@ import { GROUP, emptyRoot, exampleRoot, violationsOf } from "../storage/testing.
 import { candidateAnswers, changeProfile, oldNumbersLeft, replayChanges } from "./changes.ts";
 import type { ProfileChange } from "./changes.ts";
 import { computeFacts } from "./computed.ts";
-import { candidateSummary } from "./index.ts";
+import { briefRefs, candidateBrief, candidateSummary } from "./index.ts";
 import { missingFacts } from "./missing.ts";
 
 const NOW = new Date("2026-12-01T10:00:00.000Z");
@@ -413,4 +415,26 @@ test("the summary for the ranking says what the profile says and nothing persona
   assert.deepEqual(empty, {
     schema_version: "1.0", target_roles: null, skills: null, languages: null, places: { apply: null, current: null, relocation: null }, work_formats: null, years_of_experience: null,
   });
+});
+
+test("the brief for a model is short, names units and nothing personal", () => {
+  const profile = JSON.parse(readFileSync(new URL("../../contract/examples/profile.example.json", import.meta.url), "utf8")) as CandidateProfile;
+  const brief = candidateBrief(profile, NOW);
+  const said = JSON.stringify(brief);
+  for (const personal of ["Alex", "alex@example.com", "+351", "linkedin", "Trail running", "null"]) assert.ok(!said.includes(personal), personal);
+  const known = new Set(profileUnits(profile).map(({ ref }) => ref));
+  const refs = briefRefs(brief);
+  assert.deepEqual([...refs].filter((ref) => !known.has(ref)), []);
+  assert.deepEqual([...known].filter((ref) => !refs.has(ref)), ["contacts", "note-2020-break", "hobbies/0"]);
+  assert.equal(brief.jobs?.[0]?.projects?.[0]?.achievements?.[0]?.result, "Raised checkout conversion after a redesign of the payment step. (12%)");
+  assert.equal(brief.jobs?.[0]?.roles[0]?.period, "2023-04 to present");
+
+  assert.deepEqual(candidateBrief({ ...profile, decisions: null }, NOW).skills_only_named, { "skill-graphql": "GraphQL" });
+  const long = structuredClone(profile);
+  long.jobs![0]!.projects[0]!.context = "word ".repeat(200);
+  const context = candidateBrief(long, NOW).jobs![0]!.projects![0]!.context!;
+  assert.ok(context.length <= 301 && context.endsWith("word…"), context);
+  const empty = candidateBrief({ ...profile, skills: null, achievements: null, jobs: null, projects: null, languages: null, education: { qualifications: null, certifications: null } }, NOW);
+  assert.deepEqual(Object.keys(empty), ["person", "search"]);
+  assert.deepEqual([...briefRefs(empty)], ["person", "search"]);
 });

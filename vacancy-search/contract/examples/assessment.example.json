@@ -24,7 +24,10 @@
       "kind": "language",
       "text": "Written English",
       "quote": "Good written English",
-      "stops": "no"
+      "stops": "no",
+      "profile_refs": [
+        "languages/0"
+      ]
     }
   ],
   "vacancy_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",

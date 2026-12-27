@@ -63,7 +63,8 @@ The validators are in `../src/contract/`. They check the schema first, then what
 **Assessment**
 
 - One per found vacancy and group. A new one replaces the old one.
-- It records the hashes of the vacancy and of the candidate summary. When one of them has changed, the assessment is outdated; it is not deleted.
+- It records the hashes of the vacancy and of everything the model was given about the candidate, which is more than the candidate summary. When one of them has changed, the assessment is outdated; it is not deleted.
+- A restriction stops the candidate (`yes`) or not (`no`) only when `profile_refs` names what in the profile says so. Otherwise it is `unknown`. The profile does not say whether the candidate has the right to work in a country, so that is always `unknown`.
 - It is removed together with the search data of the group.
 
 ## From a found vacancy to `vacancy.json`

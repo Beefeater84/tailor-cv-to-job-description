@@ -44,6 +44,7 @@ const CANDIDATE: CandidateSummary = {
   work_formats: ["remote", "hybrid"],
   years_of_experience: 6,
 };
+const NOW = { summary: CANDIDATE, sha256: candidateHash(CANDIDATE) };
 const STACK = "You know Python, LLM, RAG and PostgreSQL.";
 
 function fitOf(vacancy: Partial<FoundVacancy>, candidate: Partial<CandidateSummary> = {}): QuickFit {
@@ -391,12 +392,12 @@ function assessment(vacancy: FoundVacancy, change: Partial<Assessment> = {}): As
 test("an assessment is outdated when what it was made from changes", () => {
   const vacancy = foundVacancy("Acorn");
   const made = assessment(vacancy);
-  assert.equal(changesSince(made, vacancy, CANDIDATE), null);
-  assert.equal(changesSince(made, { ...vacancy, last_seen_at: "2026-12-20T09:00:00Z", postings: [...vacancy.postings, posting("other")] }, CANDIDATE), null);
-  assert.equal(changesSince(made, vacancy, Object.fromEntries(Object.entries(CANDIDATE).reverse()) as never), null, "the order of the keys says nothing");
-  assert.deepEqual(changesSince(made, { ...vacancy, description: "Other text." }, CANDIDATE), { vacancy: true, candidate: false });
-  assert.deepEqual(changesSince(made, { ...vacancy, ...at("Austin, TX") }, CANDIDATE), { vacancy: true, candidate: false });
-  assert.deepEqual(changesSince(made, vacancy, { ...CANDIDATE, years_of_experience: 7 }), { vacancy: false, candidate: true });
+  assert.equal(changesSince(made, vacancy, NOW.sha256), null);
+  assert.equal(changesSince(made, { ...vacancy, last_seen_at: "2026-12-20T09:00:00Z", postings: [...vacancy.postings, posting("other")] }, NOW.sha256), null);
+  assert.equal(changesSince(made, vacancy, candidateHash(Object.fromEntries(Object.entries(CANDIDATE).reverse()))), null, "the order of the keys says nothing");
+  assert.deepEqual(changesSince(made, { ...vacancy, description: "Other text." }, NOW.sha256), { vacancy: true, candidate: false });
+  assert.deepEqual(changesSince(made, { ...vacancy, ...at("Austin, TX") }, NOW.sha256), { vacancy: true, candidate: false });
+  assert.deepEqual(changesSince(made, vacancy, candidateHash({ ...CANDIDATE, years_of_experience: 7 })), { vacancy: false, candidate: true });
   assert.deepEqual(changesSince(made, vacancy, null), { vacancy: false, candidate: true });
 });
 
@@ -407,7 +408,7 @@ test("a group is ranked together with what a model said", (t) => {
   saveFoundToGroup(store, "group-a", [acorn, birch, cedar]);
   setMark(store, "group-a", { found_vacancy_id: cedar.id, mark: "hidden", vacancy_id: null });
   saveAssessments(store, "group-a", [assessment(acorn), assessment(birch, { vacancy_sha256: "0".repeat(64) })]);
-  const { vacancies, market } = rankGroup(store, root, "group-a", CANDIDATE);
+  const { vacancies, market } = rankGroup(store, root, "group-a", NOW);
   assert.equal(vacancies[0]?.found_vacancy_id, birch.id);
   assert.equal(market.vacancies, 2);
   const state = new Map(vacancies.map(({ found_vacancy_id, mark, assessment: made, outdated }) => [found_vacancy_id, [mark, made?.fit ?? null, outdated]]));

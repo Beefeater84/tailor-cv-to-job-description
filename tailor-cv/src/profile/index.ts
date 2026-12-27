@@ -1,4 +1,6 @@
-// The candidate profile for other modules: its views for a step, its computed facts and the summary for the ranking.
+// The candidate profile for other modules: its views for a step, its computed facts, and what the ranking of vacancies needs.
+export { briefRefs, candidateBrief } from "./brief.ts";
+export type { BriefProject, CandidateBrief } from "./brief.ts";
 export { isBacked } from "./changes.ts";
 export { computeFacts } from "./computed.ts";
 export type { ComputedFacts } from "./computed.ts";

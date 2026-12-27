@@ -4,7 +4,7 @@ import type { Assessment, CandidateSummary, FoundMark } from "../contract/index.
 import { listFound } from "../run/index.ts";
 import { listAssessments } from "../storage/index.ts";
 import type { MarkedVacancy, Store } from "../storage/index.ts";
-import { candidateHash, compare } from "./current.ts";
+import { changesSince } from "./current.ts";
 import type { AssessmentChanges } from "./current.ts";
 import { byFit, fitTo } from "./fit.ts";
 import type { QuickFit } from "./fit.ts";
@@ -59,22 +59,28 @@ export interface RankedGroupVacancy extends RankedVacancy {
 }
 
 export interface GroupRanking {
-  /** In the order of `rankVacancies`: assessments do not change it. */
+  /** In the order of `rankVacancies`: assessments do not change it. `inFinalOrder` takes them into account. */
   vacancies: RankedGroupVacancy[];
   market: MarketMap;
 }
 
+/** The candidate of now. */
+export interface RankingCandidate {
+  summary: CandidateSummary;
+  /** `candidateHash` of everything a model would be given about the candidate now. */
+  sha256: string;
+}
+
 /** The found list of a group with its ranking, its market map and what a model said about its vacancies. */
-export function rankGroup(store: Store, root: string, groupId: string, candidate: CandidateSummary | null): GroupRanking {
+export function rankGroup(store: Store, root: string, groupId: string, candidate: RankingCandidate | null): GroupRanking {
   const found = listFound(store, root, groupId);
-  const { vacancies, market } = rankVacancies(found, candidate);
+  const { vacancies, market } = rankVacancies(found, candidate?.summary ?? null);
   const assessments = new Map(listAssessments(store, groupId).map((assessment) => [assessment.found_vacancy_id, assessment]));
   const texts = new Map(found.map(({ vacancy }) => [vacancy.id, vacancy]));
-  const candidateSha256 = candidate && candidateHash(candidate);
   return {
     vacancies: vacancies.map((ranked) => {
       const assessment = assessments.get(ranked.found_vacancy_id) ?? null;
-      return { ...ranked, assessment, outdated: assessment && compare(assessment, texts.get(ranked.found_vacancy_id)!, candidateSha256) };
+      return { ...ranked, assessment, outdated: assessment && changesSince(assessment, texts.get(ranked.found_vacancy_id)!, candidate?.sha256 ?? null) };
     }),
     market,
   };

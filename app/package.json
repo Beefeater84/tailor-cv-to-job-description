@@ -9,6 +9,10 @@
   },
   "scripts": {
     "ui": "node --import tsx src/cli.ts",
+    "rank:list": "node --import tsx src/rank/cli.ts rank:list",
+    "rank:map": "node --import tsx src/rank/cli.ts rank:map",
+    "rank:prepare": "node --import tsx src/rank/cli.ts rank:prepare",
+    "rank:accept": "node --import tsx src/rank/cli.ts rank:accept",
     "test": "tsx --test \"src/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "lint": "eslint ."

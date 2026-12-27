@@ -64,7 +64,7 @@
     },
     "candidate_sha256": {
       "$ref": "#/definitions/sha256",
-      "description": "Hash of the candidate summary at that time, from `candidateHash`."
+      "description": "Hash of everything the model was given about the candidate, from `candidateHash`. It covers more than the candidate summary."
     },
     "assessed_at": {
       "type": "string",
@@ -142,7 +142,7 @@
         },
         "quote": {
           "$ref": "#/definitions/text",
-          "description": "Word for word from the vacancy: its title or its text."
+          "description": "Word for word from the vacancy: its title, its text or one of its places."
         },
         "profile_refs": {
           "type": "array",
@@ -171,7 +171,7 @@
         },
         "quote": {
           "$ref": "#/definitions/text",
-          "description": "Word for word from the vacancy: its title or its text."
+          "description": "Word for word from the vacancy: its title, its text or one of its places."
         }
       },
       "required": [
@@ -200,7 +200,7 @@
         },
         "quote": {
           "$ref": "#/definitions/text",
-          "description": "Word for word from the vacancy: its title or its text."
+          "description": "Word for word from the vacancy: its title, its text or one of its places."
         },
         "stops": {
           "enum": [
@@ -208,14 +208,27 @@
             "no",
             "unknown"
           ],
-          "description": "Whether it stops this candidate. unknown: the profile does not say."
+          "description": "Whether it stops this candidate. yes: the profile says so. no: the profile shows that it is met. unknown: the profile does not say."
+        },
+        "profile_refs": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/definitions/text"
+          },
+          "description": "The units of the profile that say so, as the CV writer names them; null exactly when `stops` is unknown."
         }
       },
       "required": [
         "kind",
         "text",
         "quote",
-        "stops"
+        "stops",
+        "profile_refs"
       ],
       "additionalProperties": false
     }

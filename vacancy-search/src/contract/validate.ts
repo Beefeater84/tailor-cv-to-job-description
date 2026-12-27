@@ -185,4 +185,8 @@ export const validateCandidate = validator<CandidateSummary>("Candidate summary"
 ]);
 
 /** Checks the assessment of a found vacancy. Whether its quotes and references are right only its step can say. */
-export const validateAssessment = validator<Assessment>("Assessment", assessmentSchema, [], () => []);
+export const validateAssessment = validator<Assessment>("Assessment", assessmentSchema, [], ({ restrictions }) =>
+  (restrictions ?? []).flatMap(({ stops, profile_refs }, i) =>
+    (stops === "unknown") === (profile_refs === null) ? [] : [`/restrictions/${i}/profile_refs: must ${stops === "unknown" ? "be null" : "name what in the profile says so"} when stops is "${stops}"`],
+  ),
+);

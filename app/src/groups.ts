@@ -1,8 +1,8 @@
 // The vacancy groups: what the page shows, the changes of a group, and Claude Code started for it. Creating and deleting
 // are in `group-life.ts`.
-import { groupEntries, groupView, openTerminal, prepareLaunch, readGroupPdf, vacancyEntries, vacancyUrls } from "../../tailor-cv/src/groups/index.ts";
+import { groupEntries, groupView, openTerminal, prepareLaunch, rankingLaunch, readGroupPdf, vacancyEntries, vacancyUrls } from "../../tailor-cv/src/groups/index.ts";
 import type { Launch } from "../../tailor-cv/src/groups/index.ts";
-import { addToGroup, removeFromGroup, renameGroup } from "../../tailor-cv/src/storage/index.ts";
+import { addToGroup, readProfile, removeFromGroup, renameGroup } from "../../tailor-cv/src/storage/index.ts";
 import { HttpError, asset, send, sendJson } from "./http.ts";
 import type { Call, Route } from "./router.ts";
 
@@ -57,6 +57,12 @@ export function groupRoutes({ root, open = openTerminal }: GroupOptions): Route[
     groupChange("remove", (id, body) => void removeFromGroup(root, id, ids(body.ids))),
     groupChange("run", async (id, { urls }) => {
       const launch = prepareLaunch(root, id, vacancyUrls(urls));
+      return { opened: await open(root, launch), command: launch.command };
+    }),
+    // Claude Code reads the best found vacancies: it uses the subscription of the user.
+    groupChange("assess", async (id) => {
+      const launch = rankingLaunch(root, id);
+      if (!readProfile(root)) throw new HttpError(409, "There is no profile yet. Read your CV into the profile first");
       return { opened: await open(root, launch), command: launch.command };
     }),
   ];

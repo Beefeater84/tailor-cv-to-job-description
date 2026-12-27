@@ -179,4 +179,6 @@ export interface AssessedRestriction {
   text: string;
   quote: string;
   stops: "yes" | "no" | "unknown";
+  /** What in the profile says so; null exactly when `stops` is unknown. */
+  profile_refs: string[] | null;
 }

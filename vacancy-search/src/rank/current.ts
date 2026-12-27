@@ -1,6 +1,6 @@
 // Whether an assessment is still about the vacancy and the candidate of now.
 import { createHash } from "node:crypto";
-import type { Assessment, CandidateSummary, FoundVacancy } from "../contract/index.ts";
+import type { Assessment, FoundVacancy } from "../contract/index.ts";
 
 /** The same for the same values, whatever the order of the keys. */
 function hashOf(value: unknown): string {
@@ -16,7 +16,11 @@ export function vacancyHash({ title, company, description, language, work_format
   return hashOf({ title, company: company.name, description, language, work_format, years_of_experience, places });
 }
 
-export const candidateHash = (candidate: CandidateSummary): string => hashOf(candidate);
+/**
+ * Of everything about the candidate that a model is given, whatever its shape. That is more than the summary of the quick
+ * fit, so whoever prepares the reading makes this hash, and `rankGroup` compares it.
+ */
+export const candidateHash = (given: object): string => hashOf(given);
 
 /** What has changed since the assessment was made. */
 export interface AssessmentChanges {
@@ -24,12 +28,8 @@ export interface AssessmentChanges {
   candidate: boolean;
 }
 
-/** Null when the assessment is current. `candidate`: null when there is no profile any more. */
-export function changesSince(assessment: Assessment, vacancy: FoundVacancy, candidate: CandidateSummary | null): AssessmentChanges | null {
-  return compare(assessment, vacancy, candidate && candidateHash(candidate));
-}
-
-export function compare(assessment: Assessment, vacancy: FoundVacancy, candidateSha256: string | null): AssessmentChanges | null {
+/** Null when the assessment is current. `candidateSha256`: `candidateHash` of now; null when there is no profile any more. */
+export function changesSince(assessment: Assessment, vacancy: FoundVacancy, candidateSha256: string | null): AssessmentChanges | null {
   const changes = { vacancy: assessment.vacancy_sha256 !== vacancyHash(vacancy), candidate: assessment.candidate_sha256 !== candidateSha256 };
   return changes.vacancy || changes.candidate ? changes : null;
 }
