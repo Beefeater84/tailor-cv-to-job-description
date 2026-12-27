@@ -40,7 +40,7 @@ export function getRun(store: Store, id: string): SearchRun | null {
   return row ? parseRun(row) : null;
 }
 
-/** The runs of a group, the newest first; null gives the runs without a group. */
+/** The runs of a group, the newest first; null gives the runs without a group, also those of removed groups. */
 export function listRuns(store: Store, groupId: string | null): SearchRun[] {
   return store.db.prepare("SELECT id, record FROM run WHERE group_id IS ? ORDER BY created_at DESC, id").all(groupId).map(parseRun);
 }

@@ -97,7 +97,10 @@ export function listGroupFound(store: Store, groupId: string, mark: FoundMark["m
     .map((row) => ({ mark: parseMark(groupId, row), vacancy: parseFoundVacancy(String(row.found_vacancy_id), row.record) }));
 }
 
-/** Removes the sources, runs and marks of a group, and its found vacancies that no other group has. */
+/**
+ * Removes the sources and marks of a group, and its found vacancies that no other group has. Its runs stay without a
+ * group: they are the record of what was spent.
+ */
 export function removeGroup(store: Store, groupId: string): void {
   const { db } = store;
   transaction(db, "IMMEDIATE", () => {
@@ -109,6 +112,6 @@ export function removeGroup(store: Store, groupId: string): void {
     ).run({ group: groupId });
     db.prepare("DELETE FROM group_found WHERE group_id = ?").run(groupId);
     db.prepare("DELETE FROM group_source WHERE group_id = ?").run(groupId);
-    db.prepare("DELETE FROM run WHERE group_id = ?").run(groupId);
+    db.prepare("UPDATE run SET group_id = NULL WHERE group_id = ?").run(groupId);
   });
 }

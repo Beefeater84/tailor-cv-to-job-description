@@ -9,7 +9,7 @@
 // - runs: add, update, list by group; a repeated or an unknown id is refused;
 // - sources of a group: add, replace, remove, in the order they were added;
 // - marks: new results never change a mark; a mark can be changed; listing by mark; an unknown vacancy or group id is refused;
-// - removing a group removes its sources, runs, marks and own vacancies; those of other groups stay;
+// - removing a group removes its sources, marks and own vacancies; those of other groups stay, and its runs stay without a group;
 // - two connections see each other's writes; a reader works during a write; a writer that waits too long gets a clear error;
 // - several processes open a new database at once and write to it; only the warning about SQLite is hidden.
 import assert from "node:assert/strict";
@@ -270,6 +270,7 @@ test("removing a group keeps what other groups use", (t) => {
   removeGroup(store, "group-a");
   assert.deepEqual(getGroupSearch(store, "group-a"), { schema_version: "1.0", group_id: "group-a", sources: null, found: null });
   assert.deepEqual(listRuns(store, "group-a"), []);
+  assert.deepEqual(listRuns(store, null), [{ ...example("run"), id: "run-group-a" }], "a run is the record of what was spent");
   assert.equal(getFoundVacancy(store, own), null);
   assert.equal(findPostingOwner(store, "greenhouse", own), null);
   assert.deepEqual(getGroupSearch(store, "group-b"), other);
