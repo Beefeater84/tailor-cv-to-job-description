@@ -13,7 +13,8 @@ export {
   validateFoundMark,
   validateFoundVacancy,
   validateGroupSearch,
+  validateProposal,
   validateRun,
 } from "./validate.ts";
-export { vacancyKey } from "./title.ts";
+export { titleKey, vacancyKey } from "./title.ts";
 export { companyKey, fold, languageKey, words } from "./words.ts";

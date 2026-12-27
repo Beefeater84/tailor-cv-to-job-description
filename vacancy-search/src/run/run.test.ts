@@ -19,6 +19,7 @@
 //   that search is over before the slow one comes to its start; a free source is;
 // - the search data belongs to one group: a later group with the same id starts empty, the runs keep their cost, and a run
 //   of the earlier group stores nothing in the later one;
+// - filters from a proposal are of kind `examples`, others of kind `filters`; a repeated search and its price are the same with both;
 // - a vacancy that came into the group in another way is taken, by the address of any of its postings.
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -31,10 +32,10 @@ import type { SourcePage, VacancySource } from "../collect/index.ts";
 import { createApifySource } from "../sources/index.ts";
 import { fakeApi } from "../sources/testing.ts";
 import type { Answer } from "../sources/testing.ts";
-import { WORKER_SILENT_MS, addRun, listGroupFound, listRunWork, listRuns, setMark, takeRun } from "../storage/index.ts";
+import { WORKER_SILENT_MS, addRun, getProposal, listGroupFound, listRunWork, listRuns, saveProposal, setMark, takeRun } from "../storage/index.ts";
 import type { Store } from "../storage/index.ts";
 import { example } from "../storage/testing.ts";
-import { continueSearch, getFilters, listFound, listMarks, planSearch, saveFilters, sourceObstacle, startSearch, viewOf } from "./index.ts";
+import { continueSearch, getFilterSource, getFilters, listFound, listMarks, planSearch, saveFilters, saveProposedFilters, sourceObstacle, startSearch, viewOf } from "./index.ts";
 import type { RunView, SearchContext } from "./index.ts";
 import { fakeSource, freeSource, paidSource, rootWithGroup, writeGroup } from "./testing.ts";
 
@@ -534,4 +535,31 @@ test("a vacancy that is in the group already is taken", async (t) => {
   assert.deepEqual(taken(), [[first, "read-by-address"]]);
   writeGroup(root, "group-a");
   assert.equal(listMarks(store, root, "group-a").find(({ found_vacancy_id }) => found_vacancy_id === first)!.mark, "hidden");
+});
+
+test("filters from a proposal keep their examples, and are searched with like others", async (t) => {
+  const paid = paidSource("paid", 1, page("1"));
+  const context = setUp(t, paid);
+  const { store, root } = context;
+  const basis = async (): Promise<string> => (await planSearch(context, "group-a"))[0]!.basis;
+  const kindOf = (): unknown[] => { const source = getFilterSource(store, root, "group-a")!; return [source.kind, source.example_vacancy_ids]; };
+  assert.deepEqual(kindOf(), ["filters", null]);
+  await startSearch(context, "group-a", { maxCostUsd: 1 });
+  const before = await basis();
+
+  const proposal = saveProposal(store, "group-a", example("proposal"));
+  assert.equal(await basis(), before, "a proposal is no filter");
+  const edited = searchFilters({ limit: 10 });
+  assert.throws(() => saveProposedFilters(store, root, "group-a", edited, "2026-12-01T00:00:00.000Z"), /replaced by a newer one\. Nothing was saved/);
+  assert.throws(() => saveProposedFilters(store, root, "group-a", { ...edited, limit: 0 }, proposal.proposed_at), /limit/);
+  assert.deepEqual([kindOf(), getProposal(store, "group-a")], [["filters", null], proposal], "all or nothing");
+  assert.deepEqual(saveProposedFilters(store, root, "group-a", edited, proposal.proposed_at), edited);
+  assert.deepEqual([kindOf(), getProposal(store, "group-a"), getFilters(store, root, "group-a")], [["examples", proposal.examples.map(({ vacancy_id }) => vacancy_id)], null, edited]);
+  assert.throws(() => saveProposedFilters(store, root, "group-a", edited, proposal.proposed_at), /saved or discarded already/);
+
+  assert.equal(await basis(), before, "the price is for the filters, wherever they come from");
+  assert.equal((await startSearch(context, "group-a", { maxCostUsd: 1, basis: { paid: before } }))[0]!.outcome, "succeeded");
+  assert.notEqual(paid.asked[1]!.since, null, "the repeat builds on the run before");
+  saveFilters(store, root, "group-a", edited);
+  assert.deepEqual(kindOf(), ["filters", null]);
 });

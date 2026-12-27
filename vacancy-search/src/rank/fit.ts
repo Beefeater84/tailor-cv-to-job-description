@@ -9,6 +9,7 @@ import type { TitleMatch } from "./profession.ts";
 import type { AskedSkill, NamedIn, OwnSkill } from "./skills.ts";
 import type { Strength } from "./strength.ts";
 import type { KnownSkill } from "./vocabulary.ts";
+import { GENERAL_WEIGHT, placeWeight, tagFactor } from "./weight.ts";
 
 export interface FitSkill {
   name: string;
@@ -72,11 +73,6 @@ export const bandOfShare = (share: number): FitBand => (share >= GOOD_SHARE ? "g
 /** With fewer recognised skills the share says nothing. */
 const ENOUGH_SKILLS = 3;
 
-const PLACE_WEIGHT: Record<NamedIn, number> = { title: 3, text: 1, tags: 0.5 };
-/** In the text. A skill in the title keeps the weight of the title. */
-const STRENGTH_WEIGHT: Record<FitSkill["strength"], number> = { must_have: 2, required: 1.25, mentioned: 1, nice_to_have: 0.5, alternative: 0.25 };
-const GENERAL_WEIGHT = 0.3;
-const TAGS_LIMIT = 0.5;
 const STATE_WEIGHT = { backed: 1, named: 0.75, implied: 0.7, not_in_profile: 0 };
 /** It follows from a skill that itself is only named. */
 const IMPLIED_BY_NAMED = 0.5;
@@ -102,16 +98,12 @@ function weigh(asked: AskedSkill[], states: Map<KnownSkill, OwnSkill>): { skills
       fit: { name: skill.name, state, through: own?.through ?? null, named_in, strength, is_general: skill.general } satisfies FitSkill,
       // A general one can only help: known in any way, it counts in full.
       value: skill.general && own ? 1 : own?.state === "implied" && !own.isBacked ? IMPLIED_BY_NAMED : STATE_WEIGHT[state],
-      weight: !skill.general ? (named_in === "text" ? STRENGTH_WEIGHT[strength] : PLACE_WEIGHT[named_in]) : state === "not_in_profile" ? 0 : GENERAL_WEIGHT,
+      weight: !skill.general ? placeWeight(named_in, strength) : state === "not_in_profile" ? 0 : GENERAL_WEIGHT,
     };
   });
-  const sum = (entries: typeof weighed): number => entries.reduce((total, { weight }) => total + weight, 0);
-  const own = sum(weighed.filter(({ fit }) => fit.named_in !== "tags"));
-  const tags = sum(weighed.filter(({ fit }) => fit.named_in === "tags"));
-  // Some sources add thirty tags to a text with three skills. All tags together weigh at most half of the text.
-  const factor = own > 0 && tags > own * TAGS_LIMIT ? (own * TAGS_LIMIT) / tags : 1;
+  const factor = tagFactor(weighed.map(({ fit: { named_in }, weight }) => ({ named_in, weight })));
   for (const entry of weighed) if (entry.fit.named_in === "tags") entry.weight *= factor;
-  const weight = sum(weighed);
+  const weight = weighed.reduce((total, entry) => total + entry.weight, 0);
   const covered = weighed.reduce((total, entry) => total + entry.weight * entry.value, 0);
   return { skills: weighed.sort((a, b) => b.weight - a.weight).map(({ fit }) => fit), share: weight > 0 ? covered / weight : 0, weight };
 }

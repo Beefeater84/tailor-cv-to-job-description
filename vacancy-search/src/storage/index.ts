@@ -6,6 +6,7 @@ export { findPostingOwner, findSameName, getFoundVacancy, listCompanyVacancies, 
 export type { SavedFoundVacancy } from "./found.ts";
 export { addToGroup, countAddedByRun, findByAddress, getGroupInstance, getGroupSearch, isAddedByRun, isInGroup, listGroupFound, removeGroup, removeGroupSource, saveFoundToGroup, saveGroupSource, setGroupInstance, setMark } from "./groups.ts";
 export type { MarkedVacancy, SavedToGroup } from "./groups.ts";
+export { getProposal, removeProposal, saveProposal } from "./proposals.ts";
 export { addRun, getRun, listRuns, updateRun } from "./runs.ts";
 export { checkGroupId } from "./ids.ts";
 export { WORKER_SILENT_MS, getRunWork, hasWorker, keepRuns, listRunWork, releaseRun, saveRunWork, takeRun } from "./run-work.ts";

@@ -12,7 +12,7 @@ const estimate = (change: Partial<EstimateView> = {}): EstimateView => ({
   country: { suits: "yes", asked: ["PT"] }, work_format: null, language: { suits: "yes", asked: "en", level: "C1" }, years: { asked: null, own: 7 }, ...change,
 });
 const assessment = (change: Partial<AssessmentView> = {}): AssessmentView => ({ fit: "good", reason: "Leads React work.", covered: null, missing: null, restrictions: null, assessed_at: "2026-12-27T10:00:00.000Z", outdated: null, ...change });
-const ranked = (id: string, change: Partial<RankedView> = {}): RankedView => ({ id, band: "good", estimate: estimate(), assessment: null, ...change });
+const ranked = (id: string, change: Partial<RankedView> = {}): RankedView => ({ id, band: "good", estimate: estimate(), assessment: null, similarity: null, same_as: null, ...change });
 const row = (change: Partial<EstimateView>) => rowWords(ranked("a", { estimate: estimate(change) }));
 
 test("an estimate gives its facts", () => {
@@ -59,16 +59,16 @@ test("an opened vacancy", () => {
 });
 
 const market = { vacancies: 12, without_skills: 1, skills: null };
-const ranking = (change: Partial<RankingView> = {}): RankingView => ({ profile: "ready", problem: null, vacancies: [ranked("a"), ranked("b")], to_read: 2, poor_left_out: 0, market, ...change });
+const ranking = (change: Partial<RankingView> = {}): RankingView => ({ profile: "ready", problem: null, vacancies: [ranked("a"), ranked("b")], by_similarity: null, examples: [], to_read: 2, poor_left_out: 0, market, ...change });
 
 test("the reading is offered, followed, and always ends", () => {
   const since = "2026-12-27T09:00:00.000Z";
   const at = (ms: number): Date => new Date(Date.parse(since) + ms);
-  const none = { started: null, now: 0 };
+  const none = { started: null, now: 0, touched_at: null };
   const idle = readingWords(ranking({ to_read: 20 }), none, at(0));
   assert.deepEqual([idle.button, idle.state], ["Read the best 20 with Claude Code", "idle"]);
   assert.match(idle.note, /opens in its own window and uses your Claude subscription.* 20 vacancies/);
-  const reading = { started: { since, wanted: 2 }, now: 0 };
+  const reading = { started: { since, wanted: 2 }, now: 0, touched_at: null };
   const start = readingWords(ranking(), reading, at(1000));
   assert.deepEqual([start.state, start.button], ["going", null]);
   assert.match(start.status, /0 of 2 read/);
@@ -81,17 +81,25 @@ test("the reading is offered, followed, and always ends", () => {
   assert.deepEqual([done.state, done.button], ["done", null]);
   for (const profile of ["missing", "broken"] as const) assert.deepEqual([readingWords(ranking({ profile }), reading, at(0)).button, readingWords(ranking({ profile }), reading, at(0)).state], [null, "idle"]);
   assert.match(readingWords(ranking({ to_read: 0, poor_left_out: 3 }), none, at(0)).note, /except 3 vacancies/);
-  const elsewhere = readingWords(ranking(), { started: null, now: 5 }, at(0));
+  const elsewhere = readingWords(ranking(), { started: null, now: 5, touched_at: since }, at(0));
   assert.deepEqual([elsewhere.state, elsewhere.button, /5 vacancies/.test(elsewhere.status)], ["going", null, true], "started in another way");
+  const abandoned = { started: null, now: 5, touched_at: since };
+  const late = readingWords(ranking(), abandoned, at(SILENT_MS + 1));
+  assert.deepEqual([late.state, late.canClose, late.button !== null], ["silent", true, true], "an open folder alone is no sign of life");
+  assert.equal(readingWords(ranking(), { ...reading, now: 5, touched_at: at(60_000).toISOString() }, at(SILENT_MS + 1)).state, "going");
 });
 
 test("two rankings look the same when the known vacancies do", () => {
   const known = new Set(["a", "b"]);
   const before = ranking();
-  assert.ok(isSameFor(before, ranking({ vacancies: [ranked("a"), ranked("c"), ranked("b")], market: { ...market, vacancies: 13 } }), known));
-  assert.ok(!isSameFor(before, ranking({ vacancies: [ranked("b"), ranked("a")] }), known));
-  assert.ok(!isSameFor(before, ranking({ vacancies: [ranked("a", { assessment: assessment() }), ranked("b")] }), known));
-  assert.ok(!isSameFor(null, before, known));
+  assert.ok(isSameFor(before, ranking({ vacancies: [ranked("a"), ranked("c"), ranked("b")], market: { ...market, vacancies: 13 } }), known, false));
+  assert.ok(!isSameFor(before, ranking({ vacancies: [ranked("b"), ranked("a")] }), known, false));
+  assert.ok(!isSameFor(before, ranking({ vacancies: [ranked("a", { assessment: assessment() }), ranked("b")] }), known, false));
+  assert.ok(!isSameFor(null, before, known, false));
+  const similarity = { band: "similar" as const, example: "x", shared_skills: ["MCP"], title: "same" as const, seniority: "same" as const, work_format: "unknown" as const };
+  const taken = ranking({ vacancies: [ranked("a", { similarity }), ranked("b")], by_similarity: ["a", "b"] });
+  assert.deepEqual([isSameFor(before, taken, known, false), isSameFor(before, taken, known, true)], [true, false], "what is similar counts only where it is shown");
+  assert.ok(!isSameFor(taken, { ...taken, by_similarity: ["b", "a"] }, known, true));
 });
 
 test("the market map", () => {

@@ -25,6 +25,11 @@ export interface NamedSkills {
   others: KnownSkill[];
 }
 
+/** What skills are read from. */
+export interface SkillText extends Pick<FoundVacancy, "title" | "description" | "skills"> {
+  company: Pick<FoundVacancy["company"], "name">;
+}
+
 interface Hit {
   phrase: Phrase;
   start: number;
@@ -365,7 +370,7 @@ export function candidateSkills(vocabulary: Vocabulary, skills: CandidateSkill[]
 }
 
 /** The skills that the tags of a vacancy name, each in one spelling. One that is not known joins the vocabulary, unless its words say nothing. */
-export function tagSkills(vocabulary: Vocabulary, { skills }: FoundVacancy): Set<KnownSkill> {
+export function tagSkills(vocabulary: Vocabulary, { skills }: SkillText): Set<KnownSkill> {
   const named = (tag: string): KnownSkill[] => {
     const known = knownIn(vocabulary, tag);
     return known.length > 0 || isGenericName(tag) ? known : addedSkill(vocabulary, tag, "tag");
@@ -390,7 +395,7 @@ function ownProduct(vocabulary: Vocabulary, companyName: string): KnownSkill | n
 }
 
 /** The skills of a vacancy, each once. `tags`: those of its tags, from `tagSkills`. */
-export function askedSkills(vocabulary: Vocabulary, vacancy: FoundVacancy, tags: Set<KnownSkill>): NamedSkills {
+export function askedSkills(vocabulary: Vocabulary, vacancy: SkillText, tags: Set<KnownSkill>): NamedSkills {
   const isKnown: IsKnown = (skill) => tags.has(skill);
   const title = skillsIn(vacancy.title.slice(0, LONGEST_NAME), vocabulary, isKnown, true);
   const text = skillsIn(vacancy.description, vocabulary, isKnown);

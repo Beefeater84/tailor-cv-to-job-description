@@ -14,6 +14,7 @@ An AI agent that helps tailor a CV to a job opening. It runs in [Claude Code](ht
 - **Check the written CV automatically.** Every line is compared with your facts and the writing rules, weak lines are rewritten, the signs of AI writing are taken out, and you get a score to compare versions, with the questions that are left. A CV that says more than your facts is not printed. See [`tailor-cv/README.md`](tailor-cv/README.md#checking-a-cv).
 - **Work in the browser.** `npm run ui` in `app/` opens a local page: make groups, search for vacancies, see which ones fit you best and which skills they ask for, take the ones you like, and see the CVs. A button there starts Claude Code for a group. See [`app/README.md`](app/README.md).
 - **Search for vacancies.** Set filters for a group (titles, countries, work format and more), and the search collects vacancies from the public job boards of companies for free, and from LinkedIn through the paid service Apify. A paid search shows its maximum cost and starts only when you accept it. The easiest way is the page in the browser ([`app/README.md`](app/README.md)); commands work too, see [`vacancy-search/README.md`](vacancy-search/README.md).
+- **Find similar vacancies.** Put one to five vacancies you like into a group, and Claude Code proposes filters to find more like them. You check and save them. After the search, the most similar vacancies come first. See [`app/README.md`](app/README.md#find-similar-vacancies).
 
 Not yet: the cover letter.
 

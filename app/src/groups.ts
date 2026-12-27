@@ -40,6 +40,7 @@ export function groupRoutes({ root, open = openTerminal }: GroupOptions, reading
     asset("/assets/groups.css", "groups.css"),
     asset("/assets/groups.js", "groups.js"),
     asset("/assets/groups-dom.js", "groups-dom.js"),
+    asset("/assets/group-view.js", "group-view.js"),
     { method: "GET", path: "/api/vacancies", handle: (response) => sendJson(response, 200, vacancyEntries(root)) },
     { method: "GET", path: "/api/groups", handle: (response) => sendJson(response, 200, { root, groups: groupEntries(root) }) },
     { method: "GET", path: "/api/groups/:id", handle: (response, { params: { id = "" } }) => sendJson(response, 200, groupView(root, id)) },
@@ -65,14 +66,8 @@ export function groupRoutes({ root, open = openTerminal }: GroupOptions, reading
       const launch = rankingLaunch(root, id);
       if (!readProfile(root)) throw new HttpError(409, "There is no profile yet. Read your CV into the profile first");
       if (typeof wanted !== "number" || !Number.isInteger(wanted) || wanted < 0) throw new HttpError(400, `"wanted" must be a whole number`);
-      readings.start(id, wanted, after);
-      try {
-        return { opened: await open(root, launch), command: launch.command };
-      } catch (error) {
-        readings.forget(id);
-        throw error;
-      }
+      return readings.open(id, wanted, after, async () => ({ opened: await open(root, launch), command: launch.command }));
     }),
-    groupChange("assess/closed", (id) => readings.forget(id)),
+    groupChange("assess/closed", (id) => readings.close(id)),
   ];
 }

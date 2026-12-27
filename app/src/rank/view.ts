@@ -1,12 +1,13 @@
 // The ranking of a group as the page shows it: facts only, the page has the words. One answer has all vacancies, so that
 // their order, their labels and what an opened one says always fit together.
 import type { Assessment, FitBand, Range, WorkFormat } from "../../../vacancy-search/src/contract/index.ts";
-import { bandOf, bandOfShare, inFinalOrder, rankGroup } from "../../../vacancy-search/src/rank/index.ts";
-import type { AssessmentChanges, FitSkill, Lowering, MarketMap, QuickFit, RankedGroupVacancy, Suits, TitleMatch } from "../../../vacancy-search/src/rank/index.ts";
+import { bandOf, bandOfShare, inFinalOrder, inSimilarOrder, rankGroup } from "../../../vacancy-search/src/rank/index.ts";
+import type { AssessmentChanges, ComparedExample, FitSkill, Lowering, MarketMap, QuickFit, RankedGroupVacancy, Similarity, Suits, TitleMatch } from "../../../vacancy-search/src/rank/index.ts";
 import type { Store } from "../../../vacancy-search/src/storage/index.ts";
+import { readExamples } from "../similar/examples.ts";
+import { closeWork, openWork, touchedAt } from "../steps/open.ts";
 import { readCandidate, refNames } from "./candidate.ts";
 import type { GroupCandidate } from "./candidate.ts";
-import { openReadings } from "./open.ts";
 import { DEFAULT_TOTAL, openToRead } from "./step.ts";
 
 /** What code has compared, without reading the text. */
@@ -44,6 +45,10 @@ export interface RankedView {
   band: FitBand | null;
   estimate: EstimateView | null;
   assessment: AssessmentView | null;
+  /** To the closest vacancy of the group; null when the group has none, and for one that is in the group itself. It says nothing about the fit. */
+  similarity: Omit<Similarity, "score"> | null;
+  /** The vacancy of the group that this one is. */
+  same_as: string | null;
 }
 
 export interface RankingView {
@@ -52,6 +57,10 @@ export interface RankingView {
   problem: string | null;
   /** In the final order; without a profile, in the order of the found list. */
   vacancies: RankedView[];
+  /** The ids, the most similar to the vacancies of the group first; null when there is nothing to compare with. */
+  by_similarity: string[] | null;
+  /** The vacancies of the group that can be read. */
+  examples: ComparedExample[];
   /** Without those being read now: how many the button would have read, and how many it leaves out as poor by the estimate. */
   to_read: number;
   poor_left_out: number;
@@ -91,6 +100,15 @@ function assessmentView({ fit, reason, covered, missing, restrictions, assessed_
   };
 }
 
+/** Which found vacancies of a group are being read now, and since when. */
+export const openReadings = (root: string, groupId: string, now = new Date()): { ids: string[]; since: string | null } => openWork(root, "assessment", groupId, now);
+
+/** The last sign of life of the windows that read them; null when none is open. */
+export const readingTouchedAt = (root: string, groupId: string, now = new Date()): string | null => touchedAt(root, "assessment", groupId, now);
+
+/** The user says that the window is closed: its vacancies can be read again at once. */
+export const closeReadings = (store: Store, root: string, groupId: string): number => closeWork(store, root, "assessment", groupId);
+
 export function rankingView(store: Store, root: string, groupId: string): RankingView {
   let candidate: GroupCandidate | null = null;
   let problem: string | null = null;
@@ -99,21 +117,30 @@ export function rankingView(store: Store, root: string, groupId: string): Rankin
   } catch (error) {
     problem = (error as Error).message;
   }
-  const { vacancies: ranked, market } = rankGroup(store, root, groupId, candidate);
+  const { vacancies: ranked, market, examples } = rankGroup(store, root, groupId, candidate, readExamples(store, root, groupId).examples);
   const names = candidate ? refNames(candidate.brief) : new Map<string, string>();
   const beingRead = new Set(openReadings(root, groupId).ids);
   const free = ranked.filter(({ found_vacancy_id }) => !beingRead.has(found_vacancy_id));
   const { readable, poorLeftOut } = candidate ? openToRead(free, { ids: null, poor: false }) : { readable: [], poorLeftOut: 0 };
+  const similarityOf = ({ similarity }: RankedGroupVacancy): RankedView["similarity"] => {
+    if (!similarity) return null;
+    const { band, example, shared_skills, title, seniority, work_format } = similarity;
+    return { band, example, shared_skills, title, seniority, work_format };
+  };
   const viewOf = (entry: RankedGroupVacancy): RankedView => ({
     id: entry.found_vacancy_id,
     band: bandOf(entry),
     estimate: entry.fit && estimateView(entry.fit, (candidate?.summary.skills ?? null) !== null),
     assessment: entry.assessment && assessmentView(entry.assessment, entry.outdated, names),
+    similarity: similarityOf(entry),
+    same_as: entry.same_as,
   });
   return {
     profile: candidate ? "ready" : problem === null ? "missing" : "broken",
     problem,
     vacancies: inFinalOrder(ranked).map(viewOf),
+    by_similarity: examples.some(({ is_comparable }) => is_comparable) ? inSimilarOrder(ranked).map(({ found_vacancy_id }) => found_vacancy_id) : null,
+    examples,
     to_read: Math.min(readable.length, DEFAULT_TOTAL),
     poor_left_out: poorLeftOut,
     market,

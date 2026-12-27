@@ -155,6 +155,10 @@ export function formOf(filters) {
   };
 }
 
+const MAX_ROWS = 12;
+/** The rows of a list field: all its lines are seen, to a limit. @param {string} text @param {number} least */
+export const rowsFor = (text, least) => Math.min(MAX_ROWS, Math.max(least, text.trimEnd().split("\n").length));
+
 /** @param {number} count @param {string} one @param {string} [many] */
 export const counted = (count, one, many = `${one}s`) => `${count.toLocaleString("en")} ${count === 1 ? one : many}`;
 
@@ -171,6 +175,17 @@ const short = (list) => `${list.slice(0, 3).map(typedEntry).join(", ")}${list.le
 function countriesText(codes, known) {
   if (codes.length === EU.length && EU.every((code) => codes.includes(code))) return "EU";
   return codes.length > 3 ? `${codes.length} countries` : codes.map((code) => known.find((country) => country.code === code)?.name ?? code).join(", ");
+}
+
+/** @param {string[]} formats */
+const formatsText = (formats) => formats.map((format) => formatWord(/** @type {WorkFormat} */ (format))).join(", ");
+
+/** The whole value of one filter that can be proposed, in words. @param {SearchFilters} filters @param {"titles_include" | "titles_exclude" | "countries" | "work_formats" | "company_size" | "years_of_experience" | "languages"} name @param {Named[]} countries */
+export function filterText(filters, name, countries) {
+  if (name === "company_size" || name === "years_of_experience") return filters[name] ? between(filters[name], name === "company_size" ? "employees" : "years") : "";
+  const list = filters[name] ?? [];
+  if (name === "countries") return countriesText(list, countries);
+  return name === "work_formats" ? formatsText(list) : name === "languages" ? list.map(languageName).join(", ") : list.map(typedEntry).join(", ");
 }
 
 /** The filters in one line. @param {SearchFilters} filters @param {Named[]} countries */

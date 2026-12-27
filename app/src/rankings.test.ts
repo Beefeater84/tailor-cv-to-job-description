@@ -1,6 +1,6 @@
 // The ranking of a group over HTTP. All data is invented.
 // Cases: the view with and without a profile, and with a broken one; the version the page polls changes with the
-// profile, an assessment, a hidden and a changed vacancy, and not with a taken one or by itself; an equal version makes
+// profile, an assessment, a hidden, a changed and a taken vacancy, and not by itself; an equal version makes
 // nothing again; an unknown group; what the model covered is named by the profile; a ranking that does not end, runs out of
 // memory or dies stops neither the other groups nor the server, and is made again only for a new version or by hand;
 // a reading that was started is known in every tab; what is being read now is not offered again.
@@ -85,7 +85,7 @@ test("a change of the profile, a reading or a vacancy gives a new ranking", asyn
   change((store) => saveFoundToGroup(store, GROUP, [{ ...acorn, description: `${TEXT} And Rust.`, last_seen_at: "2026-12-26T09:00:00.000Z" }]));
   await isNew("another text");
   await page.post(`api/groups/${GROUP}/found/take`, { ids: [acorn.id] });
-  assert.equal(await version(), versions.at(-1), "taking changes no order and no count");
+  await isNew("a taken vacancy: the others are compared with it");
   assert.equal((await fetch(`${page.url}api/groups/nobody/ranking`)).status, 404);
 });
 
@@ -190,12 +190,22 @@ test("vacancies that are being read are counted, and not offered again until the
   assert.deepEqual([await now(), (await ranking()).to_read, await version()], [0, 2, versions[0]]);
 });
 
+test("a reading whose window is closed gives its vacancies back", async (t) => {
+  const { root, page, ranking } = await setUp(t);
+  const store = openStore(root);
+  await prepareAssessment(store, root, GROUP, { total: 1, batch: 1, poor: false, ids: null }).finally(() => store.close());
+  const state = async () => (await page.get(`api/groups/${GROUP}/search`)).reading;
+  assert.deepEqual([(await state()).now, typeof (await state()).touched_at, (await ranking()).to_read], [1, "string", 0]);
+  await page.post(`api/groups/${GROUP}/assess/closed`, {});
+  assert.deepEqual([(await state()).now, (await ranking()).to_read], [0, 1]);
+});
+
 test("a reading that was started is known in every tab", async (t) => {
   let now = 0;
   const root = exampleRoot(t);
-  const page = await openPage(t, root, { readingNow: () => now });
+  const page = await openPage(t, root, { readingNow: () => ({ now, touched_at: null }) });
   const reading = async () => (await page.get(`api/groups/${GROUP}/search`)).reading;
-  assert.deepEqual(await reading(), { started: null, now: 0 });
+  assert.deepEqual(await reading(), { started: null, now: 0, touched_at: null });
   assert.equal((await page.post(`api/groups/${GROUP}/assess`, { wanted: 7, after: null })).code, 200);
   const { started } = await reading();
   assert.equal(started.wanted, 7);

@@ -4,7 +4,7 @@ import { counted, formatWord } from "./search-view.js";
 
 /** @import { FoundEntry, Mark } from "../found.ts" */
 
-/** @typedef {{ mark: Mark, query: string, sort: "fit" | "date" | "company", places?: Map<string, number> }} Choice `places`: of the vacancies by their fit; one without a place comes last. */
+/** @typedef {{ mark: Mark, query: string, sort: "fit" | "similar" | "date" | "company", places?: Map<string, number> }} Choice `places`: of the vacancies in the order by fit or by similarity; one without a place comes last. */
 
 /** @param {string} text */
 const fold = (text) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
@@ -26,7 +26,7 @@ export function chooseFound(entries, { mark, query, sort, places = new Map() }) 
       const text = fold([entry.title, entry.company, ...entry.places, entry.work_format && formatWord(entry.work_format)].join(" "));
       return words.every((word) => text.includes(word));
     })
-    .sort((a, b) => (sort === "company" ? compare(a.company, b.company) : sort === "fit" ? placeOf(a) - placeOf(b) : 0) || byDate(a, b));
+    .sort((a, b) => (sort === "company" ? compare(a.company, b.company) : sort === "fit" || sort === "similar" ? placeOf(a) - placeOf(b) : 0) || byDate(a, b));
 }
 
 /** @param {string} day `YYYY-MM-DD` @param {Date} now */

@@ -1,18 +1,12 @@
 // What code checks in the answer of the model: quotes against the vacancy, references and restrictions against the profile.
 // It cannot tell whether a judgement is right, only that something stands behind it that could show it.
-import { hasQuote, hasTerm, normalizeSpace } from "../../../tailor-cv/src/contract/index.ts";
 import type { Assessment, AssessedRestriction } from "../../../vacancy-search/src/contract/index.ts";
+import { wrongQuote } from "../steps/text.ts";
+import type { Quotable } from "../steps/text.ts";
 import { briefRefs } from "./candidate.ts";
 import type { CandidateBrief } from "./candidate.ts";
 
 export type Judgement = Pick<Assessment, "fit" | "reason" | "covered" | "missing" | "restrictions"> & { vacancy: string };
-
-/** The texts of a vacancy that can be quoted, each on its own. */
-export interface GivenVacancy {
-  vacancy: string;
-  /** The title, the places and the text. */
-  quotable: string[];
-}
 
 /** The profile has no field for a right to work or a nationality, so an answer about one is a guess, whatever kind the model calls it. */
 const RIGHT_TO_WORK =
@@ -69,38 +63,13 @@ function wrongProof(requirement: string, refs: string[], { languages }: Candidat
   return namesLanguage(requirement, (languages ?? []).filter(({ ref }) => refs.includes(ref))) ? null : "a language shows only itself: name the work that shows the requirement";
 }
 
-/** A letter or digit of a script that puts spaces between words. */
-const LETTER = /(?![\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}])[\p{L}\p{N}]/u;
-/** With fewer letters and digits a quote can stand anywhere, such as "in" or "the". */
-const ENOUGH_LETTERS = 5;
-
-function isWholeWords(text: string, quote: string): boolean {
-  const [all, part] = [normalizeSpace(text), normalizeSpace(quote)];
-  const isCut = (inside: string, outside: string): boolean => LETTER.test(inside) && LETTER.test(outside);
-  for (let at = all.indexOf(part); at >= 0; at = all.indexOf(part, at + 1)) {
-    if (!isCut(part[0]!, all[at - 1] ?? "") && !isCut(part.at(-1)!, all[at + part.length] ?? "")) return true;
-  }
-  return false;
-}
-
-/** `label`: the requirement or the condition the quote is for. */
-function wrongQuote(quote: string, label: string, { vacancy, quotable }: GivenVacancy): string | null {
-  const texts = quotable.filter((text) => hasQuote(text, quote));
-  if (texts.length === 0) return `is not word for word in the title, a place or the text of ${vacancy}`;
-  if (!texts.some((text) => isWholeWords(text, quote))) return "is cut in the middle of a word: quote whole words";
-  const isWhole = texts.some((text) => normalizeSpace(text) === normalizeSpace(quote));
-  const letters = [...quote].filter((sign) => LETTER.test(sign)).length;
-  const hasOtherScript = [...quote].some((sign) => /\p{L}/u.test(sign) && !LETTER.test(sign));
-  return isWhole || hasOtherScript || letters >= ENOUGH_LETTERS || hasTerm(label, quote) ? null : `is too short to show "${label}": quote the passage that says it`;
-}
-
 /** Every violation, so that the model can fix all of them at once. */
-export function checkJudgements(judgements: Judgement[], given: GivenVacancy[], brief: CandidateBrief): string[] {
+export function checkJudgements(judgements: Judgement[], given: Quotable[], brief: CandidateBrief): string[] {
   const refs = briefRefs(brief);
   const violations: string[] = [];
   judgements.forEach((judgement, i) => {
     const at = `/output/assessments/${i}`;
-    const vacancy = given.find((entry) => entry.vacancy === judgement.vacancy);
+    const vacancy = given.find((entry) => entry.name === judgement.vacancy);
     if (!vacancy) {
       violations.push(`${at}/vacancy: there is no "${judgement.vacancy}" in this step`);
       return;
@@ -147,6 +116,6 @@ export function checkJudgements(judgements: Judgement[], given: GivenVacancy[], 
     if (fit === "good" && covered === null) violations.push(`${at}/fit: is "good", and no requirement is covered`);
     if (fit === "poor" && missing === null && !isStopped) violations.push(`${at}/fit: is "poor", and nothing says why: name what is missing, or the restriction that stops the candidate`);
   });
-  for (const { vacancy } of given) if (!judgements.some((judgement) => judgement.vacancy === vacancy)) violations.push(`/output/assessments: "${vacancy}" is not answered`);
+  for (const { name } of given) if (!judgements.some((judgement) => judgement.vacancy === name)) violations.push(`/output/assessments: "${name}" is not answered`);
   return violations;
 }

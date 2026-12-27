@@ -1,6 +1,7 @@
 // The profession a job title names, compared with the roles the candidate looks for. Skills alone put a recruiter for
 // Python developers next to a Python developer.
-import { words } from "../contract/index.ts";
+import { titleWordsOf } from "../collect/index.ts";
+import { titleKey } from "../contract/index.ts";
 
 /** Null: the title does not say, or names a profession this file does not know. */
 type Profession = string | null;
@@ -74,10 +75,12 @@ function professionAt(parts: string[], i: number, all: string[]): Profession {
   return Object.entries(NOUNS).find(([, nouns]) => nouns.has(word))?.[0] ?? null;
 }
 
+const titleParts = (title: string): string[] => title.slice(0, LONGEST_TITLE).split(/[,|()[\]:;/\u2013\u2014]|\s-\s|\s(?:for|of|at|in|with)\s/i);
+
 /** The main word of a title is the last one of its first part: "Software Engineer, Sales Tools" is an engineer. */
 function professionOf(title: string): Profession {
   const all = titleWords(title);
-  for (const part of title.slice(0, LONGEST_TITLE).split(/[,|()[\]:;/\u2013\u2014]|\s-\s|\s(?:for|of|at|in|with)\s/i)) {
+  for (const part of titleParts(title)) {
     const parts = titleWords(part);
     for (let i = parts.length - 1; i >= 0; i--) {
       const profession = professionAt(parts, i, all);
@@ -94,12 +97,8 @@ const LONGEST_TITLE = 300;
 
 /** One way to write what titles write in several. */
 function titleWords(title: string): string[] {
-  const text = words(title.slice(0, LONGEST_TITLE))
+  const text = titleWordsOf(title.slice(0, LONGEST_TITLE))
     .join(" ")
-    .replace(/\bfront end\b/g, "frontend")
-    .replace(/\bback end\b/g, "backend")
-    .replace(/\bfull stack\b/g, "fullstack")
-    .replace(/\bdev ops\b/g, "devops")
     .replace(/\bpre sales\b/g, "presales")
     .replace(/\bmachine learning\b/g, "ml")
     .replace(/\b(?:artificial intelligence|genai|gen ai|generative ai)\b/g, "ai");
@@ -108,6 +107,14 @@ function titleWords(title: string): string[] {
 
 const LEVELS = list("junior middle mid senior sr jr lead staff principal expert intern trainee working student associate entry level i ii iii iv the a and of for in");
 const sameWord = (word: string): string => (ENGINEER.test(word) && !/^(?:devops|sre)$/.test(word) ? "engineer" : word);
+
+/** The words of a title that say what the work is. */
+function roleWords(title: string): string[] {
+  const all = titleWords(title).map(sameWord);
+  // In "Lead AI Engineer" it is a level, in "Team Lead" it is the role.
+  const isLead = !all.includes("engineer");
+  return all.filter((word) => !LEVELS.has(word) || (isLead && word === "lead"));
+}
 
 /** Professions that people move between: the skills carry over, the work differs. */
 const CLOSE: [string, string][] = [
@@ -123,6 +130,8 @@ const CLOSE: [string, string][] = [
   ["data", "business analysis"],
 ];
 
+const isClose = (one: string, other: string): boolean => CLOSE.some(([a, b]) => (a === one && b === other) || (a === other && b === one));
+
 export type TitleMatch = "wanted" | "same_field" | "close" | "other" | "unknown";
 
 /**
@@ -130,12 +139,7 @@ export type TitleMatch = "wanted" | "same_field" | "close" | "other" | "unknown"
  * same profession. close: one that people move to. other: a different profession.
  */
 export function titleMatcherFor(roles: string[] | null): (title: string) => TitleMatch {
-  const wanted = (roles ?? []).map((role) => {
-    const all = titleWords(role).map(sameWord);
-    // In "Lead AI Engineer" it is a level, in "Team Lead" it is the role.
-    const isLead = !all.includes("engineer");
-    return { profession: professionOf(role), words: all.filter((word) => !LEVELS.has(word) || (isLead && word === "lead")) };
-  });
+  const wanted = (roles ?? []).map((role) => ({ profession: professionOf(role), words: roleWords(role) }));
   const professions = new Set(wanted.flatMap(({ profession }) => profession ?? []));
   return (title) => {
     if (wanted.length === 0) return "unknown";
@@ -145,6 +149,46 @@ export function titleMatcherFor(roles: string[] | null): (title: string) => Titl
     if (isNamed) return "wanted";
     if (profession === null || professions.size === 0) return "unknown";
     if (professions.has(profession)) return "same_field";
-    return CLOSE.some(([a, b]) => (a === profession && professions.has(b)) || (b === profession && professions.has(a))) ? "close" : "other";
+    return [...professions].some((other) => isClose(profession, other)) ? "close" : "other";
   };
+}
+
+/** A title, read once and compared with many. */
+export interface ComparedTitle {
+  profession: Profession;
+  words: Set<string>;
+  /** Without the team, the place and the like: "AI Engineer" of "AI Engineer, Search | Berlin". */
+  main: string[];
+}
+
+export type TitleLikeness = "same" | "same_field" | "close" | "other" | "unknown";
+
+/** Alone they say nothing about the work. */
+const isAnyWork = (role: string[]): boolean => role.length === 0 || (role.length === 1 && role[0] === "engineer");
+
+export function comparedTitle(title: string): ComparedTitle {
+  const all = roleWords(title);
+  const main = roleWords(titleParts(title).find((part) => professionOf(part) !== null) ?? title);
+  // "Engineer, AI Platform"
+  return { profession: professionOf(title), words: new Set(all), main: isAnyWork(main) ? all : main };
+}
+
+/** How the jobs of two titles relate, whatever their level. same: one has all words of the other. The rest is as in `TitleMatch`. */
+export function titleLikeness(a: ComparedTitle, b: ComparedTitle): TitleLikeness {
+  const has = ({ words }: ComparedTitle, { main }: ComparedTitle): boolean => !isAnyWork(main) && main.every((word) => words.has(word));
+  if ((a.profession === b.profession || a.profession === null || b.profession === null) && (has(a, b) || has(b, a))) return "same";
+  if (a.profession === null || b.profession === null) return "unknown";
+  if (a.profession === b.profession) return "same_field";
+  return isClose(a.profession, b.profession) ? "close" : "other";
+}
+
+const ANY_WORK = list(
+  "engineer developer programmer entwickler entwicklerin ingenieur ingenieurin architect manager head director lead leader owner officer specialist consultant analyst expert coordinator assistant associate " +
+    "administrator designer researcher scientist software it tech technology technical ai ml data remote job",
+);
+
+/** Whether a search for this title finds nearly any vacancy: "Senior Engineer", "Manager". A mark such as "(m/w/d)" and a place at its end say nothing about the work. */
+export function isBroadTitle(title: string): boolean {
+  const role = titleWords(titleKey(title)).filter((word) => !LEVELS.has(word) || word === "lead");
+  return role.length === 0 || (role.length === 1 && ANY_WORK.has(role[0]!));
 }

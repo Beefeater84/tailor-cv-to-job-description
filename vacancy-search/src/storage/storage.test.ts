@@ -18,6 +18,7 @@
 // - removing a group removes its sources, marks and own vacancies; those of other groups stay, and its runs stay without a group;
 // - assessments: kept per group and vacancy, replaced, checked, only for a vacancy of the group, removed with the group;
 // - a database of version 5 gets the table for them and keeps its data;
+// - a proposal of filters: one per group, checked, replaced, removed with the group; a database of version 6 gets the table and keeps its data;
 // - two connections see each other's writes; a reader works during a write; a writer that waits too long gets a clear error;
 // - several processes open a new database at once and write to it; only the warning about SQLite is hidden.
 import assert from "node:assert/strict";
@@ -39,6 +40,7 @@ import {
   getFoundVacancy,
   getGroupInstance,
   getGroupSearch,
+  getProposal,
   getRun,
   isInGroup,
   listAssessments,
@@ -47,10 +49,12 @@ import {
   openStore,
   removeGroup,
   removeGroupSource,
+  removeProposal,
   saveAssessments,
   saveFoundToGroup,
   saveFoundVacancy,
   saveGroupSource,
+  saveProposal,
   setGroupInstance,
   setMark,
   storeTogether,
@@ -459,6 +463,30 @@ test("a database of version 5 is migrated and keeps its data", (t) => {
   assert.deepEqual(listAssessments(store, "group-a"), []);
   saveAssessments(store, "group-a", [{ ...example("assessment"), found_vacancy_id: vacancy.id }]);
   assert.equal(listAssessments(store, "group-a").length, 1);
+});
+
+test("a proposal of filters is kept for its group", (t) => {
+  const { root, open } = emptyRoot(t);
+  const db = new DatabaseSync(join(root, "search.sqlite"));
+  migrate(db, MIGRATIONS.slice(0, 6));
+  const source = example("group-search").sources![0]!;
+  db.prepare("INSERT INTO group_source (group_id, id, record) VALUES ('group-a', ?, ?)").run(source.id, JSON.stringify(source));
+  db.close();
+  const store = open();
+  assert.deepEqual(getGroupSearch(store, "group-a").sources, [source], "the filters of before are there");
+  assert.equal(getProposal(store, "group-a"), null);
+
+  const proposal = example("proposal");
+  saveProposal(store, "group-a", proposal);
+  assert.deepEqual([getProposal(store, "group-a"), getProposal(store, "group-b")], [proposal, null]);
+  assert.deepEqual(getGroupSearch(store, "group-a").sources, [source], "a proposal changes no filters");
+  assert.throws(() => saveProposal(store, "group-a", { ...proposal, summary: "" }), ContractError);
+  saveProposal(store, "group-a", { ...proposal, summary: "Another one." });
+  assert.equal(getProposal(store, "group-a")?.summary, "Another one.");
+  saveProposal(store, "group-b", proposal);
+  assert.deepEqual([removeProposal(store, "group-b"), removeProposal(store, "group-b")], [true, false]);
+  removeGroup(store, "group-a");
+  assert.equal(getProposal(store, "group-a"), null);
 });
 
 test("two connections work at once", (t) => {

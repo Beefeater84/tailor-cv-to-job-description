@@ -150,6 +150,9 @@ test("filters become the input of the actor", () => {
     results: 10,
     filterUse: { by_source: null, by_code: ["titles_include", "limit"], not_applied: null },
   });
+  const spelled = actorInput(request({ titles_include: ["Full-Stack Engineer, AI", "Data Engineer"], titles_exclude: ["Frontend"] }), NOW).input;
+  assert.deepEqual(spelled.titleSearch, ["Full-Stack Engineer, AI", "FullStack Engineer, AI", "Full Stack Engineer, AI", "Data Engineer"]);
+  assert.deepEqual(spelled.titleExclusionSearch, ["Frontend", "Front end", "Front-end"]);
   const period = (days: number | null, since: string | null): unknown[] => {
     const { timeRange, datePostedAfter } = actorInput({ filters: searchFilters({ posted_within_days: days }), since }, NOW).input;
     return [timeRange, datePostedAfter];

@@ -11,11 +11,13 @@ import type { QuickFit } from "./fit.ts";
 import { marketMap } from "./market.ts";
 import type { MarketMap } from "./market.ts";
 import { askedSkills, candidateSkills, tagSkills } from "./skills.ts";
-import type { NamedSkills } from "./skills.ts";
+import { compareWithExamples } from "./similar.ts";
+import type { ComparedExample, ExampleVacancy, SimilarityOfFound } from "./similar.ts";
+import type { NamedSkills, SkillText } from "./skills.ts";
 import { newVocabulary } from "./vocabulary.ts";
-import type { KnownSkill } from "./vocabulary.ts";
+import type { KnownSkill, Vocabulary } from "./vocabulary.ts";
 
-export interface RankedVacancy {
+export interface RankedVacancy extends SimilarityOfFound {
   found_vacancy_id: string;
   mark: FoundMark["mark"];
   /** An estimate by code; null without a candidate. */
@@ -26,26 +28,35 @@ export interface Ranking {
   /** All given vacancies, also the hidden ones: the best fit first, equal ones in the given order. Without a candidate, in the given order. */
   vacancies: RankedVacancy[];
   market: MarketMap;
+  examples: ComparedExample[];
 }
 
 /**
- * Ranks found vacancies. The fit of a vacancy depends only on itself and the candidate; only the market map looks at all
- * of them. Throws ContractError when the candidate summary is not valid.
+ * Ranks found vacancies. The fit of a vacancy depends only on itself and the candidate; the market map, and how much a
+ * skill counts for the similarity, look at all of them. The examples change neither fit nor map. Throws ContractError when the candidate summary is not valid.
  */
-export function rankVacancies(found: MarkedVacancy[], candidate: CandidateSummary | null): Ranking {
+export function rankVacancies(found: MarkedVacancy[], candidate: CandidateSummary | null, examples: ExampleVacancy[] = []): Ranking {
   const vocabulary = newVocabulary();
   const summary = candidate && validateCandidate(candidate);
   // The profile first: its skills keep the name that the candidate knows.
   const states = candidateSkills(vocabulary, summary?.skills ?? []);
-  // All tags before the first text, so that a skill one source names is counted in the texts of the others.
-  const tags = found.map(({ vacancy }) => orElse(() => tagSkills(vocabulary, vacancy), new Set<KnownSkill>()));
-  const named = found.map(({ vacancy }, i) => orElse(() => askedSkills(vocabulary, vacancy, tags[i]!), NOTHING));
+  const named = namedSkills(vocabulary, found.map(({ vacancy }) => vacancy));
+  // After the found ones, so that the tags of an example join no other text.
+  const ofExamples = namedSkills(vocabulary, examples.map(({ company, ...example }) => ({ ...example, company: { name: company } })));
+  const compared = compareWithExamples(found, examples, { found: named.map(({ asked }) => asked), examples: ofExamples.map(({ asked }) => asked) });
   const fit = summary && fitTo(summary, states);
-  const vacancies = found.map(({ mark: { mark }, vacancy }, i): RankedVacancy => ({ found_vacancy_id: vacancy.id, mark, fit: fit && fit(vacancy, named[i]!.asked) }));
+  const vacancies = found.map(({ mark: { mark }, vacancy }, i): RankedVacancy => ({ found_vacancy_id: vacancy.id, mark, fit: fit && fit(vacancy, named[i]!.asked), ...compared.found[i]! }));
   return {
     vacancies: fit ? vacancies.sort((a, b) => byFit(a.fit!, b.fit!)) : vacancies,
     market: marketMap(named.filter((_, i) => found[i]!.mark.mark !== "hidden"), states),
+    examples: compared.examples,
   };
+}
+
+/** The skills of each vacancy. All tags are read before the first text, so that a skill one source names is counted in the texts of the others. */
+function namedSkills(vocabulary: Vocabulary, vacancies: SkillText[]): NamedSkills[] {
+  const tags = vacancies.map((vacancy) => orElse(() => tagSkills(vocabulary, vacancy), new Set<KnownSkill>()));
+  return vacancies.map((vacancy, i) => orElse(() => askedSkills(vocabulary, vacancy, tags[i]!), NOTHING));
 }
 
 const NOTHING: NamedSkills = { asked: [], others: [] };
@@ -70,6 +81,7 @@ export interface GroupRanking {
   /** In the order of `rankVacancies`: assessments do not change it. `inFinalOrder` takes them into account. */
   vacancies: RankedGroupVacancy[];
   market: MarketMap;
+  examples: ComparedExample[];
 }
 
 /** The candidate of now. */
@@ -79,10 +91,10 @@ export interface RankingCandidate {
   sha256: string;
 }
 
-/** The found list of a group with its ranking, its market map and what a model said about its vacancies. */
-export function rankGroup(store: Store, root: string, groupId: string, candidate: RankingCandidate | null): GroupRanking {
+/** The found list of a group with its ranking, its market map, what a model said about its vacancies, and how similar they are to the examples. */
+export function rankGroup(store: Store, root: string, groupId: string, candidate: RankingCandidate | null, examples: ExampleVacancy[] = []): GroupRanking {
   const found = listFound(store, root, groupId);
-  const { vacancies, market } = rankVacancies(found, candidate?.summary ?? null);
+  const { vacancies, market, examples: compared } = rankVacancies(found, candidate?.summary ?? null, examples);
   const assessments = new Map(listAssessments(store, groupId).map((assessment) => [assessment.found_vacancy_id, assessment]));
   const texts = new Map(found.map(({ vacancy }) => [vacancy.id, vacancy]));
   return {
@@ -91,5 +103,6 @@ export function rankGroup(store: Store, root: string, groupId: string, candidate
       return { ...ranked, assessment, outdated: assessment && changesSince(assessment, texts.get(ranked.found_vacancy_id)!, candidate?.sha256 ?? null) };
     }),
     market,
+    examples: compared,
   };
 }

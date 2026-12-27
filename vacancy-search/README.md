@@ -112,7 +112,7 @@ Not every source can apply every filter. `search:cost` and `search:runs` name th
 ## Paid runs
 
 - The maximum is known before the start, and Apify gets it as a hard limit. A run that does not fit into the rest of the monthly budget at Apify is not started.
-- When the last succeeded run had the same filters, was not cut by the limit and lost few records, the next one asks only for newer postings. `--full` asks for all again.
+- When the last succeeded run had the same filters, was not cut by the limit and lost few records, the next one asks only for newer postings. `--full` asks for all again. Use `--full` once for a saved search with a title such as "Full Stack Engineer" that ran before all spellings of it were searched ("Fullstack", "Full-Stack"): older postings with another spelling are missing otherwise.
 - A run that was stopped is continued without paying again: `npm run search:continue -- <run-id>`.
 - A new paid run is refused while the last one has results that were paid for and not read. It is also refused when the last start got no answer, because that run may be going on at Apify: look at the runs in the Apify console first. `--leave-unfinished` starts a new one anyway.
 - When one company fills much of the results under different titles, the run says so. Add its name to `companies_exclude` in the filters to leave it out next time.
@@ -147,7 +147,7 @@ Ctrl+C stops a search. What was found stays, and the runs can be continued. Pres
 
 ## How a search works
 
-1. A group of vacancies gets sources: filters that the candidate set, or filters derived from example vacancies.
+1. A group of vacancies gets sources: filters that the candidate set, or filters that were proposed from the vacancies of the group and that the candidate saved.
 2. A search run asks one job source with these filters. It records what was asked, what came back and what it cost.
 3. The results go to the found list of the group, not into the group. Each one has a mark: `new`, `hidden` or `taken`.
 4. The candidate takes the vacancies they want. Only then is a vacancy added to the group and written to `data/vacancies/`.
@@ -164,7 +164,7 @@ The same role in several cities is one found vacancy with several postings. So i
 | `src/sources/` | The sources |
 | `src/run/` | Starting, following and continuing runs |
 | `src/commands/`, `src/cli.ts` | The commands |
-| `src/rank/` | The ranking of found vacancies by code, the market map, and the list of skills it knows |
+| `src/rank/` | The ranking of found vacancies by code, how similar they are to the vacancies of the group, the market map, and the list of skills it knows |
 | `src/storage/` | The SQLite database |
 
 ### The list of skills
@@ -192,11 +192,17 @@ Names directly after a sign such as "backed by", "customers include" or "CEO of"
 
 A text can be hostile or broken: every new pattern has to pass the test with texts of 200,000 characters.
 
+### How similar vacancies are found
+
+`src/rank/similar.ts` compares each found vacancy with each vacancy of the group, and the closest one counts. It looks at the skills both texts name, then at the title, the level and the work format. A skill that few found vacancies name counts more. Its numbers are in `RULES` at the top of the file. With too few known skills the answer is `unknown`. A found vacancy that is a vacancy of the group itself is not compared, it gets `same_as`. When the texts leave a doubt, the two count as different openings.
+
+The filters that the connected agent proposes are stored here too, one proposal for each group. The step that makes them is in `app/src/similar/`, see [`app/README.md`](../app/README.md#find-similar-vacancies).
+
 ## Storage
 
 Search data is in `data/search.sqlite`, at the root of the repository. `data/` is personal data and is not committed. Set `TAILOR_CV_DATA` to use another folder.
 
-- The database keeps group sources with their filters, search runs, found vacancies, marks and the assessments of a model.
+- The database keeps group sources with their filters, search runs, found vacancies, marks, the assessments of a model and the filters it has proposed.
 - The profile, the vacancies, the groups and the CVs stay files in `data/`. What is in a group is said only by its `group.json`: the mark `taken` counts only while the vacancy is there.
 - The data belongs to one group, known by its id and the `created_at` of its `group.json`. When a group is deleted and another one gets its id, the data of the first one is removed at the next use. Its runs stay without a group.
 - Only `src/storage/` uses SQL. Other code calls the functions of `src/storage/index.ts`.
@@ -207,7 +213,7 @@ Search data is in `data/search.sqlite`, at the root of the repository. `data/` i
 
 SQLite comes from `node:sqlite`, which is built into Node 24 and still experimental there.
 
-Why it is made this way: [storage and contracts](../specs/decisions/75-vacancy-search-storage-and-contracts.md); [sources, cost and duplicates](../specs/decisions/76-collection-sources-cost-and-duplicates.md); [ranking and market map](../specs/decisions/78-ranking-and-market-map.md).
+Why it is made this way: [storage and contracts](../specs/decisions/75-vacancy-search-storage-and-contracts.md); [sources, cost and duplicates](../specs/decisions/76-collection-sources-cost-and-duplicates.md); [ranking and market map](../specs/decisions/78-ranking-and-market-map.md); [look-alike search](../specs/decisions/79-look-alike-search.md).
 
 ## Checks
 

@@ -4,8 +4,9 @@ import { byId, el, externalLink, keepFocus, reconcile, setText } from "./dom.js"
 import { act, ask, busy, chosen, field, keyed, messageOf, say } from "./groups-dom.js";
 import { chooseFound, factsOf, textBlocks, yearsText } from "./found-view.js";
 import { drawMarket, drawReading, fitBox, fitLine } from "./rank-panel.js";
-import { failureWords, isSameFor } from "./rank-view.js";
+import { failureWords, isSameFor, withoutSimilarity } from "./rank-view.js";
 import { counted, isGoing, languageName, sourceLabel } from "./search-view.js";
+import { knowExamples, similarBox, similarLine } from "./similar-panel.js";
 
 /** @import { FoundDetails, FoundEntry, Mark, Taken } from "../found.ts" */
 /** @import { RankedView, RankingView } from "../rank/index.ts" */
@@ -35,13 +36,25 @@ let isRanking = false;
 /** It failed or takes long: new vacancies come into the list without a place. */
 let hasNoRanking = false;
 /** @type {ReadingState} */
-let reading = { started: null, now: 0 };
+let reading = { started: null, now: 0, touched_at: null };
 /** The first ranking takes so long that the list is shown without it. */
 const PATIENCE_MS = 5000;
 /** The server stops a ranking before that. */
 const RANKING_MS = 90_000;
-/** The order the user wants. Without a profile the list is by date all the same. @type {"fit" | "date" | "company"} */
-let sort = "fit";
+/** @typedef {"fit" | "similar" | "date" | "company"} Sort */
+/** The order the user has chosen; null for the one that suits. @type {Sort | null} */
+let wanted = null;
+/** The filters came from the vacancies of the group, so the most similar ones are wanted first. `isFromExamplesNow` is newer while somebody works in the list. */
+let isFromExamples = false;
+let isFromExamplesNow = false;
+/** The places by similarity; null when there is nothing to compare with. @type {Map<string, number> | null} */
+let similarPlaces = null;
+const wantedSort = () => wanted ?? (isFromExamples ? "similar" : "fit");
+/** The order there is: without a profile no fit is known, without vacancies in the group nothing is similar. @returns {Sort} */
+function sortNow() {
+  const sort = wantedSort() === "similar" && !similarPlaces ? "fit" : wantedSort();
+  return sort === "fit" && ranking?.profile !== "ready" ? "date" : sort;
+}
 /** @type {Mark} */
 let mark = "new";
 let shown = PAGE;
@@ -144,7 +157,7 @@ function drawText(row, id) {
   box.hidden = !isOpen;
   const details = texts.get(id);
   if (!isOpen) box.replaceChildren();
-  else if (details) box.replaceChildren(...[fitBox(ranked.get(id)), ...detailsPart(details)].filter((part) => part !== null));
+  else if (details) box.replaceChildren(...[fitBox(ranked.get(id)), similarBox(ranked.get(id), ranking?.examples ?? []), ...detailsPart(details)].filter((part) => part !== null));
   else box.replaceChildren(el("p", "note", "Loading…"));
 }
 
@@ -162,14 +175,18 @@ function createRow({ id }) {
 /** @param {HTMLElement} row @param {FoundEntry} entry */
 function updateRow(row, entry) {
   const fit = ranked.get(entry.id);
-  const state = JSON.stringify([entry, fit]);
+  const bySimilarity = sortNow() === "similar";
+  // One that was taken is in the group itself.
+  const similar = bySimilarity && entry.mark !== "taken" ? similarLine(fit, ranking?.examples ?? []) : null;
+  // In the other orders a new similarity alone changes nothing here: an open text would move. It is shown when it is opened again.
+  const state = JSON.stringify([entry, fit && (bySimilarity ? fit : withoutSimilarity(fit)), similar?.textContent]);
   if (row.dataset.state === state) return;
   row.dataset.state = state;
   const [main, actions] = /** @type {HTMLElement[]} */ ([...row.children]);
   const facts = factsOf(entry, new Date());
   const link = externalLink(entry.title, entry.url);
   link.classList.add("found-title");
-  main?.replaceChildren(link, el("p", "note", el("span", "company", entry.company), ...facts.map((fact) => ` · ${fact}`)), ...[fitLine(fit)].filter((line) => line !== null));
+  main?.replaceChildren(link, el("p", "note", el("span", "company", entry.company), ...facts.map((fact) => ` · ${fact}`)), ...[fitLine(fit), similar].filter((line) => line !== null));
   main?.querySelector("p")?.setAttribute("title", entry.places.join("; "));
   const read = /** @type {HTMLElement} */ (row.querySelector(".read"));
   read.setAttribute("aria-label", `Read the text: ${nameOf(entry)}`);
@@ -199,7 +216,7 @@ function waiting() {
 const isTouched = () => list.contains(document.activeElement) || list.matches(":hover");
 
 /** Makes a change above the list. The rows somebody has under the pointer or the focus stay where they are on the screen. @param {() => void} change */
-function holdPlace(change) {
+export function holdPlace(change) {
   const before = isTouched() ? list.getBoundingClientRect().top : null;
   change();
   if (before !== null) window.scrollBy({ top: list.getBoundingClientRect().top - before, behavior: "instant" });
@@ -216,9 +233,11 @@ function draw() {
   const query = field("found-query").value;
   const known = entries.filter((entry) => entry.mark !== "new" || seen.has(entry.id));
   const isRanked = ranking?.profile === "ready";
-  const chosenEntries = chooseFound(known, { mark, query, sort: sort === "fit" && !isRanked ? "date" : sort, places });
+  const chosenEntries = chooseFound(known, { mark, query, sort: sortNow(), places: sortNow() === "similar" && similarPlaces ? similarPlaces : places });
   /** @type {HTMLOptionElement} */ (byId("found-by-fit")).disabled = !isRanked;
-  field("found-sort").value = sort === "fit" && !isRanked ? "date" : sort;
+  const bySimilarity = /** @type {HTMLOptionElement} */ (byId("found-by-similarity"));
+  bySimilarity.hidden = bySimilarity.disabled = !similarPlaces;
+  field("found-sort").value = sortNow();
   const rows = chosenEntries.slice(0, shown);
   keepFocus(() => reconcile(list, rows, ({ id }) => id, createRow, updateRow));
 
@@ -258,6 +277,9 @@ const isFirstRanking = () => entries.length > 0 && !latest && !hasNoRanking;
 function letIn() {
   const known = newestIds();
   for (const { id } of entries) if (hasNoRanking || known.has(id)) seen.add(id);
+  // New filters from examples are a new wish, whatever was chosen before.
+  if (isFromExamplesNow && !isFromExamples) wanted = null;
+  isFromExamples = isFromExamplesNow;
   useLatest();
 }
 
@@ -265,13 +287,14 @@ function useLatest() {
   ranking = latest;
   ranked = new Map(ranking?.vacancies.map((entry) => [entry.id, entry]));
   places = new Map(ranking?.vacancies.map(({ id }, place) => [id, place]));
+  similarPlaces = ranking?.by_similarity ? new Map(ranking.by_similarity.map((id, place) => [id, place])) : null;
   drawMarket(ranking?.market ?? null);
 }
 
 /** Shows what is known now, where nobody works in the list. */
 function settle() {
   if (!isInUse()) letIn();
-  else if (latest && isSameFor(ranking, latest, seen)) useLatest();
+  else if (latest && isSameFor(ranking, latest, seen, wantedSort() === "similar")) useLatest();
   holdPlace(() => drawReading(latest, reading));
   draw();
 }
@@ -298,6 +321,7 @@ async function followRanking(version) {
     /** @type {RankingView & { version: string }} */
     const answer = await ask(`${PATH}/ranking`, undefined, RANKING_MS);
     latest = answer;
+    knowExamples(answer.examples);
     rankingVersion = answer.version;
     hasNoRanking = false;
     sayFailure("");
@@ -326,7 +350,10 @@ export async function showFound(search) {
   isSearching = runs.some(isGoing);
   void followRanking(found.ranking_version);
   holdPlace(() => drawReading(latest, reading));
-  if (found.version === version) return void (wasSearching !== isSearching && draw());
+  isFromExamplesNow = search.filters_from === "examples";
+  const isNewWish = isFromExamplesNow !== isFromExamples && !isInUse();
+  if (isNewWish) letIn();
+  if (found.version === version) return void ((wasSearching !== isSearching || isNewWish) && draw());
   const own = ++question;
   try {
     /** @type {FoundEntry[]} */
@@ -361,8 +388,9 @@ for (const tab of tabs) {
 }
 byId("found-query").addEventListener("input", restart);
 byId("found-sort").addEventListener("change", () => {
-  sort = /** @type {typeof sort} */ (field("found-sort").value);
+  const sort = /** @type {Sort} */ (field("found-sort").value);
   letIn();
+  wanted = sort;
   restart();
 });
 byId("found-next").addEventListener("click", () => {

@@ -1,8 +1,8 @@
 // The connected agent reads the best found vacancies of a group (ADR 34): this writes the work folder for a batch, checks
 // the answer and saves it. The code calls no model.
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { RESULT_FILE, acceptStep, prepareStep, StepRejectedError } from "../../../tailor-cv/src/agent-step/index.ts";
+import { RESULT_FILE, prepareStep, StepRejectedError } from "../../../tailor-cv/src/agent-step/index.ts";
 import type { AgentRun, AgentStep, StepInput } from "../../../tailor-cv/src/agent-step/index.ts";
 import { SEARCH_SCHEMAS } from "../../../vacancy-search/src/contract/index.ts";
 import type { Assessment, FitBand, FoundVacancy } from "../../../vacancy-search/src/contract/index.ts";
@@ -11,12 +11,13 @@ import type { AssessmentChanges, RankedGroupVacancy } from "../../../vacancy-sea
 import { getFound, openGroup } from "../../../vacancy-search/src/run/index.ts";
 import { getAssessment, getFoundVacancy, saveAssessments } from "../../../vacancy-search/src/storage/index.ts";
 import type { Store } from "../../../vacancy-search/src/storage/index.ts";
+import { acceptOpen, dropBatch, openBatch } from "../steps/open.ts";
+import type { BeingRead, GroupMeta } from "../steps/open.ts";
+import { line, textOf, vacancyFile } from "../steps/text.ts";
 import { briefHash, readCandidate } from "./candidate.ts";
 import type { CandidateBrief } from "./candidate.ts";
 import { checkJudgements } from "./check.ts";
 import type { Judgement } from "./check.ts";
-import { dropBatch, keepBatch, openBatch } from "./open.ts";
-import type { BeingRead } from "./open.ts";
 
 export const DEFAULT_TOTAL = 20;
 export const DEFAULT_BATCH = 10;
@@ -34,10 +35,7 @@ export interface Wanted {
   ids: string[] | null;
 }
 
-interface Meta {
-  group_id: string;
-  /** The search data belongs to the group with this date, not to a later one with the same id. */
-  group_created_at: string;
+interface Meta extends GroupMeta {
   /** `name` is the file without ".md". `quotable`: the title and the places; the text is in the file. */
   vacancies: { name: string; id: string; sha256: string; quotable: string[] }[];
   rest: Wanted | null;
@@ -78,9 +76,6 @@ const OUTPUT_SCHEMA = {
   definitions,
 };
 
-/** Between the facts and the text. The facts have one line each, so the first one is ours. */
-const RULE = "\n---\n";
-
 const STEP: AgentStep<Meta, { assessments: Judgement[] }, Answer> = {
   name: "vacancy-assessment",
   version: "1.3.0",
@@ -88,21 +83,16 @@ const STEP: AgentStep<Meta, { assessments: Judgement[] }, Answer> = {
   outputSchema: OUTPUT_SCHEMA,
   verify({ assessments }, { meta, inputs, agent }) {
     const brief = JSON.parse(inputs[CANDIDATE_FILE]!) as CandidateBrief;
-    const given = meta.vacancies.map(({ name, quotable }) => {
-      const file = inputs[`${name}.md`]!;
-      return { vacancy: name, quotable: [...quotable, file.slice(file.indexOf(RULE) + RULE.length)] };
-    });
+    const given = meta.vacancies.map(({ name, quotable }) => ({ name, quotable: [...quotable, textOf(inputs[`${name}.md`]!)] }));
     const violations = checkJudgements(assessments, given, brief);
     if (violations.length > 0) throw new StepRejectedError(violations);
     return { meta, judgements: assessments, candidateSha256: briefHash(brief), agent };
   },
 };
 
-const line = (text: string): string => text.replace(/\s+/g, " ").trim();
-
 /** Only what `vacancyHash` covers, so that a change of anything the model has read makes its answer outdated. */
-function vacancyFile({ title, company, language, work_format, years_of_experience: years, description }: FoundVacancy, places: string[], today: string): string {
-  const facts = [
+function assessedFile({ title, company, language, work_format, years_of_experience: years, description }: FoundVacancy, places: string[], today: string): string {
+  const facts: [string, string | null][] = [
     ["Title", title],
     ["Company", company.name],
     ["Places", places.join("; ") || null],
@@ -111,7 +101,7 @@ function vacancyFile({ title, company, language, work_format, years_of_experienc
     ["Language of the text", language],
     ["Today", today],
   ];
-  return `${facts.flatMap(([name, value]) => (value ? [`${name}: ${line(value)}`] : [])).join("\n")}${RULE}${description.trim()}\n`;
+  return vacancyFile(facts, description);
 }
 
 /** A vacancy to read: not read yet, or read before something changed. */
@@ -154,7 +144,7 @@ export async function prepareAssessment(store: Store, root: string, groupId: str
   let beingRead: BeingRead[] = [];
   let free: RankedGroupVacancy[] = [];
   let chosen: FoundVacancy[] = [];
-  const dir = openBatch(store, root, groupId, now, (open) => {
+  const dir = openBatch(store, root, "assessment", groupId, now, (open) => {
     const isReadable = (id: string): boolean => readable.some(({ found_vacancy_id }) => found_vacancy_id === id);
     beingRead = open.map((batch) => ({ ...batch, ids: batch.ids.filter(isReadable) })).filter((batch) => batch.ids.length > 0);
     const taken = new Set(beingRead.flatMap((batch) => batch.ids));
@@ -169,7 +159,7 @@ export async function prepareAssessment(store: Store, root: string, groupId: str
   const today = now.toISOString().slice(0, 10);
   const files = chosen.map((vacancy, i) => {
     const places = [...new Set(vacancy.postings.flatMap(({ locations }) => locations?.map(({ text }) => line(text)) ?? []))].filter(Boolean);
-    return { name: `vacancy-${i + 1}`, id: vacancy.id, sha256: vacancyHash(vacancy), quotable: [vacancy.title, ...places], content: vacancyFile(vacancy, places, today) };
+    return { name: `vacancy-${i + 1}`, id: vacancy.id, sha256: vacancyHash(vacancy), quotable: [vacancy.title, ...places], content: assessedFile(vacancy, places, today) };
   });
   const brief = `${JSON.stringify(candidate.brief, null, 1)}\n`;
   const left = wanted.total - chosen.length;
@@ -231,16 +221,10 @@ function withNames(dir: string, { violations }: StepRejectedError): StepRejected
  * its window. With the answer saved, or when the folder cannot be used any more, it is closed.
  */
 export async function acceptAssessment(store: Store, root: string, dir: string, now = new Date()): Promise<AcceptedBatch> {
-  const { meta, judgements, candidateSha256, agent } = await acceptStep(STEP, dir).catch((error: unknown) => {
-    if (error instanceof StepRejectedError) {
-      keepBatch(store, root, dir, now);
-      throw withNames(dir, error);
-    }
-    if (existsSync(join(dir, RESULT_FILE))) dropBatch(store, root, dir);
-    throw error;
+  const { meta, judgements, candidateSha256, agent } = await acceptOpen(STEP, store, root, dir, now).catch((error: unknown) => {
+    throw error instanceof StepRejectedError ? withNames(dir, error) : error;
   });
   const { group_id } = meta;
-  if (openGroup(store, root, group_id).createdAt !== meta.group_created_at) throw new Error(`The group "${group_id}" was deleted and made again since the step was prepared: prepare it again`);
   const nowSha256 = readCandidate(root, now)?.sha256 ?? null;
   const saved: AcceptedBatch["saved"] = [];
   const skipped: AcceptedBatch["skipped"] = [];

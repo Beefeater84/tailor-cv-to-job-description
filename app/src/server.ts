@@ -12,7 +12,7 @@ import { groupLifeRoutes } from "./group-life.ts";
 import { groupRoutes } from "./groups.ts";
 import type { GroupOptions } from "./groups.ts";
 import { HttpError, UI_ADDRESS, asset, checkChange, ownOrigin, readBody, sendJson, sendText } from "./http.ts";
-import { openReadings } from "./rank/index.ts";
+import { closeReadings, openReadings, readingTouchedAt } from "./rank/index.ts";
 import { Rankings } from "./rankings.ts";
 import { Readings } from "./readings.ts";
 import type { ReadingNow } from "./readings.ts";
@@ -23,6 +23,8 @@ import { searchProgram } from "./search-program.ts";
 import type { SearchProgram } from "./search-program.ts";
 import { SearchStarts } from "./search-starts.ts";
 import { searchRoutes } from "./search.ts";
+import { closeProposals, openProposals, proposalTouchedAt } from "./similar/index.ts";
+import { similarRoutes } from "./similar-routes.ts";
 
 export interface ServerOptions extends GroupOptions {
   /** The runs of the vacancy reader. */
@@ -31,6 +33,8 @@ export interface ServerOptions extends GroupOptions {
   program?: SearchProgram;
   /** How many vacancies of a group Claude Code is reading now; by default those of its open batches. */
   readingNow?: ReadingNow;
+  /** The same for the vacancies of the group that filters are proposed from. */
+  proposalNow?: ReadingNow;
 }
 
 const pathOf = (request: IncomingMessage): string => (request.url ?? "/").replace(/[?#].*$/s, "");
@@ -67,11 +71,15 @@ function explain(error: unknown): [number, string] {
 }
 
 export function createAppServer(options: ServerOptions): Server {
-  const { root, runsDir, program = searchProgram(root), readingNow = (at, id) => openReadings(at, id).ids.length } = options;
+  const { root, runsDir, program = searchProgram(root) } = options;
+  const { readingNow = (at, id) => ({ now: openReadings(at, id).ids.length, touched_at: readingTouchedAt(at, id) }), proposalNow = (at, id) => ({ now: openProposals(at, id).ids.length, touched_at: proposalTouchedAt(at, id) }) } = options;
   // Opened when the first request needs it, and tried again when that failed.
   let opened: Store | null = null;
-  const search = { root, store: () => (opened ??= openStore(root)), program, starts: new SearchStarts(program), rankings: new Rankings(root), readings: new Readings(root, readingNow) };
-  const routes = [asset("/assets/style.css", "style.css"), asset("/assets/dom.js", "dom.js"), ...groupRoutes(options, search.readings), ...groupLifeRoutes(search), ...searchRoutes(search), ...runRoutes(runsDir)];
+  const store = (): Store => (opened ??= openStore(root));
+  const readings = new Readings(root, readingNow, (at, id) => void closeReadings(store(), at, id));
+  const proposals = new Readings(root, proposalNow, (at, id) => void closeProposals(store(), at, id));
+  const search = { root, store, program, starts: new SearchStarts(program), rankings: new Rankings(root), readings, proposals };
+  const routes = [asset("/assets/style.css", "style.css"), asset("/assets/dom.js", "dom.js"), ...groupRoutes(options, search.readings), ...groupLifeRoutes(search), ...searchRoutes(search), ...similarRoutes(search, options.open), ...runRoutes(runsDir)];
   const server = createServer((request, response) => {
     handle(routes, request, response).catch((error: unknown) => {
       const [code, message] = explain(error);

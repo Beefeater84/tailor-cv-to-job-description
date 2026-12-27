@@ -18,7 +18,7 @@ The agent runs locally on the user's machine (ADR `3-local-agent-playwright-user
 
 - **Default source CV**: `https://cv.tony-m.dev/llms-full.txt`, built and deployed by the `index-cv` repository (`Beefeater84/index-cv`, S3 + CloudFront). Plain text in the llmstxt.org style: summary, projects, skills with evidence. Read into the candidate profile by `tailor-cv/src/cv-reader/` with plain code, no LLM and no extra dependency. A short index is at `https://cv.tony-m.dev/llms.txt`.
 - **LLM, vacancy reader**: Anthropic API, Claude Haiku 5.5 (`claude-haiku-5-5`), key `ANTHROPIC_API_KEY` (environment or `vacancy-reader/.env`). Used only as the fallback for a vacancy from a site without a rule (ADR `12-llm-fallback-extraction`).
-- **LLM, writer**: the connected agent under the user's subscription, Claude Code for now. The code of `tailor-cv/` calls no LLM API (ADR `34-vacancy-groups-and-writer-pipeline`). The same agent reads the best found vacancies, a step in `app/src/rank/` (ADR `78-ranking-and-market-map`).
+- **LLM, writer**: the connected agent under the user's subscription, Claude Code for now. The code of `tailor-cv/` calls no LLM API (ADR `34-vacancy-groups-and-writer-pipeline`). The same agent reads the best found vacancies, a step in `app/src/rank/` (ADR `78-ranking-and-market-map`), and proposes filters from the vacancies of a group, a step in `app/src/similar/` (ADR `79-look-alike-search`).
 - **Vacancy pages**: job description pages on the internet, opened with **Playwright** using the user's browser session (ADR `3-local-agent-playwright-user-session`). Text is extracted with per-site parsing rules (ADR `3-site-parsing-rules-from-examples`): one declarative TypeScript rule per site in `vacancy-reader/rules/<site>.ts`, run on the saved HTML with a static parser (ADR `10-site-parsing-rule-format`). A site without a rule goes to an LLM fallback (ADR `12-llm-fallback-extraction`).
 - **Test data (vacancy examples)**: `vacancy-reader/examples/index.yaml` and `vacancy-reader/examples/<site>/<company>-<role>/{expected.md,page.html}`. Layout in `decisions/6-vacancy-reader-module.md`. `expected.md` is the human-reviewed reference extracted vacancy document (Markdown with YAML front matter) that the site rule must reproduce from `page.html` (ADR `10-site-parsing-rule-format`).
 - **Contract validation, vacancy reader**: `ajv` and `ajv-formats` check `vacancy.json` against `vacancy-reader/contract/vacancy.schema.json` (ADR `8-vacancy-output-contract`).
@@ -45,6 +45,7 @@ Personal data and results are in `data/`, gitignored. The profile, the vacancies
 | `group_source` | A source of a group: its filters, and examples when they were derived from them |
 | `group_found` | The found list of a group: the mark of each found vacancy |
 | `assessment` | What the model said about a found vacancy of a group, with the hashes of the vacancy and of the profile it was given |
+| `filter_proposal` | The filters a model has proposed for a group from its vacancies, until they are saved or discarded |
 | `group_instance` | Which group the search data belongs to: the group id with the `created_at` of its `group.json` |
 
 The columns and the numbered migration steps are in `vacancy-search/src/storage/migrations.ts`; the version is `PRAGMA user_version`. `group.json` stays the only truth about what is in a group.
@@ -58,11 +59,17 @@ vacancy URLs, collected into a group
   → Vacancy reader: fetch each page, parse it
   → vacancy.json (vacancy contract v1, see vacancy-reader/contract/README.md)
 
+vacancies of a group (optional)
+  → the connected agent proposes filters, code checks them
+    (button on the page, or the skill similar-vacancies over npm run similar:prepare and similar:accept in app/)
+  → the candidate changes and saves them → filters of the group
+
 filters of a group
   → Vacancy search: npm run search:run in vacancy-search/, one run for each job source
   → found list of the group, in data/search.sqlite (contracts in vacancy-search/contract/README.md)
   → ranking: an estimate by code for all and the market map; the connected agent reads the best
     (button on the page, or the skill rank-vacancies over npm run rank:prepare and rank:accept in app/)
+  → similarity to the vacancies of the group, by code
   → the candidate takes a vacancy → vacancy.json (v1.1, extracted_by: api) → the group
 
 source CV (llms-full.txt)

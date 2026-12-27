@@ -69,41 +69,59 @@
           <section id="search">
             <h3 id="search-title" tabindex="-1">Search</h3>
             <p id="search-error" class="message" role="alert" hidden></p>
+            <div id="similar" class="empty">
+              <div>
+                <p id="similar-status" role="status"></p>
+                <p id="similar-note" class="note"></p>
+              </div>
+              <button id="similar-start" type="button" hidden></button>
+              <button id="similar-closed" type="button" hidden>The window is closed</button>
+              <p id="similar-command" hidden></p>
+            </div>
+            <div id="proposal-waits" class="panel" hidden><p id="proposal-waits-text" role="status"></p><button id="proposal-show" type="button">Show the proposal</button></div>
             <div id="filters-line" class="item" hidden>
               <span id="filters-summary"></span>
               <button id="filters-change" type="button">Change</button>
             </div>
             <form id="filters-form" autocomplete="off" novalidate hidden>
+              <div id="proposal" hidden>
+                <h4 id="proposal-title" tabindex="-1">Proposed filters, not saved yet</h4>
+                <div id="proposal-lines"></div>
+              </div>
               <div class="fields">
                 <div class="field">
                   <label for="titles">Job titles to look for</label>
-                  <textarea id="titles" rows="3" aria-describedby="titles-note titles-problem" placeholder="AI Engineer&#10;LLM Engineer"></textarea>
+                  <textarea id="titles" rows="3" aria-describedby="titles-note titles-reason titles-problem" placeholder="AI Engineer&#10;LLM Engineer"></textarea>
                   <p id="titles-note" class="note">One per line or with commas. A title with a comma goes in quotes: "Director, Engineering". A vacancy fits when its title has any of them.</p>
+                  <div id="titles-reason" class="reason" hidden></div>
                   <p id="titles-problem" class="problem" hidden></p>
                 </div>
                 <div class="field">
                   <label for="withoutTitles">Leave out titles with</label>
-                  <textarea id="withoutTitles" rows="3" aria-describedby="withoutTitles-note" placeholder="Intern&#10;Manager"></textarea>
+                  <textarea id="withoutTitles" rows="3" aria-describedby="withoutTitles-note withoutTitles-reason" placeholder="Intern&#10;Manager"></textarea>
                   <p id="withoutTitles-note" class="note">One per line or with commas.</p>
+                  <div id="withoutTitles-reason" class="reason" hidden></div>
                 </div>
                 <div class="field wide">
                   <label for="countries">Countries</label>
                   <div class="row">
-                    <input id="countries" list="countries-list" aria-describedby="countries-note countries-problem" placeholder="Type a country">
+                    <input id="countries" list="countries-list" aria-describedby="countries-note countries-reason countries-problem" placeholder="Type a country">
                     <button id="countries-add" type="button" aria-label="Add the country">Add</button>
                     <button id="countries-eu" type="button" aria-label="Add all countries of the EU">+ EU</button>
                   </div>
                   <datalist id="countries-list"></datalist>
                   <ul id="countries-chosen" class="chips" aria-label="Chosen countries"></ul>
                   <p id="countries-note" class="note">None means any country.</p>
+                  <div id="countries-reason" class="reason" hidden></div>
                   <p id="countries-problem" class="problem" hidden></p>
                 </div>
-                <fieldset class="field">
+                <fieldset class="field" aria-describedby="formats-reason">
                   <legend>Work format</legend>
                   <label class="check"><input type="checkbox" name="formats" value="on_site"> Office</label>
                   <label class="check"><input type="checkbox" name="formats" value="hybrid"> Hybrid</label>
                   <label class="check"><input type="checkbox" name="formats" value="remote"> Remote</label>
                   <p class="note">None means any.</p>
+                  <div id="formats-reason" class="reason" hidden></div>
                 </fieldset>
                 <div class="field">
                   <label for="days">Published in the last</label>
@@ -120,25 +138,28 @@
               <details id="more-filters">
                 <summary>More filters <span id="more-count" class="note"></span></summary>
                 <div class="fields">
-                  <fieldset class="field">
+                  <fieldset class="field" aria-describedby="size-reason">
                     <legend>Company size, employees</legend>
                     <div class="unit"><input id="size-min" type="number" min="0" step="1" inputmode="numeric" aria-label="Employees, from" aria-describedby="size-problem" placeholder="from"> to <input id="size-max" type="number" min="0" step="1" inputmode="numeric" aria-label="Employees, to" aria-describedby="size-problem" placeholder="any"></div>
+                    <div id="size-reason" class="reason" hidden></div>
                     <p id="size-problem" class="problem" hidden></p>
                   </fieldset>
-                  <fieldset class="field">
+                  <fieldset class="field" aria-describedby="years-reason">
                     <legend>Experience asked for, years</legend>
                     <div class="unit"><input id="years-min" type="number" min="0" step="1" inputmode="numeric" aria-label="Years, from" aria-describedby="years-problem" placeholder="from"> to <input id="years-max" type="number" min="0" step="1" inputmode="numeric" aria-label="Years, to" aria-describedby="years-problem" placeholder="any"></div>
+                    <div id="years-reason" class="reason" hidden></div>
                     <p id="years-problem" class="problem" hidden></p>
                   </fieldset>
                   <div class="field">
                     <label for="languages">Language of the vacancy</label>
                     <div class="row">
-                      <input id="languages" list="languages-list" aria-describedby="languages-note languages-problem" placeholder="Type a language">
+                      <input id="languages" list="languages-list" aria-describedby="languages-note languages-reason languages-problem" placeholder="Type a language">
                       <button id="languages-add" type="button" aria-label="Add the language">Add</button>
                     </div>
                     <datalist id="languages-list"></datalist>
                     <ul id="languages-chosen" class="chips" aria-label="Chosen languages"></ul>
                     <p id="languages-note" class="note">None means any.</p>
+                    <div id="languages-reason" class="reason" hidden></div>
                     <p id="languages-problem" class="problem" hidden></p>
                   </div>
                   <div class="field">
@@ -152,6 +173,7 @@
               <div class="row actions">
                 <button class="primary">Save filters</button>
                 <button id="filters-cancel" type="button">Cancel</button>
+                <button id="proposal-discard" type="button" hidden>Discard</button>
                 <span class="note">Saving does not start a search and costs nothing.</span>
               </div>
             </form>
@@ -190,6 +212,7 @@
               <input id="found-query" type="search" aria-label="Search in the list" placeholder="Search in the list">
               <select id="found-sort" aria-label="Order of the list">
                 <option id="found-by-fit" value="fit">Best fit first</option>
+                <option id="found-by-similarity" value="similar" hidden disabled>Most similar first</option>
                 <option value="date">Newest first</option>
                 <option value="company">By company</option>
               </select>

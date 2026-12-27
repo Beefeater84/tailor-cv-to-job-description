@@ -1,0 +1,66 @@
+{
+  "schema_version": "1.0",
+  "filters": {
+    "titles_include": [
+      "Frontend Engineer",
+      "Frontend Developer",
+      "UI Engineer"
+    ],
+    "titles_exclude": [
+      "Intern"
+    ],
+    "countries": [
+      "PT",
+      "ES"
+    ],
+    "work_formats": [
+      "hybrid",
+      "remote"
+    ],
+    "company_size": null,
+    "years_of_experience": {
+      "min": 3,
+      "max": null
+    },
+    "languages": [
+      "en"
+    ]
+  },
+  "reasons": {
+    "titles_include": "Two examples are called Frontend Engineer, and the other names are used for the same work.",
+    "titles_exclude": "All examples ask for years of experience.",
+    "countries": "The examples are in Portugal and Spain.",
+    "work_formats": "One is hybrid, the others are remote.",
+    "company_size": null,
+    "years_of_experience": "All ask for at least 3 years.",
+    "languages": "All are written in English."
+  },
+  "summary": "Frontend work with React and TypeScript in online shops.",
+  "examples": [
+    {
+      "vacancy_id": "nimbus-shop-senior-frontend-engineer-cb70d32f51",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "vacancy_id": "paperlane-design-engineer-76736fabd3",
+      "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    }
+  ],
+  "titles_not_met": [
+    {
+      "vacancy_id": "paperlane-design-engineer-76736fabd3",
+      "reason": "Design Engineer is mostly used for hardware."
+    }
+  ],
+  "read": [
+    {
+      "vacancy_id": "paperlane-design-engineer-76736fabd3",
+      "filter": "countries",
+      "quote": "our studio in Porto, Portugal"
+    }
+  ],
+  "proposed_at": "2026-12-21T10:00:00.000Z",
+  "model": null,
+  "input_tokens": null,
+  "output_tokens": null
+}

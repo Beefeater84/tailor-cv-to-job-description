@@ -4,6 +4,7 @@ import type { FilterName, PostingLocation, Range, SearchFilters } from "../contr
 import { countriesIn } from "./countries.ts";
 import { COUNTRY_CODES } from "./country-data.ts";
 import type { CollectedPosting } from "./source.ts";
+import { titleWordsOf } from "./spelling.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -14,12 +15,17 @@ function hasTerm(title: string[], term: string[]): boolean {
   return term.length > 0 && title.some((_, start) => term.every((word, i) => title[start + i] === word));
 }
 
-/** Whether a title has any of the terms, by whole words and in any case. */
+/** Whether a title has any of the terms, by whole words, in any case and whatever stands between them. "Full Stack" is "Fullstack" too. */
 export function titleMatcher(terms: string[]): (title: string) => boolean {
-  const termWords = terms.map(words);
+  const termWords = terms.map((term) => {
+    const joined = titleWordsOf(term);
+    // "Back End" is not looked for in two words: they can belong to two parts of a title.
+    return { joined, isWritten: joined.length === words(term).length };
+  });
   return (title) => {
-    const titleWords = words(title);
-    return termWords.some((term) => hasTerm(titleWords, term));
+    // As it is written too: "Ops" and "Stack Engineer" are in "Dev Ops Engineer" and "Full Stack Engineer".
+    const [joined, written] = [titleWordsOf(title), words(title)];
+    return termWords.some(({ joined: term, isWritten }) => hasTerm(joined, term) || (isWritten && hasTerm(written, term)));
   };
 }
 
