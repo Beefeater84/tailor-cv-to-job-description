@@ -12,7 +12,7 @@ import type { SearchFilters } from "../../vacancy-search/src/contract/index.ts";
 import type { Refusal } from "../../vacancy-search/src/run/index.ts";
 import type { RunEntry } from "./search.ts";
 import type { SearchStart } from "./search-starts.ts";
-import { EU, LANGUAGES, costNote, filtersOf, filtersSummary, formOf, gapSentences, isStarting, money, parseCompanies, parseList, parseNames, problemWords, refusalWords, runWords, startWords, warningWords } from "./public/search-view.js";
+import { EU, LANGUAGES, costNote, filtersOf, filtersSummary, formOf, gapSentences, isStarting, money, parseCompanies, parseList, parseNames, problemWords, refusalWords, rowsFor, runWords, startWords, warningWords } from "./public/search-view.js";
 
 const COUNTRIES = [["PT", "Portugal"], ["CI", "Côte d’Ivoire"], ["GB", "United Kingdom"], ["TR", "Türkiye"], ["DE", "Germany"], ["ES", "Spain"]].map(([code = "", name = ""]) => ({ code, name }));
 const EMPTY = formOf(null);
@@ -136,6 +136,10 @@ test("a source is starting until its run is there", () => {
   assert.equal(isStarting([working], run({ status: "running", finished_at: null }), "lever"), false);
   assert.equal(isStarting([working], run({ finished_at: "2026-12-27T12:01:00.000Z" }), "lever"), false);
   assert.equal(isStarting([working], undefined, "ashby"), false);
+});
+
+test("a list grows with its lines to a limit", () => {
+  assert.deepEqual([rowsFor("", 3), rowsFor("a\nb", 3), rowsFor("a\nb\nc\nd\ne\nf\ng\nh", 3), rowsFor("a\n".repeat(50), 2)], [3, 3, 8, 12]);
 });
 
 test("the note at the price says who pays", () => {

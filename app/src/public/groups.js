@@ -1,6 +1,7 @@
 // The groups page: the list on the left, the chosen group on the right. The address holds the group: /groups/<group-id>.
 import { badge, byId, el, externalLink } from "./dom.js";
 import { showFound } from "./found-list.js";
+import { analysisWords, changedWords, nextWords } from "./group-view.js";
 import { ask, busy, chosen, field, keyed, messageOf, onChange, onSubmit, openable, redraw, say } from "./groups-dom.js";
 import { drawSearch } from "./search-panel.js";
 import { counted, isUnread } from "./search-view.js";
@@ -49,7 +50,8 @@ function drawVacancies({ id: groupId, vacancies }) {
       keyed(remove, `remove:${id}`);
       remove.setAttribute("aria-label", `Remove ${title ?? id} from the group`);
       remove.addEventListener("click", () => void busy([remove], () => ask(`/api/groups/${groupId}/remove`, { ids: [id] })));
-      const state = error ? badge(error, "bad") : ["current", "unknown"].includes(analysis) ? null : badge(analysis === "missing" ? "not read yet" : analysis, "warn");
+      const words = analysisWords(analysis);
+      const state = error ? badge(error, "bad") : words && badge(words, "warn");
       return el("li", "item", el("div", "", keyed(externalLink(title ?? "Title unknown", url), `vacancy:${id}`), el("span", "note", ` ${company ?? "company unknown"} `), state), remove);
     }),
   );
@@ -145,7 +147,7 @@ const VERDICTS = /** @type {Record<string, [string, string]>} */ ({ passed: ["pa
 function drawCv({ id, cv, report, pdf, broken }) {
   const [text, tone] = report && report.state === "current" ? (VERDICTS[report.verdict] ?? ["", ""]) : ["not checked", "warn"];
   byId("cv-badges").replaceChildren(...(cv ? [cv.state === "current" ? badge("current", "good") : badge(cv.state, "warn"), badge(text, tone)] : []));
-  byId("cv-note").textContent = broken.cv ? `cv.json cannot be read: ${broken.cv}` : !cv ? "There is no CV of this group yet." : cv.state === "current" ? `Written ${new Date(cv.created_at).toLocaleString()}` : `Written ${new Date(cv.created_at).toLocaleString()}. ${cv.state === "unknown" ? "Nobody can say whether it is up to date: see the error above." : `Out of date: ${cv.reasons.join("; ")}.`}`;
+  byId("cv-note").textContent = broken.cv ? `cv.json cannot be read: ${broken.cv}` : !cv ? "There is no CV of this group yet." : cv.state === "current" ? `Written ${new Date(cv.created_at).toLocaleString()}` : `Written ${new Date(cv.created_at).toLocaleString()}. ${cv.state === "unknown" ? "Nobody can say whether it is up to date: see the error above." : `Out of date: ${changedWords(cv.reasons)}`}`;
   byId("report").replaceChildren(...(cv && report ? reportParts(report) : []));
   byId("cv-text").replaceChildren(...(cv ? cvText(cv.content) : []));
   byId("cv-text-box").hidden = !cv;
@@ -179,7 +181,7 @@ function drawHead(group, search) {
   heading.textContent = title;
   heading.className = tone;
   const isEmpty = !group.error && group.next?.step === "vacancies";
-  byId("next-why").textContent = isEmpty ? emptyGroupWhy(search) : (group.error ?? group.next?.why ?? "");
+  byId("next-why").textContent = isEmpty ? emptyGroupWhy(search) : (group.error ?? nextWords(group));
   byId("ways").hidden = !isEmpty;
   byId("run").hidden = !group.next || ["vacancies", "done"].includes(group.next.step);
 }
@@ -190,7 +192,7 @@ function drawGroup(group, saved, search) {
   byId("start").hidden = chosen !== "";
   if (!group) return void (document.title = "Vacancy groups");
   const { id, name, next, error, vacancies, requirements, cv, report, pdf, broken } = group;
-  redraw("head", [id, name, next, error, vacancies.length === 0 && search?.found.new], () => drawHead(group, search));
+  redraw("head", [id, name, next, error, vacancies.map(({ analysis }) => analysis), requirements?.match, cv?.reasons, report !== null, vacancies.length === 0 && search?.found.new], () => drawHead(group, search));
   for (const section of document.querySelectorAll("#group section:not(#next, #found-section)")) /** @type {HTMLElement} */ (section).hidden = group.unreadable;
   if (group.unreadable) return void (byId("found-section").hidden = true);
   redraw("vacancies", [id, vacancies], () => drawVacancies(group), "vacancies-title");

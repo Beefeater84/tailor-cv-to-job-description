@@ -1,13 +1,13 @@
 // The words of the look-alike search: how similar a found vacancy is to the vacancies of the group, the window that
 // proposes filters, and its proposal. Similarity never sounds like fit. No DOM, so it is tested in Node.
-import { formOf, listed } from "./search-view.js";
+import { filterText, formOf, listed } from "./search-view.js";
 import { SILENT_MS } from "./rank-view.js";
 
 /** @import { FilterProposal, SearchFilters } from "../../../vacancy-search/src/contract/index.ts" */
 /** @import { ComparedExample } from "../../../vacancy-search/src/rank/index.ts" */
 /** @import { RankedView } from "../rank/index.ts" */
 /** @import { ProposalView, SimilarView } from "../similar/index.ts" */
-/** @import { FormValues } from "./search-view.js" */
+/** @import { FormValues, Named } from "./search-view.js" */
 
 const SHOWN_SKILLS = 5;
 const MAX_NAME = 80;
@@ -97,8 +97,12 @@ export function windowWords({ examples, reads, started, now, proposal }, unlike,
   return { state: "idle", status: "", note, button };
 }
 
-/** The form with a proposal: what is not proposed stays as it was saved. @param {SearchFilters | null} saved @param {FilterProposal["filters"]} proposed @returns {FormValues} */
-export const proposedForm = (saved, proposed) => formOf(/** @type {SearchFilters} */ ({ ...saved, ...proposed }));
+/**
+ * The form with a proposal. What is not proposed stays as it was saved, also a filter the proposal leaves open: to clear
+ * it would make the next search wider without a word.
+ * @param {SearchFilters | null} saved @param {FilterProposal["filters"]} proposed @returns {FormValues}
+ */
+export const proposedForm = (saved, proposed) => formOf(/** @type {SearchFilters} */ ({ ...saved, ...Object.fromEntries(Object.entries(proposed).filter(([, value]) => value !== null)) }));
 
 /** @typedef {{ tone: "" | "warn", text: string }} Line */
 
@@ -124,14 +128,27 @@ export function proposalLines({ summary, examples, titles_not_met, is_outdated }
 export const PROPOSED_FIELDS = /** @type {const} */ ({ titles: "titles_include", withoutTitles: "titles_exclude", countries: "countries", formats: "work_formats", size: "company_size", years: "years_of_experience", languages: "languages" });
 
 /**
- * Why a field has its value or stays open, with the places in the texts it was read from; null when there is nothing to say.
- * @param {ProposalView} proposal @param {keyof typeof PROPOSED_FIELDS} field
- * @returns {{ label: string, reason: string, quotes: { quote: string, name: string }[] } | null}
+ * Why a field has its value or stays open, what it does to the saved filter, and the places in the texts it was read
+ * from; null when there is nothing to say.
+ * @param {ProposalView} proposal @param {keyof typeof PROPOSED_FIELDS} field @param {SearchFilters | null} saved @param {Named[]} countries
+ * @returns {{ lines: { label: string, text: string }[], quotes: { quote: string, name: string }[] } | null}
  */
-export function reasonOf({ filters, reasons, read }, field) {
+export function reasonOf({ filters, reasons, read }, field, saved, countries) {
   const filter = PROPOSED_FIELDS[field];
   const reason = reasons[filter];
-  if (!reason) return null;
+  const before = saved?.[filter] == null ? "" : filterText(saved, filter, countries);
+  /** @type {{ label: string, text: string }[]} */
+  const lines = [];
+  if (filters[filter] !== null) {
+    lines.push({ label: "Why:", text: reason ?? "" });
+    const isSame = JSON.stringify(sorted(saved?.[filter])) === JSON.stringify(sorted(filters[filter]));
+    if (before && !isSame) lines.push({ label: "Your saved filter was:", text: before });
+  } else if (before) lines.push({ label: "Kept from your saved filters:", text: `The proposal leaves this open.${reason ? ` ${reason}` : ""}` });
+  else if (reason) lines.push({ label: "Left open:", text: reason });
+  if (lines.length === 0) return null;
   const quotes = (read ?? []).filter((entry) => entry.filter === filter).map(({ quote, name }) => ({ quote, name: name ? short(name) : NAMELESS }));
-  return { label: filters[filter] === null ? "Left open:" : "Why:", reason, quotes };
+  return { lines, quotes };
 }
+
+/** @param {unknown} value A list, whose order says nothing, or a range. */
+const sorted = (value) => (Array.isArray(value) ? value.toSorted() : value);

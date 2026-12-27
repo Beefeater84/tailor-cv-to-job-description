@@ -1,9 +1,11 @@
 // The words of the look-alike search: similarity never sounds like fit, and a window that proposes always ends.
 // Cases: a row in each band, the vacancy that is an example itself, an opened one; examples of different kinds; the button
-// for one, some and many vacancies; working, silent, answered, outdated; the form keeps what is not proposed; the lines
-// above the form, with an example that is gone; reasons of set and of open filters.
+// for one, some and many vacancies; working, silent, answered, outdated; the form keeps what is not proposed, also a saved
+// filter the proposal leaves open; the lines above the form, with an example that is gone; reasons of set, open, kept and
+// replaced filters.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { SearchFilters } from "../../vacancy-search/src/contract/index.ts";
 import type { ComparedExample, SimilarityBand } from "../../vacancy-search/src/rank/index.ts";
 import { SILENT_MS } from "./public/rank-view.js";
 import { closestText, proposalLines, proposedForm, reasonOf, similarWords, unlikeText, windowWords } from "./public/similar-view.js";
@@ -75,7 +77,7 @@ test("the button, and the window, which always ends", () => {
 test("a proposal in the form", () => {
   const saved = { schema_version: "1.0" as const, titles_include: ["Captain"], titles_exclude: ["Intern"], countries: ["ES"], work_formats: null, company_size: null, years_of_experience: null, languages: null, posted_within_days: 7, companies_exclude: ["Oak"], exclude_agencies: true as const, limit: 40 };
   const form = proposedForm(saved, proposal().filters);
-  assert.deepEqual([form.titles, form.withoutTitles, form.countries, form.days, form.limit, form.withoutCompanies, form.noAgencies], ["AI Engineer", "", ["PT"], "7", "40", "Oak", true]);
+  assert.deepEqual([form.titles, form.withoutTitles, form.countries, form.days, form.limit, form.withoutCompanies, form.noAgencies], ["AI Engineer", "Intern", ["PT"], "7", "40", "Oak", true], "an open filter does not clear the saved one");
   assert.deepEqual([proposedForm(null, proposal().filters).days, proposedForm(null, proposal().filters).limit], ["", "100"]);
 
   const texts = (change: Partial<ProposalView>, unlike = ""): string => proposalLines(proposal(change), true, unlike).map(({ text }) => text).join("\n");
@@ -84,7 +86,15 @@ test("a proposal in the form", () => {
   assert.doesNotMatch(texts({ is_outdated: true }, "Cedar is unlike."), /Cedar/);
   assert.match(texts({ titles_not_met: [{ name: "Captain, Oak", reason: "Another job." }] }), /do not find Captain, Oak: Another job\./);
 
-  assert.deepEqual(reasonOf(proposal(), "countries"), { label: "Why:", reason: "Both are in Portugal.", quotes: [{ quote: "<b>Lisbon</b>", name: "AI Engineer, Acorn" }] });
-  assert.equal(reasonOf(proposal(), "formats")?.label, "Left open:");
-  assert.equal(reasonOf(proposal(), "size"), null);
+  const names = [{ code: "ES", name: "Spain" }];
+  const quotes = [{ quote: "<b>Lisbon</b>", name: "AI Engineer, Acorn" }];
+  const said = (field: Parameters<typeof reasonOf>[1], own: SearchFilters | null): string[] | undefined => reasonOf(proposal(), field, own, names)?.lines.map(({ label, text }) => `${label} ${text}`);
+  assert.deepEqual(reasonOf(proposal(), "countries", null, names), { lines: [{ label: "Why:", text: "Both are in Portugal." }], quotes });
+  assert.deepEqual(said("countries", saved), ["Why: Both are in Portugal.", "Your saved filter was: Spain"]);
+  assert.deepEqual(said("countries", { ...saved, countries: ["PT"] }), ["Why: Both are in Portugal."], "the same as before");
+  assert.deepEqual(said("titles", saved), ["Why: Both are called so.", "Your saved filter was: Captain"]);
+  assert.deepEqual([said("formats", saved), said("size", saved)], [["Left open: One is hybrid, one remote."], undefined]);
+  assert.deepEqual(said("withoutTitles", saved), ["Kept from your saved filters: The proposal leaves this open."]);
+  const own = { ...saved, work_formats: ["remote" as const], company_size: { min: 50, max: null } };
+  assert.deepEqual([said("formats", own), said("size", own)], [["Kept from your saved filters: The proposal leaves this open. One is hybrid, one remote."], ["Kept from your saved filters: The proposal leaves this open."]]);
 });

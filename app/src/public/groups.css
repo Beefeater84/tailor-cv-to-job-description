@@ -71,6 +71,8 @@ cite { display: block; color: var(--muted); font-size: 13px; font-style: normal;
 #filters-line { padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 #filters-summary { min-width: 0; overflow-wrap: anywhere; }
 #filters-form { padding: 4px 16px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+/* Long lines count too where the browser can do it; `rows` does the rest. */
+#filters-form textarea { min-height: calc(2lh + 14px); max-height: calc(12lh + 14px); }
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 4px 24px; }
 .field { min-width: 0; margin: 12px 0 0; padding: 0; border: 0; }
 .field.wide { grid-column: 1 / -1; }

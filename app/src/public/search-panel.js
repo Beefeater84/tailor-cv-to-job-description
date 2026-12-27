@@ -4,7 +4,7 @@ import { byId, el, externalLink, setText } from "./dom.js";
 import { act, ask, busy, chosen, field, keyed, messageOf, openable, redraw, say } from "./groups-dom.js";
 import { holdPlace } from "./found-list.js";
 import { namePicker } from "./name-picker.js";
-import { EU, LANGUAGES, costNote, filtersOf, filtersSummary, formOf, gapSentences, isGoing, isStarting, isUnread, listed, money, problemWords, runWords, sourceLabel, startWords, whenText } from "./search-view.js";
+import { EU, LANGUAGES, costNote, filtersOf, filtersSummary, formOf, gapSentences, isGoing, isStarting, isUnread, listed, money, problemWords, rowsFor, runWords, sourceLabel, startWords, whenText } from "./search-view.js";
 import { drawSimilar, unlikeNow } from "./similar-panel.js";
 import { PROPOSED_FIELDS, proposalLines, proposedForm, reasonOf } from "./similar-view.js";
 
@@ -26,6 +26,8 @@ let isEditing = false;
 let filled = "";
 /** The proposal in the form. It may have been replaced or decided about in another tab. @type {ProposalView | null} */
 let held = null;
+/** The saved filters when the proposal came into the form: the form still has them where the proposal is open. @type {SearchView["filters"]} */
+let base = null;
 /** The proposal of the form went away in another tab, and the form keeps what was typed. */
 let isGone = false;
 /** @type {Named[]} */
@@ -84,8 +86,13 @@ function fillForm(values) {
   for (const name of PROBLEM_FIELDS) complain(name, "");
   const more = [values.size.join(""), values.years.join(""), values.languages.length, values.withoutCompanies, values.noAgencies].filter(Boolean).length;
   byId("more-count").textContent = more > 0 ? `(${more} set)` : "";
+  for (const list of lists) grow(list);
   filled = formState();
 }
+
+const lists = /** @type {HTMLTextAreaElement[]} */ ([...document.querySelectorAll("#filters-form textarea")]).map((list) => ({ list, least: list.rows }));
+/** @param {typeof lists[number]} entry */
+const grow = ({ list, least }) => void (list.rows = rowsFor(list.value, least));
 
 /** With names that are typed and not added yet. */
 const formState = () => JSON.stringify([readForm(), field("countries").value, field("languages").value]);
@@ -124,10 +131,10 @@ function showProposal(proposal) {
   isEditing = true;
   held = proposal;
   isGone = false;
-  fillForm(proposedForm(view?.filters ?? null, proposal.filters));
+  base = view?.filters ?? null;
+  fillForm(proposedForm(base, proposal.filters));
   // Also for one that stays open: its reason says what was seen.
-  const { company_size, years_of_experience, languages } = proposal.reasons;
-  /** @type {HTMLDetailsElement} */ (byId("more-filters")).open = [company_size, years_of_experience, languages].some((reason) => reason !== null);
+  /** @type {HTMLDetailsElement} */ (byId("more-filters")).open = /** @type {const} */ (["size", "years", "languages"]).some((name) => reasonOf(proposal, name, base, countries));
 }
 
 /** Somebody is at the form or about to start a search: nothing may change under the hand. */
@@ -149,18 +156,18 @@ function followProposal() {
 /** @param {keyof typeof PROPOSED_FIELDS} name */
 function drawReason(name) {
   const box = byId(`${name}-reason`);
-  const why = held && reasonOf(held, name);
+  const why = held && reasonOf(held, name, base, countries);
   box.hidden = !why;
   if (!why) return box.replaceChildren();
-  const { label, reason, quotes } = why;
+  const { lines, quotes } = why;
   const texts = quotes.map(({ quote, name: from }) => el("blockquote", "", quote, el("cite", "", from)));
-  box.replaceChildren(el("p", "", el("strong", "", label), ` ${reason}`), ...(texts.length > 0 ? [openable(`reason:${name}`, "note", el("summary", "", "In the texts"), ...texts)] : []));
+  box.replaceChildren(...lines.map(({ label, text }) => el("p", "", el("strong", "", label), ` ${text}`)), ...(texts.length > 0 ? [openable(`reason:${name}`, "note", el("summary", "", "In the texts"), ...texts)] : []));
 }
 
 function drawProposal() {
   const unlike = view ? unlikeNow(view.similar) : "";
   const hasFilters = view?.filters != null;
-  redraw("proposal", [held, unlike, hasFilters], () => {
+  redraw("proposal", [held, base, unlike, hasFilters], () => {
     byId("proposal").hidden = !held;
     byId("proposal-lines").replaceChildren(...(held ? proposalLines(held, hasFilters, unlike).map(({ tone, text }) => el("p", tone, text)) : []));
     for (const name of /** @type {(keyof typeof PROPOSED_FIELDS)[]} */ (Object.keys(PROPOSED_FIELDS))) drawReason(name);
@@ -438,6 +445,8 @@ byId("filters-cancel").addEventListener("click", () => {
 byId("filters-form").addEventListener("input", ({ target }) => {
   const name = target instanceof HTMLElement ? target.id.replace(/-(?:min|max)$/, "") : "";
   if (PROBLEM_FIELDS.includes(name)) complain(name, "");
+  const own = lists.find(({ list }) => list === target);
+  if (own) grow(own);
 });
 byId("countries-eu").addEventListener("click", () => countryPicker.add(EU));
 byId("filters-form").addEventListener("submit", (event) => {

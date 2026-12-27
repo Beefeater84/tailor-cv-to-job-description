@@ -175,10 +175,11 @@ function createRow({ id }) {
 /** @param {HTMLElement} row @param {FoundEntry} entry */
 function updateRow(row, entry) {
   const fit = ranked.get(entry.id);
-  const isOpen = open.has(entry.id);
+  const bySimilarity = sortNow() === "similar";
   // One that was taken is in the group itself.
-  const similar = sortNow() === "similar" && entry.mark !== "taken" ? similarLine(fit, ranking?.examples ?? []) : null;
-  const state = JSON.stringify([entry, fit && (isOpen ? fit : withoutSimilarity(fit)), isOpen, similar?.textContent]);
+  const similar = bySimilarity && entry.mark !== "taken" ? similarLine(fit, ranking?.examples ?? []) : null;
+  // In the other orders a new similarity alone changes nothing here: an open text would move. It is shown when it is opened again.
+  const state = JSON.stringify([entry, fit && (bySimilarity ? fit : withoutSimilarity(fit)), similar?.textContent]);
   if (row.dataset.state === state) return;
   row.dataset.state = state;
   const [main, actions] = /** @type {HTMLElement[]} */ ([...row.children]);
@@ -199,7 +200,7 @@ function updateRow(row, entry) {
     return button;
   });
   actions?.replaceChildren(read, ...buttons);
-  if (isOpen) drawText(row, entry.id);
+  if (open.has(entry.id)) drawText(row, entry.id);
 }
 
 /** Vacancies come with their place in the order: until it is known, they are not offered. */
@@ -293,7 +294,7 @@ function useLatest() {
 /** Shows what is known now, where nobody works in the list. */
 function settle() {
   if (!isInUse()) letIn();
-  else if (latest && isSameFor(ranking, latest, seen, wantedSort() === "similar" || open.size > 0)) useLatest();
+  else if (latest && isSameFor(ranking, latest, seen, wantedSort() === "similar")) useLatest();
   holdPlace(() => drawReading(latest, reading));
   draw();
 }
