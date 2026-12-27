@@ -38,6 +38,7 @@ export function groupRoutes({ root, open = openTerminal }: GroupOptions): Route[
     asset("/groups/:id", "groups.html"),
     asset("/assets/groups.css", "groups.css"),
     asset("/assets/groups.js", "groups.js"),
+    asset("/assets/groups-dom.js", "groups-dom.js"),
     { method: "GET", path: "/api/vacancies", handle: (response) => sendJson(response, 200, vacancyEntries(root)) },
     { method: "GET", path: "/api/groups", handle: (response) => sendJson(response, 200, { root, groups: groupEntries(root) }) },
     { method: "GET", path: "/api/groups/:id", handle: (response, { params: { id = "" } }) => sendJson(response, 200, groupView(root, id)) },

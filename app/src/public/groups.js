@@ -1,7 +1,12 @@
 // The groups page: the list on the left, the chosen group on the right. The address holds the group: /groups/<group-id>.
 import { badge, byId, el, externalLink } from "./dom.js";
+import { showFound } from "./found-list.js";
+import { ask, busy, chosen, field, keyed, messageOf, onChange, onSubmit, openable, redraw, say } from "./groups-dom.js";
+import { drawSearch } from "./search-panel.js";
+import { counted } from "./search-view.js";
 
 /** @import { GroupEntry, GroupView, RequirementEntry, VacancyEntry } from "../../../tailor-cv/src/groups/index.ts" */
+/** @import { SearchView } from "../search.ts" */
 
 const POLL_MS = 2000;
 const STEPS = /** @type {Record<string, [string, string]>} */ ({
@@ -21,82 +26,12 @@ const STEPS = /** @type {Record<string, [string, string]>} */ ({
 });
 const MATCH = /** @type {Record<string, [string, string]>} */ ({ covered: ["in your profile", "good"], partial: ["partly", "warn"], gap: ["gap", "bad"] });
 
-/** The group of the address; "" for none. It may still be loading, or not exist. Ids have no other characters. */
-const chosen = /^\/groups\/([a-z0-9-]+)$/.exec(location.pathname)?.[1] ?? "";
-/** What was drawn last by section, so that an unchanged one is left alone. @type {Map<string, string>} */
-const drawn = new Map();
-/** Keys of the lists the user has opened. @type {Set<string>} */
-const opened = new Set();
-
-/** @param {HTMLElement} element @param {string} key */
-function keyed(element, key) {
-  element.dataset.key = key;
-  return element;
-}
-
-/**
- * Draws a section when its data has changed, and gives the focus back to the element with the same key, or to
- * `fallback` when that is gone.
- * @param {string} section
- * @param {unknown} data
- * @param {() => void} draw
- * @param {string} [fallback]
- */
-function redraw(section, data, draw, fallback = "name") {
-  const now = JSON.stringify(data);
-  if (drawn.get(section) === now) return;
-  const focused = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
-  const key = focused?.dataset.key;
-  draw();
-  drawn.set(section, now);
-  if (!focused || (focused.isConnected && focused.checkVisibility())) return;
-  const same = key ? /** @type {HTMLElement | null} */ (document.querySelector(`[data-key="${CSS.escape(key)}"]`)) : null;
-  (same ?? byId(fallback)).focus({ preventScroll: true });
-}
-
-/**
- * A list that stays open when it is drawn again.
- * @param {string} key
- * @param {string} className
- * @param {HTMLElement} summary
- * @param {(Node | string | null)[]} content
- */
-function openable(key, className, summary, ...content) {
-  const details = el("details", className, keyed(summary, key), ...content);
-  details.open = opened.has(key);
-  details.addEventListener("toggle", () => void (details.open ? opened.add(key) : opened.delete(key)));
-  return details;
-}
-
-/** The same text is not written again: a screen reader would say it again. @param {string} text @param {string} [id] */
-function say(text, id = "message") {
-  const message = byId(id);
-  if (message.textContent === text) return;
-  message.textContent = text;
-  message.hidden = text === "";
-}
-
-/**
- * @param {string} path
- * @param {unknown} [body]
- * @returns {Promise<any>}
- */
-async function ask(path, body) {
-  const response = await fetch(path, {
-    signal: AbortSignal.timeout(30_000),
-    ...(body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
-  });
-  const answer = await response.json();
-  if (!response.ok) throw Object.assign(new Error(answer.error), { code: response.status });
-  return answer;
-}
-
 /** @param {GroupEntry[]} groups */
 function drawGroups(groups) {
   byId("groups").replaceChildren(
     ...groups.map(({ id, name, vacancies, next, error }) => {
       const [text, tone] = error ? ["Broken file", "bad"] : (STEPS[next ?? ""] ?? ["", ""]);
-      const link = el("a", "", el("span", "group-name", name), el("span", "note", `${vacancies} ${vacancies === 1 ? "vacancy" : "vacancies"}`), badge(text, tone));
+      const link = el("a", "", el("span", "group-name", name), el("span", "note", counted(vacancies, "vacancy", "vacancies")), badge(text, tone));
       link.href = `/groups/${id}`;
       keyed(link, `group:${id}`);
       if (id === chosen) link.setAttribute("aria-current", "page");
@@ -119,6 +54,8 @@ function drawVacancies({ id: groupId, vacancies }) {
     }),
   );
   if (vacancies.length === 0) byId("vacancies").append(el("li", "note", "No vacancies yet."));
+  byId("many").textContent = `There are ${vacancies.length} vacancies here. A CV works best for 3 to 5 similar ones: think about a second group for the others.`;
+  byId("many").hidden = vacancies.length <= 5;
 }
 
 /**
@@ -227,27 +164,35 @@ function drawCv({ id, cv, report, pdf, broken }) {
   byId("pdf-link").replaceChildren(...(pdf ? [link, ...(pdf.current ? [] : [" ", badge("not this CV, do not send it", "bad")])] : []));
 }
 
-/** @param {GroupView} group */
-function drawHead(group) {
+/** What an empty group needs, by the state of its search. @param {SearchView | null} search */
+function emptyGroupWhy(search) {
+  if (search && search.found.new > 0) return `${counted(search.found.new, "found vacancy waits", "found vacancies wait")} below. Take the ones that fit: a CV works best for 3 to 5 similar ones.`;
+  return "The CV is written for the vacancies of this group. 3 to 5 similar ones work best.";
+}
+
+/** @param {GroupView} group @param {SearchView | null} search */
+function drawHead(group, search) {
   byId("name").textContent = group.name;
   document.title = `${group.name} – Vacancy groups`;
   const [title, tone] = group.error ? ["A file of the group is broken", "bad"] : (STEPS[group.next?.step ?? ""] ?? ["", ""]);
   const heading = byId("next-title");
   heading.textContent = title;
   heading.className = tone;
-  byId("next-why").textContent = group.error ?? group.next?.why ?? "";
+  const isEmpty = !group.error && group.next?.step === "vacancies";
+  byId("next-why").textContent = isEmpty ? emptyGroupWhy(search) : (group.error ?? group.next?.why ?? "");
+  byId("ways").hidden = !isEmpty;
   byId("run").hidden = !group.next || ["vacancies", "done"].includes(group.next.step);
 }
 
-/** Shows a group, or none. @param {GroupView | null} group @param {VacancyEntry[]} saved */
-function drawGroup(group, saved) {
+/** Shows a group, or none. @param {GroupView | null} group @param {VacancyEntry[]} saved @param {SearchView | null} search */
+function drawGroup(group, saved, search) {
   byId("group").hidden = !group;
   byId("start").hidden = chosen !== "";
   if (!group) return void (document.title = "Vacancy groups");
   const { id, name, next, error, vacancies, requirements, cv, report, pdf, broken } = group;
-  redraw("head", [id, name, next, error], () => drawHead(group));
-  for (const section of document.querySelectorAll("#group section:not(#next)")) /** @type {HTMLElement} */ (section).hidden = group.unreadable;
-  if (group.unreadable) return;
+  redraw("head", [id, name, next, error, vacancies.length === 0 && search?.found.new], () => drawHead(group, search));
+  for (const section of document.querySelectorAll("#group section:not(#next, #found-section)")) /** @type {HTMLElement} */ (section).hidden = group.unreadable;
+  if (group.unreadable) return void (byId("found-section").hidden = true);
   redraw("vacancies", [id, vacancies], () => drawVacancies(group), "vacancies-title");
   redraw("requirements", [id, requirements, broken, vacancies.length], () => drawRequirements(group));
   redraw("cv", [id, cv, report, pdf, broken], () => drawCv(group));
@@ -269,6 +214,7 @@ function drawSaved(saved, group) {
   );
   if (free.some(({ id }) => id === before)) select.value = before;
   byId("add-saved").hidden = free.length === 0;
+  byId("no-saved").hidden = free.length > 0;
 }
 
 let round = 0;
@@ -283,11 +229,20 @@ async function load() {
   try {
     // A group that is gone must not take the list with it.
     const group = id ? ask(`/api/groups/${id}`).catch((/** @type {{ code?: number }} */ error) => (error.code === 404 || error.code === 400 ? null : Promise.reject(error))) : null;
-    const [list, view, saved] = await Promise.all([ask("/api/groups"), group, id ? ask("/api/vacancies") : []]);
+    // The search has its own database: when that cannot be read, the rest of the page still works.
+    const search = id ? ask(`/api/groups/${id}/search`).catch((/** @type {{ code?: number, message: string }} */ error) => (error.code ? error.message : Promise.reject(error))) : null;
+    const [list, view, saved, state] = await Promise.all([ask("/api/groups"), group, id ? ask("/api/vacancies") : [], search]);
     if (own !== round) return;
+    /** @type {SearchView | null} */
+    const searchView = typeof state === "string" ? null : state;
     byId("root").textContent = `Data: ${list.root}`;
     redraw("groups", [list.groups, id], () => drawGroups(list.groups), "new-name");
-    drawGroup(view, saved);
+    drawGroup(view, saved, searchView);
+    if (view && !view.unreadable) {
+      await drawSearch(searchView, typeof state === "string" ? state : "");
+      await showFound(searchView);
+      if (own !== round) return;
+    }
     say(id && !view ? "This group does not exist any more." : "", "connection");
   } catch (error) {
     if (own !== round) return;
@@ -298,23 +253,6 @@ async function load() {
   }
 }
 
-/** @param {unknown} error */
-const messageOf = (error) => (error instanceof Error ? error.message : String(error));
-
-/**
- * Makes a change and shows its result at once.
- * @param {() => Promise<unknown>} change
- */
-async function act(change) {
-  say("");
-  try {
-    await change();
-  } catch (error) {
-    say(messageOf(error));
-  }
-  await load();
-}
-
 /** @param {string[]} [urls] */
 async function run(urls) {
   const { opened: open, command } = await ask(`/api/groups/${chosen}/run`, urls ? { urls } : {});
@@ -322,32 +260,6 @@ async function run(urls) {
   result.replaceChildren(open ? "Claude Code works in its own window. Answer its questions there; this page follows. " : "Run this in the folder of the project: ", open ? "" : el("code", "", command));
   result.hidden = false;
 }
-
-/**
- * A form that is sent by script; its buttons rest meanwhile, so that a double click does nothing twice.
- * @param {string} id
- * @param {() => Promise<unknown>} send
- */
-function onSubmit(id, send) {
-  /** @type {HTMLFormElement} */
-  const form = byId(id);
-  form.addEventListener("submit", (event) => {
-    event.preventDefault();
-    void busy([...form.querySelectorAll("button")], send);
-  });
-}
-
-/** @param {HTMLButtonElement[]} buttons @param {() => Promise<unknown>} send */
-async function busy(buttons, send) {
-  // Not `disabled`: that would take the focus from the button.
-  if (buttons.some((button) => button.getAttribute("aria-disabled") === "true")) return;
-  for (const button of buttons) button.setAttribute("aria-disabled", "true");
-  await act(send);
-  for (const button of buttons) button.removeAttribute("aria-disabled");
-}
-
-/** @param {string} id */
-const field = (id) => /** @type {HTMLInputElement} */ (byId(id));
 
 onSubmit("create", async () => {
   const { id } = await ask("/api/groups", { name: field("new-name").value });
@@ -379,12 +291,43 @@ onSubmit("add-urls", async () => {
   await run(field("urls").value.split(/\s+/).filter(Boolean));
   field("urls").value = "";
 });
+/** @param {boolean} open */
+function deleting(open) {
+  byId("delete-form").hidden = !open;
+  byId("delete").hidden = open;
+}
+byId("delete").addEventListener("click", () => {
+  field("delete-name").value = "";
+  byId("delete-expected").textContent = byId("name").textContent;
+  deleting(true);
+  byId("delete-name").focus();
+});
+byId("delete-cancel").addEventListener("click", () => {
+  deleting(false);
+  byId("delete").focus();
+});
+onSubmit("delete-form", async () => {
+  await ask(`/api/groups/${chosen}/delete`, { name: field("delete-name").value });
+  location.assign("/");
+});
+for (const way of document.querySelectorAll("#ways a")) {
+  way.addEventListener("click", (event) => {
+    event.preventDefault();
+    const wanted = /** @type {HTMLElement} */ (way).dataset.field;
+    if (!wanted) return void byId("search-title").focus();
+    /** @type {HTMLDetailsElement} */ (byId("add")).open = true;
+    const target = byId(wanted);
+    target.scrollIntoView({ block: "center" });
+    (target.checkVisibility() ? target : byId("urls")).focus();
+  });
+}
 byId("run").addEventListener("click", () => void busy([/** @type {HTMLButtonElement} */ (byId("run"))], () => run()));
 
 // The page had the group behind a # before: such a bookmark still works.
 const old = /^#([a-z0-9-]+)$/.exec(location.hash)?.[1];
 if (old && location.pathname === "/") location.replace(`/groups/${old}`);
 
+onChange(load);
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) void load();
 });

@@ -1,0 +1,282 @@
+// The found list of a group: rows to take or to hide, with the text on request. A poll never moves the rows somebody
+// works with: new vacancies wait behind a button then.
+import { byId, el, externalLink, keepFocus, reconcile, setText } from "./dom.js";
+import { act, ask, busy, chosen, field, keyed, messageOf, say } from "./groups-dom.js";
+import { chooseFound, factsOf, textBlocks, yearsText } from "./found-view.js";
+import { counted, isGoing, languageName, sourceLabel } from "./search-view.js";
+
+/** @import { FoundDetails, FoundEntry, Mark, Taken } from "../found.ts" */
+/** @import { SearchView } from "../search.ts" */
+
+const PATH = `/api/groups/${chosen}`;
+const PAGE = 50;
+
+/** @type {FoundEntry[]} */
+let entries = [];
+let version = "";
+/** The number of the last question for the list; an older answer is dropped. */
+let question = 0;
+/** Vacancies that have been shown once: only others can surprise the user. @type {Set<string>} */
+const seen = new Set();
+/** @type {Mark} */
+let mark = "new";
+let shown = PAGE;
+let isSearching = false;
+/** Rows with their text open. @type {Set<string>} */
+const open = new Set();
+/** @type {Map<string, FoundDetails>} */
+const texts = new Map();
+/** Takes the last decision back. @type {{ id: string, run: () => Promise<unknown> } | null} */
+let undo = null;
+
+const list = byId("found");
+const tabs = /** @type {HTMLButtonElement[]} */ ([...document.querySelectorAll("#found-tabs button")]);
+
+/** @param {FoundEntry} entry */
+const nameOf = ({ title, company }) => `${title}, ${company}`;
+
+/** @param {{ id: string, run: () => Promise<unknown> } | null} next @param {string} [text] */
+function offerUndo(next, text = "") {
+  undo = next;
+  setText(byId("undo-text"), text);
+  byId("undo").hidden = !next;
+}
+
+/** Makes a change and offers to take it back. @param {FoundEntry} entry @param {string} text @param {() => Promise<unknown>} change @param {() => Promise<unknown>} back */
+async function decide(entry, text, change, back) {
+  await change();
+  offerUndo({ id: entry.id, run: back }, `${text}: ${nameOf(entry)}`);
+}
+
+/** @param {string} action @param {FoundEntry} entry @returns {Promise<any>} */
+const change = (action, { id }) => ask(`${PATH}/found/${action}`, { ids: [id] });
+
+/** @param {FoundEntry} entry */
+async function take(entry) {
+  let vacancyId = "";
+  await decide(
+    entry,
+    "Taken into the group",
+    async () => {
+      const { taken, failed } = /** @type {Taken} */ (await change("take", entry));
+      if (!taken[0]) throw new Error(`${nameOf(entry)} could not be taken: ${failed[0]?.error}`);
+      vacancyId = taken[0].vacancy_id;
+    },
+    () => removeTaken(vacancyId),
+  );
+}
+
+/** @param {string} vacancyId */
+const removeTaken = (vacancyId) => ask(`${PATH}/remove`, { ids: [vacancyId] });
+
+/** @type {Record<Mark, [string, (entry: FoundEntry) => Promise<unknown>][]>} */
+const ACTIONS = {
+  new: [
+    ["Take", take],
+    ["Hide", (entry) => decide(entry, "Hidden", () => change("hide", entry), () => change("show", entry))],
+  ],
+  taken: [["Remove from the group", (entry) => decide(entry, "Removed from the group", () => removeTaken(entry.vacancy_id ?? ""), () => change("take", entry))]],
+  hidden: [["Show again", (entry) => decide(entry, "Not hidden any more", () => change("show", entry), () => change("hide", entry))]],
+};
+
+/** @param {FoundDetails} details */
+function detailsPart({ description, skills, seniority, years_of_experience, language, postings, url }) {
+  const facts = [seniority, years_of_experience && `${yearsText(years_of_experience)} of experience`, language && `in ${languageName(language)}`, skills && `Skills: ${skills.join(", ")}`].filter(Boolean).join(" · ");
+  const others = postings.filter((posting) => posting.url !== url);
+  /** @type {HTMLElement[]} */
+  const parts = [];
+  for (const { kind, text } of textBlocks(description)) {
+    if (kind !== "item") parts.push(el(kind === "heading" ? "h5" : "p", "", text));
+    else {
+      const last = parts.at(-1);
+      if (last?.tagName === "UL") last.append(el("li", "", text));
+      else parts.push(el("ul", "bullets", el("li", "", text)));
+    }
+  }
+  return [
+    facts ? el("p", "note", facts) : null,
+    ...parts,
+    others.length > 0 ? el("p", "note", "Also published: ", ...others.slice(0, 20).flatMap((posting, i) => [i > 0 ? ", " : "", externalLink(posting.places[0] ?? sourceLabel(posting.source), posting.url)])) : null,
+  ].filter((part) => part !== null);
+}
+
+/** @param {HTMLElement} row @param {string} id */
+async function toggleText(row, id) {
+  if (open.has(id)) open.delete(id);
+  else open.add(id);
+  drawText(row, id);
+  if (!open.has(id) || texts.has(id)) return;
+  try {
+    texts.set(id, await ask(`${PATH}/found/${encodeURIComponent(id)}`));
+    drawText(row, id);
+  } catch (error) {
+    open.delete(id);
+    drawText(row, id);
+    say(`The text could not be loaded: ${messageOf(error)}`);
+  }
+}
+
+/** @param {HTMLElement} row @param {string} id */
+function drawText(row, id) {
+  const isOpen = open.has(id);
+  const box = /** @type {HTMLElement} */ (row.querySelector(".found-text"));
+  const toggle = /** @type {HTMLElement} */ (row.querySelector(".read"));
+  toggle.setAttribute("aria-expanded", String(isOpen));
+  setText(toggle, isOpen ? "Close" : "Read");
+  box.hidden = !isOpen;
+  const details = texts.get(id);
+  if (!isOpen) box.replaceChildren();
+  else if (details) box.replaceChildren(...detailsPart(details));
+  else box.replaceChildren(el("p", "note", "Loading…"));
+}
+
+/** @param {FoundEntry} entry */
+function createRow({ id }) {
+  const row = el("li", "found", el("div", "found-main"), el("div", "found-actions"), el("div", "found-text"));
+  const read = keyed(el("button", "read"), "read");
+  read.type = "button";
+  read.addEventListener("click", () => void toggleText(row, id));
+  row.querySelector(".found-actions")?.append(read);
+  drawText(row, id);
+  return row;
+}
+
+/** @param {HTMLElement} row @param {FoundEntry} entry */
+function updateRow(row, entry) {
+  const state = JSON.stringify(entry);
+  if (row.dataset.state === state) return;
+  row.dataset.state = state;
+  const [main, actions] = /** @type {HTMLElement[]} */ ([...row.children]);
+  const facts = factsOf(entry, new Date());
+  const link = externalLink(entry.title, entry.url);
+  link.classList.add("found-title");
+  main?.replaceChildren(link, el("p", "note", el("span", "company", entry.company), ...facts.map((fact) => ` · ${fact}`)));
+  main?.querySelector("p")?.setAttribute("title", entry.places.join("; "));
+  const read = /** @type {HTMLElement} */ (row.querySelector(".read"));
+  read.setAttribute("aria-label", `Read the text: ${nameOf(entry)}`);
+  const buttons = ACTIONS[entry.mark].map(([text, run]) => {
+    const button = keyed(el("button", text === "Take" ? "take" : "", text), text);
+    button.type = "button";
+    button.setAttribute("aria-label", `${text}: ${nameOf(entry)}`);
+    // The second click of a double click, or a key held down, would hit the row that has moved up.
+    button.addEventListener("click", (event) => event.detail < 2 && void busy([button], () => run(entry)));
+    button.addEventListener("keydown", (event) => event.repeat && event.preventDefault());
+    return button;
+  });
+  actions?.replaceChildren(read, ...buttons);
+}
+
+/** The new vacancies that wait for the button. */
+const waiting = () => entries.filter((entry) => entry.mark === "new" && !seen.has(entry.id));
+
+/** Somebody reads or chooses in the list: a row that comes in above would move the buttons away under the pointer. */
+const isInUse = () => mark === "new" && list.childElementCount > 0 && (list.contains(document.activeElement) || list.matches(":hover") || [...list.children].some((row) => open.has(/** @type {HTMLElement} */ (row).dataset.key ?? "")));
+
+function draw() {
+  const focused = /** @type {HTMLElement | null} */ (document.activeElement);
+  const row = focused?.closest("#found > li");
+  const place = row ? [...list.children].indexOf(row) : -1;
+
+  const query = field("found-query").value;
+  const known = entries.filter((entry) => entry.mark !== "new" || seen.has(entry.id));
+  const chosenEntries = chooseFound(known, { mark, query, sort: field("found-sort").value === "company" ? "company" : "date" });
+  const rows = chosenEntries.slice(0, shown);
+  keepFocus(() => reconcile(list, rows, ({ id }) => id, createRow, updateRow));
+
+  for (const tab of tabs) {
+    tab.setAttribute("aria-pressed", String(tab.dataset.mark === mark));
+    setText(/** @type {HTMLElement} */ (tab.querySelector("span")), entries.filter((entry) => entry.mark === tab.dataset.mark).length.toLocaleString("en"));
+  }
+  const more = waiting().length;
+  // While somebody works in the list, the button neither comes nor goes: that would move the rows.
+  const isWanted = mark === "new" && (more > 0 || (isSearching && list.childElementCount > 0));
+  const pending = byId("found-pending");
+  if (isWanted || pending.hidden || !isInUse()) pending.hidden = !isWanted;
+  pending.classList.toggle("empty", more === 0);
+  setText(byId("found-pending"), `Show ${counted(more, "more found vacancy", "more found vacancies")}`);
+  byId("found-tools").hidden = entries.length === 0;
+  byId("found-more").hidden = rows.length === chosenEntries.length;
+  setText(byId("found-shown"), `${rows.length.toLocaleString("en")} of ${chosenEntries.length.toLocaleString("en")} shown`);
+  const empty = {
+    new: entries.length === 0 ? (isSearching ? "The first ones come here soon." : "The search has found nothing yet.") : "No new ones. Search again on another day, or change the filters.",
+    taken: "You have not taken any yet.",
+    hidden: "You have not hidden any.",
+  };
+  byId("found-empty").hidden = rows.length > 0 || (more > 0 && mark === "new");
+  setText(byId("found-empty"), query.trim() !== "" && entries.some((entry) => entry.mark === mark) ? "Nothing in this list fits the words above." : empty[mark]);
+
+  // The row went away with its button: go on with the next row.
+  if (!row || row.isConnected) return;
+  const next = list.children[Math.min(place, list.childElementCount - 1)];
+  const same = /** @type {HTMLElement | null | undefined} */ (next?.querySelector(`[data-key="${CSS.escape(focused?.dataset.key ?? "")}"]`) ?? next?.querySelector("button"));
+  (same ?? byId("found-title")).focus({ preventScroll: true });
+}
+
+/** Takes the waiting vacancies into the list. */
+function letIn() {
+  for (const { id } of entries) seen.add(id);
+}
+
+/** Asks for the list when it may have changed. @param {SearchView | null} search null when the search cannot be read */
+export async function showFound(search) {
+  if (!search) return;
+  const { found, runs } = search;
+  byId("found-section").hidden = runs.length === 0 && found.new + found.hidden + found.taken === 0;
+  const wasSearching = isSearching;
+  isSearching = runs.some(isGoing);
+  if (found.version === version) return void (wasSearching !== isSearching && draw());
+  const own = ++question;
+  try {
+    /** @type {FoundEntry[]} */
+    const answer = await ask(`${PATH}/found`);
+    if (own !== question) return;
+    entries = answer;
+    version = found.version;
+    say("", "found-error");
+  } catch (error) {
+    // Asked again with the next poll.
+    if (own === question) say(`The list could not be loaded: ${messageOf(error)}`, "found-error");
+    return;
+  }
+  for (const { id, mark: decided } of entries) if (decided !== "new") seen.add(id);
+  if (!isInUse()) letIn();
+  draw();
+}
+
+/** Draws another choice from the start of the list. */
+function restart() {
+  shown = PAGE;
+  offerUndo(null);
+  draw();
+}
+
+for (const tab of tabs) {
+  tab.addEventListener("click", () => {
+    mark = /** @type {Mark} */ (tab.dataset.mark);
+    letIn();
+    restart();
+  });
+}
+byId("found-query").addEventListener("input", restart);
+byId("found-sort").addEventListener("change", restart);
+byId("found-next").addEventListener("click", () => {
+  shown += PAGE;
+  draw();
+  if (byId("found-more").hidden) /** @type {HTMLElement | null} */ (list.children[shown - PAGE]?.querySelector("button"))?.focus({ preventScroll: true });
+});
+byId("found-pending").addEventListener("click", () => {
+  letIn();
+  draw();
+  byId("found-title").focus({ preventScroll: true });
+});
+byId("undo-button").addEventListener("click", () => {
+  const last = undo;
+  if (!last) return;
+  void act(async () => {
+    offerUndo(null);
+    await last.run();
+  }).then(() => {
+    const row = /** @type {HTMLElement[]} */ ([...list.children]).find((one) => one.dataset.key === last.id);
+    (row?.querySelector("button") ?? byId("found-title")).focus({ preventScroll: true });
+  });
+});

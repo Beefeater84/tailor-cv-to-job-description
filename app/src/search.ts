@@ -13,7 +13,7 @@ import type { Store } from "../../vacancy-search/src/storage/index.ts";
 import { foundDetails, foundEntries, markFound, takeFound } from "./found.ts";
 import type { Mark } from "./found.ts";
 import { groupChange, ids } from "./groups.ts";
-import { HttpError, sendJson } from "./http.ts";
+import { HttpError, asset, sendJson } from "./http.ts";
 import type { Route } from "./router.ts";
 import type { SearchProgram } from "./search-program.ts";
 import type { SearchStart, SearchStarts } from "./search-starts.ts";
@@ -173,6 +173,7 @@ export function searchRoutes(options: SearchOptions): Route[] {
     });
 
   return [
+    ...(["search-panel.js", "search-view.js", "name-picker.js", "found-list.js", "found-view.js"] as const).map((name) => asset(`/assets/${name}`, name)),
     { method: "GET", path: "/api/countries", handle: (response) => sendJson(response, 200, countries) },
     read("search", (id) => searchView(options, id)),
     read("found", (id, _, query) => foundEntries(store(), root, id, markFrom(query.get("mark")))),

@@ -19,7 +19,7 @@ import { emptyRoot, exampleRoot, openPage, raw } from "./testing.ts";
 
 test("the page and its scripts are served", async (t) => {
   const { url } = await openPage(t, emptyRoot(t));
-  for (const [path, type] of [["", "text/html"], ["assets/style.css", "text/css"], ["assets/groups.css", "text/css"], [`groups/${GROUP}`, "text/html"], ["groups/not-there", "text/html"], ["assets/groups.js", "text/javascript"], ["assets/dom.js", "text/javascript"]] as const) {
+  for (const [path, type] of [["", "text/html"], ["assets/style.css", "text/css"], ["assets/groups.css", "text/css"], [`groups/${GROUP}`, "text/html"], ["groups/not-there", "text/html"], ["assets/groups.js", "text/javascript"], ["assets/dom.js", "text/javascript"], ...["groups-dom", "search-panel", "search-view", "name-picker", "found-list", "found-view"].map((name) => [`assets/${name}.js`, "text/javascript"] as const)] as const) {
     const response = await fetch(url + path);
     assert.ok(response.headers.get("content-type")?.startsWith(type), path);
     assert.match(response.headers.get("content-security-policy") ?? "", /default-src 'none'; script-src 'self'/);

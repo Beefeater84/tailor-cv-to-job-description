@@ -51,6 +51,7 @@ button, input, select, textarea {
   color: inherit;
   font: inherit;
 }
+::placeholder { color: var(--muted); opacity: 1; }
 button, summary { cursor: pointer; }
 button[aria-disabled="true"] { opacity: 0.6; cursor: default; }
 .row input, .row select { min-width: 0; flex: 1; }
