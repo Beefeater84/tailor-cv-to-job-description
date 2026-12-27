@@ -24,6 +24,7 @@ The approach is in [a comment on the look-alike search (#79)](https://github.com
 - Code checks the answer. Each value comes from the data of a source or from a quote in an example. The titles find the examples, or the proposal says which one they miss and why. No other filter would drop an example.
 - A filter stays open when the examples do not say enough. Its reason then says what was seen.
 - The number of results, the age of the postings, companies to leave out and agencies are not proposed: no example says them. Saved values stay.
+- A saved filter also stays where the proposal leaves that filter open. To clear it would make the next search wider without a word. The field says that the filter was kept, and where the proposal replaces a saved filter, what it was.
 - A proposal changes no filters and starts no search. The person sees it in the filter form, changes it, and saves or discards it. A paid search still needs the shown price (ADR `76-collection-sources-cost-and-duplicates.md`).
 - A proposal is outdated when the examples are other ones now, or have changed. The page says so. It can still be used.
 - Filters saved from a proposal, also edited ones, are a group source of kind `examples` with the ids of the examples. Filters set in any other way are of kind `filters`.
@@ -31,10 +32,11 @@ The approach is in [a comment on the look-alike search (#79)](https://github.com
 ### Similarity, by code
 
 - Every found vacancy is compared with each example, and the closest one counts. A group can hold two kinds of examples, and an average would be like neither.
-- The result is a band (very similar, similar, little in common), the closest example and what the two share. The rules and their numbers are in `vacancy-search/src/rank/similar.ts`, and only there.
+- The result is a band (very similar, similar, little in common), the closest example and what the two share. The rules and their numbers are in `vacancy-search/src/rank/similar.ts`, not here.
 - It rests mostly on the skills that the ranking recognises. A skill that few found vacancies name counts more, a general one little. Title, level and work format change the result a little. Another profession in the title means little in common.
 - Too little text to compare is "unknown", not "little in common".
 - A found vacancy that is an example itself, also under another address, is not similar to itself. The page says that it is in the group.
+- It counts as the example only when the title is the same and the texts leave no doubt. Another team or place in the title is another opening. In doubt there are two: a wrong "the same" would hide one of the best matches.
 
 ### The order "Most similar first"
 
@@ -52,7 +54,8 @@ They answer two questions: "is it like the ones I chose?" and "does it suit me?"
 
 - The proposal opens in the filter form, with each reason at its field. When somebody types in the form, or is about to start a search, it waits behind a button.
 - The window of Claude Code is followed apart from the reading of found vacancies, by the same rules. Every tab sees it. It ends with a proposal, after 10 minutes without a sign of work, or when the user says that the window is closed.
-- Taking a vacancy changes what the others are compared with. The rows do not move under the hand: a new order waits behind the button above the list. In the other orders nothing waits.
+- **The window is closed** also gives back what that window still holds, at once and for every tab. The same is now true for the reading of found vacancies. Before, only the command `rank:drop` did it.
+- Taking a vacancy changes what the others are compared with. The rows do not move under the hand: a new order waits behind the button above the list. In the other orders nothing waits, because the order does not change.
 
 ### Storage
 

@@ -194,7 +194,7 @@ A text can be hostile or broken: every new pattern has to pass the test with tex
 
 ### How similar vacancies are found
 
-`src/rank/similar.ts` compares each found vacancy with each vacancy of the group, and the closest one counts. It looks at the skills both texts name, then at the title, the level and the work format. A skill that few found vacancies name counts more. All its numbers are in `RULES` at the top of the file. With too few known skills the answer is `unknown`.
+`src/rank/similar.ts` compares each found vacancy with each vacancy of the group, and the closest one counts. It looks at the skills both texts name, then at the title, the level and the work format. A skill that few found vacancies name counts more. Its numbers are in `RULES` at the top of the file. With too few known skills the answer is `unknown`. A found vacancy that is a vacancy of the group itself is not compared, it gets `same_as`. When the texts leave a doubt, the two count as different openings.
 
 The filters that the connected agent proposes are stored here too, one proposal for each group. The step that makes them is in `app/src/similar/`, see [`app/README.md`](../app/README.md#find-similar-vacancies).
 

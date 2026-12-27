@@ -48,7 +48,7 @@ When the group has at least one vacancy, the page can propose filters from it. 3
 
 1. Add the vacancies you like to the group: by address, from the saved ones, or with **Take**.
 2. Under **Search**, press **Find similar to these vacancies**. Claude Code opens in its own window and uses your Claude subscription. It reads the newest 5 at most.
-3. The proposal comes into the filter form by itself. Each filter says why it is set, or why it stays open. If you are typing in the form, the proposal waits, and you decide when to see it.
+3. The proposal comes into the filter form by itself. Each filter says why it is set, or why it stays open. A filter you saved before is kept where the proposal leaves it open. Where the proposal replaces it, you see what it was. If you are typing in the form, the proposal waits, and you decide when to see it.
 4. Change what you like. The proposal does not set the number of vacancies or their age: these are yours. Press **Save filters**, or **Discard**. Nothing is saved and no search starts without you.
 5. Search as usual.
 
@@ -56,7 +56,7 @@ If the vacancies have little in common, the page names them: the filters will be
 
 **Most similar first** in **Found vacancies** puts the closest ones on top. The page chooses this order when your filters came from a proposal. Each row says what it shares and with which vacancy, for example "Very similar to Full-Stack Engineer, Acorn: TypeScript, MCP, LLM evaluation". This is counted by the program, for free. It does not say that the vacancy suits you: that is the line above it.
 
-If you have closed the window of Claude Code, press **The window is closed**.
+If you have closed the window of Claude Code, press **The window is closed**. Then you can start again at once. After 10 minutes without a sign of work, the page also lets you start again by itself.
 
 Without the page: start `claude` in the folder of the project and write "Propose filters from the vacancies of the group Senior Frontend." To see the most similar found vacancies, run `npm run similar:list -- <group-id>` in `app/`.
 
@@ -78,7 +78,7 @@ While you work in the list, its rows stay where they are. New results wait behin
 
 The same with commands, from `app/`: `npm run rank:list -- <group-id>` and `npm run rank:map -- <group-id>`. With `--read`, `rank:list` shows only what Claude has read.
 
-Vacancies that Claude Code is reading are kept for its window for up to an hour, and nobody else gets them. If you have closed that window, `npm run rank:drop -- "<work-folder>"` gives them back at once. Give the full path of the folder. It is in `data/work/`, and its name starts with `assessment-<group-id>-`.
+Vacancies that Claude Code is reading are kept for its window for up to an hour, and nobody else gets them. If you have closed that window, press **The window is closed** on the page: this gives them back at once. The command `npm run rank:drop -- "<work-folder>"` does the same. Give the full path of the folder. It is in `data/work/`, and its name starts with `assessment-<group-id>-`.
 
 ## Paid search
 
