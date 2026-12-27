@@ -1,9 +1,10 @@
 // The filters of a search that a source leaves to code.
-import { companyKey, languageKey, words } from "../contract/index.ts";
+import { companyKey, languageKey } from "../contract/index.ts";
 import type { FilterName, PostingLocation, Range, SearchFilters } from "../contract/index.ts";
 import { countriesIn } from "./countries.ts";
 import { COUNTRY_CODES } from "./country-data.ts";
 import type { CollectedPosting } from "./source.ts";
+import { titleWordsOf } from "./spelling.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -14,11 +15,11 @@ function hasTerm(title: string[], term: string[]): boolean {
   return term.length > 0 && title.some((_, start) => term.every((word, i) => title[start + i] === word));
 }
 
-/** Whether a title has any of the terms, by whole words and in any case. */
+/** Whether a title has any of the terms, by whole words, in any case and whatever stands between them. "Full Stack" is "Fullstack" too. */
 export function titleMatcher(terms: string[]): (title: string) => boolean {
-  const termWords = terms.map(words);
+  const termWords = terms.map(titleWordsOf);
   return (title) => {
-    const titleWords = words(title);
+    const titleWords = titleWordsOf(title);
     return termWords.some((term) => hasTerm(titleWords, term));
   };
 }

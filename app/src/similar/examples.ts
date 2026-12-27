@@ -45,6 +45,12 @@ export function namedCountries(text: string): string[] {
   return places && (!places.hasRegion || places.countries.size <= FEW_COUNTRIES) ? [...places.countries] : [];
 }
 
+/** Whether a place leaves the country open: "Worldwide", or a region of many countries. */
+export function isWide(place: string): boolean {
+  const places = placesIn(place);
+  return places ? places.hasRegion && places.countries.size > FEW_COUNTRIES : /\b(?:worldwide|anywhere|global(?:ly)?)\b/i.test(place);
+}
+
 function countriesOf(location: PostingLocation): string[] {
   const countries = locationCountries({ ...location, text: "" });
   return countries && countries.size <= FEW_COUNTRIES ? [...countries] : namedCountries(location.text);
@@ -69,7 +75,8 @@ function readExample(root: string, id: string, found: FoundVacancy | null): Exam
       work_format: found?.work_format ?? null,
       company_size: found?.company.size ?? null,
       years_of_experience: found?.years_of_experience ?? null,
-      language: found?.language ?? languageOf(description),
+      // The text counts when the source says something else.
+      language: languageOf(description) ?? found?.language ?? null,
     },
   };
 }

@@ -83,7 +83,7 @@ const COMMANDS: Record<string, Command> = {
       const { filters, reasons } = proposal;
       for (const name of Object.keys(filters) as (keyof typeof filters)[]) {
         const value = filters[name];
-        const text = value === null ? "left open" : Array.isArray(value) ? value.join(", ") : `${value.min ?? "any"} to ${value.max ?? "any"}`;
+        const text = value === null ? "left open" : Array.isArray(value) ? value.map((each) => `"${each}"`).join(", ") : `${value.min ?? "any"} to ${value.max ?? "any"}`;
         out(`${name}: ${text}${reasons[name] ? `. ${reasons[name]}` : ""}`);
       }
       for (const { vacancy_id, reason } of proposal.titles_not_met ?? []) out(`not found by the titles: ${vacancy_id}. ${reason}`);

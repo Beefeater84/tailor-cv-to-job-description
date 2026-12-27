@@ -132,7 +132,7 @@ export type ProposedFilters = Pick<SearchFilters, "titles_include" | "titles_exc
 export interface FilterProposal {
   schema_version: typeof SEARCH_VERSION;
   filters: ProposedFilters;
-  /** Null exactly when the filter is. */
+  /** With a filter that is null: what was seen and why it stays open, or null when there is nothing to say. */
   reasons: { titles_include: string } & Record<Exclude<keyof ProposedFilters, "titles_include">, string | null>;
   summary: string;
   examples: { vacancy_id: string; sha256: string }[];

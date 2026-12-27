@@ -1,6 +1,6 @@
 // The filters that a source leaves to code.
 // Cases:
-// - titles match by whole words next to each other, in any case; include terms are alternatives; exclude terms drop;
+// - titles match by whole words next to each other, in any case, punctuation and spelling as one word or two; include terms are alternatives; exclude terms drop;
 // - for each filter: a value inside passes, a value outside is dropped, a missing value passes;
 // - countries: one wanted or unknown place is enough; a region with a wanted country passes; the code wins over the text;
 // - excluded companies match without case and legal form, not by a part of the name;
@@ -28,8 +28,11 @@ const company = (change: Partial<CollectedPosting["company"]>): Partial<Collecte
 
 test("titles match by whole words in any case", () => {
   const matches = titleMatcher(["AI Engineer", "front-end developer", "C++"]);
-  for (const title of ["Senior AI ENGINEER (m/w/d)", "Front End Developer", "A.I. Engineer", "Developer, C++/Rust", "Lead AI-Engineer"]) assert.ok(matches(title), title);
-  for (const title of ["AI Engineering Lead", "AI Software Engineer", "Engineer, AI", "Frontend Developer", "C Developer", "C# Developer", ""]) assert.ok(!matches(title), title);
+  for (const title of ["Senior AI ENGINEER (m/w/d)", "Front End Developer", "A.I. Engineer", "Developer, C++/Rust", "Lead AI-Engineer", "Frontend Developer"]) assert.ok(matches(title), title);
+  for (const title of ["AI Engineering Lead", "AI Software Engineer", "Engineer, AI", "C Developer", "C# Developer", ""]) assert.ok(!matches(title), title);
+  for (const term of ["Full Stack Engineer", "Full-Stack Engineer", "fullstack engineer"]) for (const title of ["Fullstack Engineer", "Senior Full-Stack Engineer", "Full Stack Engineer, AI"]) assert.ok(titleMatcher([term])(title), `${term} / ${title}`);
+  assert.ok(titleMatcher(["Software Engineer, AI"])("Software Engineer - AI Tooling"));
+  assert.ok(!titleMatcher(["Software Engineer, AI"])("Software Engineer, Applied AI"));
   assert.ok(titleMatcher(["Développeur"])("developpeur web"));
   assert.ok(!titleMatcher(["!!!"])("Engineer !!!"), "a term without words");
 

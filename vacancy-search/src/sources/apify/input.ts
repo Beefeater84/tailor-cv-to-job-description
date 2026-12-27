@@ -1,6 +1,7 @@
 // The filters of a search as the input of the actor `fantastic-jobs/advanced-linkedin-job-search-api`.
 import { languageKey, words } from "../../contract/index.ts";
 import type { FilterName, FilterUse, Range, SearchFilters, WorkFormat } from "../../contract/index.ts";
+import { titleSpellings } from "../../collect/index.ts";
 import type { SearchRequest } from "../../collect/index.ts";
 import type { JsonObject } from "../json.ts";
 import { countrySearchNames, languageName } from "./names.ts";
@@ -68,8 +69,9 @@ export function actorInput({ filters, since }: SearchRequest, now: Date): ActorI
     ...period(filters.posted_within_days, since, now),
     limit: results,
     descriptionType: "html",
-    titleSearch: titles,
-    titleExclusionSearch: titles_exclude,
+    // Each title as code matches it: "Full Stack" is "Fullstack" too. More titles do not raise the price, results do.
+    titleSearch: titles.flatMap(titleSpellings),
+    titleExclusionSearch: titles_exclude?.flatMap(titleSpellings),
     locationSearch: allNames(countries, countrySearchNames),
     aiWorkArrangementFilter: work_formats?.flatMap((format) => ARRANGEMENTS[format]),
     organizationEmployeesGte: company_size?.min,

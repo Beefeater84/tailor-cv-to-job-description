@@ -37,18 +37,20 @@ const listOrNull = (item: object, description: string): object => ({ type: ["arr
 
 const list = (name: "titles_include" | "titles_exclude" | "countries" | "work_formats" | "languages", maxItems: number): object => ({ ...properties[name], type: "array", maxItems });
 const proposed = (value: object): object => record({ value, reason: { ...SENTENCE, description: "Why this value." } });
+/** A filter that may stay open. */
+const open = (value: object): object => record({ value: orNull(value), reason: { ...orNull(SENTENCE), description: "Why this value, or what was seen and why the filter stays open. Null only when value is null and there is nothing to say." } });
 const RANGE = { $ref: "#/definitions/range" };
 
 const OUTPUT_SCHEMA = {
   ...record({
     filters: record({
       titles_include: proposed(list("titles_include", 8)),
-      titles_exclude: orNull(proposed(list("titles_exclude", 8))),
-      countries: orNull(proposed(list("countries", 20))),
-      work_formats: orNull(proposed(list("work_formats", 3))),
-      company_size: orNull(proposed(RANGE)),
-      years_of_experience: orNull(proposed(RANGE)),
-      languages: orNull(proposed(list("languages", 5))),
+      titles_exclude: open(list("titles_exclude", 8)),
+      countries: open(list("countries", 20)),
+      work_formats: open(list("work_formats", 3)),
+      company_size: open(RANGE),
+      years_of_experience: open(RANGE),
+      languages: open(list("languages", 5)),
     }),
     summary: { ...SENTENCE, description: "What the examples have in common." },
     titles_not_met: listOrNull(record({ example: NAME, reason: { ...SENTENCE, description: "Why its title is left out." } }), "Examples whose own title none of the proposed titles finds."),
@@ -66,11 +68,11 @@ const OUTPUT_SCHEMA = {
 
 const STEP: AgentStep<Meta, ProposalAnswer, Answer> = {
   name: "filter-proposal",
-  version: "1.0.0",
+  version: "1.1.0",
   instructions: readFileSync(new URL("./prompt.md", import.meta.url), "utf8").replace(/\r\n/g, "\n"),
   outputSchema: OUTPUT_SCHEMA,
   verify(output, { meta, inputs, agent }) {
-    const given = meta.examples.map(({ name, title, places, facts }) => ({ name, title, facts, quotable: [title, ...places, textOf(inputs[`${name}.md`]!)] }));
+    const given = meta.examples.map(({ name, title, places, facts }) => ({ name, title, places, facts, quotable: [title, ...places, textOf(inputs[`${name}.md`]!)] }));
     const violations = checkProposal(output, given);
     if (violations.length > 0) throw new StepRejectedError(violations);
     return { meta, output, agent };
@@ -177,7 +179,7 @@ export async function acceptProposal(store: Store, root: string, dir: string, no
   const idOf = (name: string): string => examples.find((example) => example.name === name)!.id;
   const names = Object.keys(filters) as (keyof typeof filters)[];
   const each = (part: "value" | "reason"): object => Object.fromEntries(names.map((name) => {
-    const value = filters[name]?.[part] ?? null;
+    const value = filters[name][part];
     return [name, typeof value === "string" ? line(value) : value];
   }));
   const proposal: FilterProposal = {

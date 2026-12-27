@@ -70,7 +70,7 @@
               "type": "null"
             }
           ],
-          "description": "Why these words are left out; null exactly when the filter is."
+          "description": "Why these words are left out. For a filter that is null: what was seen and why it stays open, or null when no example says anything."
         },
         "countries": {
           "anyOf": [
@@ -81,7 +81,7 @@
               "type": "null"
             }
           ],
-          "description": "Why these countries; null exactly when the filter is."
+          "description": "Why these countries. For a filter that is null: what was seen and why it stays open, or null when no example says anything."
         },
         "work_formats": {
           "anyOf": [
@@ -92,7 +92,7 @@
               "type": "null"
             }
           ],
-          "description": "Why these work formats; null exactly when the filter is."
+          "description": "Why these work formats. For a filter that is null: what was seen and why it stays open, or null when no example says anything."
         },
         "company_size": {
           "anyOf": [
@@ -103,7 +103,7 @@
               "type": "null"
             }
           ],
-          "description": "Why this size; null exactly when the filter is."
+          "description": "Why this size. For a filter that is null: what was seen and why it stays open, or null when no example says anything."
         },
         "years_of_experience": {
           "anyOf": [
@@ -114,7 +114,7 @@
               "type": "null"
             }
           ],
-          "description": "Why these years; null exactly when the filter is."
+          "description": "Why these years. For a filter that is null: what was seen and why it stays open, or null when no example says anything."
         },
         "languages": {
           "anyOf": [
@@ -125,7 +125,7 @@
               "type": "null"
             }
           ],
-          "description": "Why these languages; null exactly when the filter is."
+          "description": "Why these languages. For a filter that is null: what was seen and why it stays open, or null when no example says anything."
         }
       },
       "required": [

@@ -1,6 +1,6 @@
 // The profession a job title names, compared with the roles the candidate looks for. Skills alone put a recruiter for
 // Python developers next to a Python developer.
-import { words } from "../contract/index.ts";
+import { titleWordsOf } from "../collect/index.ts";
 
 /** Null: the title does not say, or names a profession this file does not know. */
 type Profession = string | null;
@@ -96,12 +96,8 @@ const LONGEST_TITLE = 300;
 
 /** One way to write what titles write in several. */
 function titleWords(title: string): string[] {
-  const text = words(title.slice(0, LONGEST_TITLE))
+  const text = titleWordsOf(title.slice(0, LONGEST_TITLE))
     .join(" ")
-    .replace(/\bfront end\b/g, "frontend")
-    .replace(/\bback end\b/g, "backend")
-    .replace(/\bfull stack\b/g, "fullstack")
-    .replace(/\bdev ops\b/g, "devops")
     .replace(/\bpre sales\b/g, "presales")
     .replace(/\bmachine learning\b/g, "ml")
     .replace(/\b(?:artificial intelligence|genai|gen ai|generative ai)\b/g, "ai");

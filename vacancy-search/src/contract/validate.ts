@@ -201,7 +201,7 @@ export const validateProposal = validator<FilterProposal>("Filter proposal", pro
   return [
     ...checkFilters(filters, "/filters"),
     ...Object.entries(reasons).flatMap(([name, reason]) =>
-      (reason === null) === (filters[name as keyof typeof filters] === null) ? [] : [`/reasons/${name}: must ${reason === null ? "say why the filter is set" : "be null when the filter is"}`],
+      reason === null && filters[name as keyof typeof filters] !== null ? [`/reasons/${name}: must say why the filter is set`] : [],
     ),
     ...duplicates(ids, (i) => `/examples/${i}/vacancy_id`),
     ...others(titles_not_met, "titles_not_met"),

@@ -67,6 +67,7 @@ The validators are in `../src/contract/`. They check the schema first, then what
 - It records the hash of each example it was made from. When the group has other examples now, or one has changed, the proposal is outdated; it is not deleted.
 - The limit, the age of postings, excluded companies and agencies are not proposed: no example says them.
 - A value comes from the data of the source or from a place in the text, which is in `read`. What no example says is `null`.
+- A filter also stays `null` when it would be too narrow. Its entry in `reasons` then says what was seen.
 - Filters saved from it, also edited, become a source of kind `examples`.
 
 **Assessment**

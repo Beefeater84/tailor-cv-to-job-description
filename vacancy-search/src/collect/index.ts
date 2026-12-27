@@ -7,5 +7,6 @@ export type { CrowdingCompany, Intake, IntakeOptions, IntakeResult, PreparedPage
 export { ALIKE, SURELY_ALIKE, isPartOf, likeness, textWords } from "./likeness.ts";
 export type { TextWords } from "./likeness.ts";
 export { toMarkdown } from "./markdown.ts";
+export { titleSpellings, titleWordsOf } from "./spelling.ts";
 export { NotStartedError } from "./source.ts";
 export type { CollectRequest, CollectedPosting, RawText, SearchRequest, SourcePage, SourcePlan, SourceUpdate, VacancySource } from "./source.ts";

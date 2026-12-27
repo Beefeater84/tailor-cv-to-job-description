@@ -5,6 +5,7 @@
 // - an accepted proposal is stored with its examples, changes no filters and starts no run;
 // - every refusal, several at once: titles, exclusions, countries, formats, sizes, years, languages, quotes, unknown examples;
 // - values from a text need a quote that names them; what the examples do not say is left open;
+// - a value that few examples say, an example from anywhere, a text that disagrees with the source; a title that is too broad alone;
 // - the limit and the age of postings cannot be proposed;
 // - the proposal is outdated when a vacancy joins, leaves or changes; an outdated answer replaces no current proposal;
 // - a group without vacancies, with a broken one, and one made again; a second window;
@@ -27,6 +28,7 @@ import type { Store } from "../../../vacancy-search/src/storage/index.ts";
 import { foundVacancy, posting } from "../../../vacancy-search/src/testing/index.ts";
 import { main } from "./commands.ts";
 import { acceptProposal, currentProposal, openProposals, prepareProposal, readExamples, similarGroup } from "./index.ts";
+import { isWide } from "./examples.ts";
 import { languageOf } from "./language.ts";
 
 const NOW = new Date("2026-12-26T10:00:00.000Z");
@@ -74,8 +76,9 @@ function addKnown({ store, group, add }: Place, change: Partial<FoundVacancy> = 
 }
 
 const because = (value: unknown): Loose => ({ value, reason: "Your examples say so." });
+const OPEN = { value: null, reason: "It stays open." };
 const answerOf = (filters: Loose = {}, change: Loose = {}): Loose => ({
-  filters: { titles_include: because(["AI Engineer"]), titles_exclude: null, countries: null, work_formats: null, company_size: null, years_of_experience: null, languages: null, ...filters },
+  filters: { titles_include: because(["AI Engineer"]), titles_exclude: OPEN, countries: OPEN, work_formats: OPEN, company_size: OPEN, years_of_experience: OPEN, languages: OPEN, ...filters },
   summary: "AI work with Python.",
   titles_not_met: null,
   read: null,
@@ -131,7 +134,7 @@ test("an accepted proposal is stored, and changes no filters", async (t) => {
   const { proposal, is_outdated, is_saved } = await acceptProposal(store, root, dir, LATER);
   assert.deepEqual([is_outdated, is_saved], [false, true]);
   assert.deepEqual(proposal.filters, { titles_include: ["AI Engineer", "Machine Learning Engineer"], titles_exclude: null, countries: ["PT", "ES"], work_formats: ["hybrid", "remote"], company_size: { min: 51, max: 1200 }, years_of_experience: { min: 3, max: null }, languages: ["en"] });
-  assert.deepEqual([proposal.reasons.countries, proposal.reasons.titles_exclude], ["Your examples say so.", null]);
+  assert.deepEqual([proposal.reasons.countries, proposal.reasons.titles_exclude], ["Your examples say so.", "It stays open."]);
   assert.deepEqual([proposal.examples.map(({ vacancy_id }) => vacancy_id), proposal.titles_not_met![0]!.vacancy_id, proposal.read![0]!.vacancy_id, proposal.model, proposal.proposed_at], [[acorn, birch], birch, acorn, "test-model", LATER.toISOString()]);
   assert.deepEqual(currentProposal(store, root, group), { proposal, is_outdated: false });
   assert.deepEqual([getFilterSource(store, root, group)?.filters, getFilterSource(store, root, group)?.kind, listRuns(store, group)], [saved, "filters", []]);
@@ -176,7 +179,7 @@ test("a value that no example shows is refused, and all violations are told at o
   const quotes = await violationsOf(here, answerOf({ countries: because(["PT"]) }, {
     read: [read("countries", "Porto, Portugal"), read("countries", "our team"), read("countries", "isbon, Portugal"), read("work_formats", "RAG pipelines"), read("company_size", "3+ years"), read("years_of_experience", "1,200 people"), read("countries", "Lisbon", "example-7")],
   }));
-  for (const [i, pattern] of [/read\/0\/quote: is not word for word/, /read\/1\/quote: names no country/, /read\/2\/quote: is cut in the middle/, /read\/3\/quote: does not say how/, /read\/4\/quote: names no number of employees/, /read\/5\/quote: names no number of years/, /read\/6\/example: there is no "example-7"/, /countries\/value\/0: no example shows "PT"/].entries()) assert.match(quotes[i]!, pattern);
+  for (const [i, pattern] of [/read\/0\/quote \(countries of example-1\): is not word for word.*\. Copy it again/, /read\/1\/quote \(countries of example-1\): names no country/, /read\/2\/quote \(countries of example-1\): is cut in the middle/, /read\/3\/quote \(work_formats of example-1\): does not say how/, /read\/4\/quote \(company_size of example-1\): names no number of employees/, /read\/5\/quote \(years_of_experience of example-1\): names no number of years/, /read\/6\/example: there is no "example-7"/, /countries\/value\/0: no example shows "PT"/].entries()) assert.match(quotes[i]!, pattern);
   assert.deepEqual(await violationsOf(here, answerOf({ years_of_experience: because({ min: null, max: null }) })), ["filters/years_of_experience/value: has no minimum and no maximum. Make the whole filter null instead"]);
   for (const own of [{ limit: because(100) }, { posted_within_days: because(14) }, { exclude_agencies: because(true) }]) assert.match((await violationsOf(here, answerOf(own))).join(), /unknown key/);
 });
@@ -187,7 +190,7 @@ test("a filter that drops an example is refused", async (t) => {
   here.add("Acorn");
   const titles = because(["AI Engineer", "ML Engineer"]);
   const quoted = { read: [read("countries", "Lisbon, Portugal", "example-2"), read("years_of_experience", "3+ years of experience", "example-2"), read("work_formats", "two days a week in the office", "example-2")] };
-  const wrong = await violationsOf(here, answerOf({ titles_include: titles, countries: because(["PT"]), work_formats: because(["hybrid"]), years_of_experience: because({ min: 5, max: null }), company_size: because({ min: 200, max: null }) }, quoted));
+  const wrong = await violationsOf(here, answerOf({ titles_include: titles, countries: because(["PT"]), work_formats: because(["hybrid"]), years_of_experience: because({ min: 5, max: null }) }, quoted));
   assert.deepEqual(wrong.map((violation) => violation.split(". ")[0]), [
     "filters/countries/value: would drop example-1, which has ES",
     "filters/work_formats/value: would drop example-1, which has remote",
@@ -196,11 +199,65 @@ test("a filter that drops an example is refused", async (t) => {
   assert.deepEqual(await violationsOf(here, answerOf({ titles_include: titles, countries: because(["PT", "ES"]), years_of_experience: because({ min: 3, max: null }) }, quoted)), []);
 });
 
+test("a value that few examples say stays open, with what was seen", async (t) => {
+  const here = place(t);
+  addKnown(here, { work_format: null });
+  here.add("Acorn");
+  here.add("Cedar");
+  here.add("Dune");
+  const titles = because(["AI Engineer", "ML Engineer"]);
+  const years = (...examples: string[]): Loose => ({ read: examples.map((example) => read("years_of_experience", "3+ years of experience", example)) });
+  // Several filters are wrong in different ways: each violation names its filter and a way out.
+  const wrong = await violationsOf(here, answerOf({ titles_include: titles, countries: { value: null, reason: null }, company_size: because({ min: 51, max: 1200 }), years_of_experience: because({ min: 3, max: null }), languages: { value: ["en"], reason: null } }, { read: [...years("example-2").read, read("company_size", "a team of 1,200 people", "example-2"), read("work_formats", "our team", "example-3")] }));
+  assert.deepEqual(wrong, [
+    "read/2/quote (work_formats of example-3): does not say how the work is done: quote the passage with remote, hybrid or office, or leave the filter open",
+    "filters/countries/reason: example-1 says something about it. Say in one sentence what was seen and why the filter stays open",
+    "filters/company_size/value: only 2 of 4 examples say it (example-1, example-2), and most have to. Make it null and say in its reason what was seen, or add entries to `read` with quotes from the others",
+    "filters/years_of_experience/value: only 2 of 4 examples say it (example-1, example-2), and most have to. Make it null and say in its reason what was seen, or add entries to `read` with quotes from the others",
+    "filters/languages/reason: say in one sentence why the filter is set",
+  ]);
+  assert.deepEqual(await violationsOf(here, answerOf({ titles_include: titles, years_of_experience: because({ min: 3, max: null }) }, years("example-2", "example-3"))), []);
+});
+
+test("an example from anywhere leaves the countries open, and its text counts more than the source", async (t) => {
+  const here = place(t);
+  const wide = (text: string, description = KNOWN.description!): void => void addKnown(here, { description, postings: [posting("birch", { locations: [{ text, city: null, country: null }] })] });
+  wide("Remote, EMEA", "You train models with Python and work from anywhere in Germany.");
+  here.add("Acorn");
+  const titles = because(["AI Engineer", "ML Engineer"]);
+  const lisbon = read("countries", "Lisbon, Portugal", "example-2");
+  const refused = await violationsOf(here, answerOf({ titles_include: titles, countries: because(["PT"]) }, { read: [lisbon] }));
+  assert.equal(refused.length, 1);
+  assert.match(refused[0]!, /^filters\/countries\/value: example-1 is offered in "Remote, EMEA", so these countries are too narrow\. Make it null and name the countries/);
+  assert.deepEqual(await violationsOf(here, answerOf({ titles_include: titles, countries: because(["PT", "DE"]) }, { read: [lisbon, read("countries", "anywhere in Germany")] })), []);
+  assert.deepEqual(["Worldwide", "Remote - Europe", "Anywhere"].map(isWide), [true, true, true]);
+  assert.deepEqual(["Lisbon, Portugal", "DACH", "Remote in Europe (Germany)", "Harbour 4"].map(isWide), [false, false, false, false]);
+
+  const other = place(t);
+  addKnown(other, { description: "You train models with Python in our office in Madrid, never remotely. We ask for 2 years of experience." });
+  const own = answerOf({ titles_include: because(["ML Engineer"]), work_formats: because(["remote"]), years_of_experience: because({ min: 5, max: null }) }, { read: [read("work_formats", "in our office in Madrid"), read("years_of_experience", "2 years of experience")] });
+  assert.deepEqual((await violationsOf(other, own)).map((violation) => violation.split(". ")[0]), [
+    'filters/work_formats/value/0: no example shows "remote"', "filters/work_formats/value: would drop example-1, which has on_site",
+    "filters/years_of_experience/value/min: 5 is no number of an example, they have 2", "filters/years_of_experience/value: would drop example-1, which has 2",
+  ]);
+});
+
+test("a title that is too broad alone is proposed combined, and its example named", async (t) => {
+  const here = place(t);
+  here.add("Acorn", { title: "Full-Stack Engineer" });
+  here.add("Birch", { title: "Software Engineer - AI Tooling" });
+  const notMet = { titles_not_met: [{ example: "example-1", reason: "Alone it finds mostly jobs without AI." }] };
+  assert.deepEqual(await violationsOf(here, answerOf({ titles_include: because(["Software Engineer, AI", "AI Fullstack Engineer"]) }, notMet)), []);
+  assert.deepEqual(await violationsOf(here, answerOf({ titles_include: because(["Software Engineer, AI", "Fullstack Engineer"]) })), [], "one word or two");
+  assert.match((await violationsOf(here, answerOf({ titles_include: because(["Software Engineer, AI", "Full Stack Engineer", "Fullstack Engineer"]) }))).join(), /"Fullstack Engineer" finds nothing that "Full Stack Engineer" does not find already/);
+});
+
 test("a region is no country, and the language of an unknown text needs a quote", async (t) => {
   const here = place(t);
   const europe = "Работа в команде. Remote in Europe. Ние строим системи за пристанища.";
   here.add("Acorn", { description: europe });
-  assert.match((await violationsOf(here, answerOf({ countries: because(["DE"]) }, { read: [read("countries", "Remote in Europe")] }))).join("\n"), /A region such as Europe is no country/);
+  assert.match((await violationsOf(here, answerOf({ countries: because(["DE"]) }, { read: [read("countries", "Remote in Europe")] }))).join("\n"), /countries\/value: example-1 is offered in "Remote in Europe", so these countries are too narrow/);
+  assert.deepEqual(await violationsOf(here, answerOf({}, { read: [read("countries", "Remote in Europe")] })), [], "it may be shown for an open filter");
   assert.match((await violationsOf(here, answerOf({ languages: because(["bg"]) }))).join(), /no example is written in "bg"/);
   assert.deepEqual(await violationsOf(here, answerOf({ languages: because(["bg"]) }, { read: [read("languages", "Ние строим системи")] })), []);
 });
@@ -284,7 +341,7 @@ test("the commands", async (t) => {
   answer(dir, answerOf({ titles_include: because(["Engineer AI", "2J Engineer"]) }));
   const accepted = await run("similar:accept", dir);
   assert.equal(accepted.code, 0, accepted.err);
-  assert.match(accepted.out, /^AI work with Python\.\ntitles_include: Engineer AI, 2J Engineer\. Your examples say so\.\n[^]*countries: left open\n[^]*No filters are saved and no search is started$/);
+  assert.match(accepted.out, /^AI work with Python\.\ntitles_include: "Engineer AI", "2J Engineer"\. Your examples say so\.\n[^]*countries: left open\. It stays open\.\n[^]*No filters are saved and no search is started$/);
 
   const list = await run("similar:list", group);
   assert.equal(list.code, 0, list.err);

@@ -12,7 +12,7 @@
 //   source; every set filter is in one list; the counts must fit; a cost above the maximum is kept;
 // - a group search: `taken` needs a vacancy id and other marks have none; examples only for a source by examples; no repeated ids;
 // - a candidate summary names each skill and language once; an assessment has quotes, references, hashes and known answers;
-// - a proposal has a reason for each set filter and for no other, and names only its own examples;
+// - a proposal has a reason for each set filter, may have one for an open one, and names only its own examples;
 // - the id is stable, safe as a folder name, ignores case and spaces, and tells different names and openings apart.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -314,7 +314,7 @@ test("a candidate summary and an assessment are checked", () => {
 
 test("a proposal of filters is checked", () => {
   const proposal = (change: (value: Loose) => void): string[] => violations(validateProposal, "proposal", change);
-  assert.deepEqual(proposal((p) => (p.filters.countries = null)), ["/reasons/countries: must be null when the filter is"]);
+  assert.deepEqual(proposal((p) => (p.filters.countries = null)), [], "why it stays open");
   assert.deepEqual(proposal((p) => (p.reasons.languages = null)), ["/reasons/languages: must say why the filter is set"]);
   assert.deepEqual(proposal((p) => (p.filters.years_of_experience = { min: 5, max: 3 })), ["/filters/years_of_experience: the minimum 5 is above the maximum 3"]);
   assert.deepEqual(proposal((p) => (p.filters.limit = 100)), ['/filters: unknown key "limit"']);

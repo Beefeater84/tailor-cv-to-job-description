@@ -26,7 +26,7 @@ The vacancies of the group are the examples. You read them and propose filters; 
 Tell the user, in their language (English until they have written), shortly:
 
 1. Which vacancies you read, by title and company, and how many older ones were left out.
-2. The titles you propose and why, and the other filters with the reason. Which ones stay open because the vacancies do not say.
+2. The titles you propose and why, and the other filters with the reason. Which ones stay open, and what you saw: the user may want to set them.
 3. When the examples have little in common, or a title was left out: that the search will be broad, or what it will not find.
 4. That nothing is saved and no search is started: on the page of the group they can change the filters, save them, and then start the search. The number of results and the age of the postings are theirs to set.
 
