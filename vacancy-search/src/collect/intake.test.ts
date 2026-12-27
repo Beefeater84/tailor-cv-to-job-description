@@ -6,6 +6,7 @@
 // - ids of stored vacancies do not change with the order of later postings; a stored posting stays with its vacancy when
 //   its title or text changes, and a posting with the old title still finds that vacancy;
 // - filters of `by_code` drop postings; unusable postings are skipped and do not stop the page;
+// - a limit left to code counts only vacancies that are new to the group, also in a run that is continued;
 // - counts: a vacancy is counted once in a run; a vacancy stored by an earlier run or another source is known;
 // - a run that broke off keeps the stored pages, and continuing it gives the same counts;
 // - a page is stored as a whole or not at all.
@@ -13,9 +14,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { foundVacancyId } from "../contract/index.ts";
 import type { FilterName, FoundVacancy, SearchFilters } from "../contract/index.ts";
-import { addRun, findPostingOwner, getFoundVacancy, getRun, listGroupFound, setMark, updateRun } from "../storage/index.ts";
+import { addRun, findPostingOwner, getFoundVacancy, getRun, listGroupFound, saveFoundToGroup, setMark, updateRun } from "../storage/index.ts";
 import type { Store } from "../storage/index.ts";
-import { emptyRoot, emptyStore, example } from "../storage/testing.ts";
+import { emptyRoot, emptyStore, example, foundVacancy } from "../storage/testing.ts";
 import { openIntake } from "./index.ts";
 import type { CollectedPosting, Intake, SourcePage, VacancySource } from "./index.ts";
 import { BILLING, BILLING_PORTO, MAPS, at, collected, searchFilters } from "./testing.ts";
@@ -23,9 +24,11 @@ import { BILLING, BILLING_PORTO, MAPS, at, collected, searchFilters } from "./te
 const DAY_1 = "2026-12-20T09:00:00.000Z";
 const DAY_2 = "2026-12-21T09:00:00.000Z";
 
-function intake(store: Store, { source = "linkedin", startedAt = DAY_1, byCode = null as FilterName[] | null, filters = {} as Partial<SearchFilters> } = {}): Intake {
-  return openIntake(store, { source, groupId: "group-a", filters: searchFilters(filters), filterUse: { by_source: null, by_code: byCode, not_applied: null }, startedAt });
+function intake(store: Store, { source = "linkedin", startedAt = DAY_1, runId = "", byCode = null as FilterName[] | null, filters = {} as Partial<SearchFilters> } = {}): Intake {
+  return openIntake(store, { source, groupId: "group-a", runId: runId || `run-${startedAt}`, filters: searchFilters(filters), filterUse: { by_source: null, by_code: byCode, not_applied: null }, startedAt });
 }
+
+type IntakeCounts = ReturnType<Intake["add"]>["counts"];
 
 const page = (...postings: CollectedPosting[]): SourcePage => ({ postings, skipped: 0 });
 const opening = (id: string, value: string, change: Partial<CollectedPosting> = {}): CollectedPosting => collected(id, { text: { format: "text", value }, ...change });
@@ -152,6 +155,33 @@ test("filters drop postings and unusable postings are skipped", (t) => {
   assert.equal(found(store).length, 1);
 });
 
+test("a limit left to code counts vacancies that are new to the group", (t) => {
+  const store = emptyStore(t);
+  const cooks = (...names: string[]): SourcePage => page(...names.map((name) => opening(name, "Cook lunch.", { title: `Cook ${name}` })));
+  const run = (startedAt: string): ((answer: SourcePage) => IntakeCounts) => {
+    const open = intake(store, { startedAt, byCode: ["limit"], filters: { limit: 2 } });
+    return (answer) => open.add(answer, { now: new Date(startedAt) }).counts;
+  };
+  const names = (): string[] => found(store).map(({ title }) => title.slice(5)).sort();
+
+  assert.deepEqual(run(DAY_1)(cooks("a", "b", "c", "d", "e")), { received: 5, new: 2, known: 0, dropped: 3 });
+  assert.deepEqual(names(), ["a", "b"]);
+
+  // The next run gets past the known ones, and still updates them when the limit is reached.
+  assert.deepEqual(run(DAY_2)(cooks("a", "c")), { received: 2, new: 1, known: 1, dropped: 0 });
+  // It broke off after one of its two; continued, it adds only the other one.
+  const continued = run(DAY_2);
+  continued(cooks("a", "c"));
+  assert.deepEqual(continued(cooks("d", "e", "b")), { received: 5, new: 2, known: 2, dropped: 1 });
+  assert.deepEqual(names(), ["a", "b", "c", "d"]);
+
+  // A vacancy that only another group has is new to this one.
+  saveFoundToGroup(store, "group-b", [foundVacancy("Birch")]);
+  const birch = collected("birch", { company: { ...collected("1").company, name: "Birch" } });
+  const last = intake(store, { runId: "last", byCode: ["limit"], filters: { limit: 1 } });
+  assert.deepEqual(last.add(page(birch, ...cooks("e").postings)).counts.dropped, 1);
+});
+
 test("a vacancy is counted once in a run", (t) => {
   const store = emptyStore(t);
   const run = intake(store);
@@ -187,7 +217,7 @@ test("a run that broke off is continued", async (t) => {
   const plan = await source.plan(request);
   const work = async (store: Store): Promise<void> => {
     const stored = getRun(store, "run-1")!;
-    const run = openIntake(store, { source: source.name, groupId: "group-a", filters, filterUse: plan.filter_use, startedAt: DAY_1 });
+    const run = openIntake(store, { source: source.name, groupId: "group-a", runId: stored.id, filters, filterUse: plan.filter_use, startedAt: DAY_1 });
     const report = ({ source_run_id }: { source_run_id?: string }): void => {
       if (source_run_id) updateRun(store, { ...getRun(store, "run-1"), source_run_id });
     };

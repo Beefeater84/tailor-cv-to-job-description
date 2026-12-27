@@ -4,7 +4,7 @@
 // - for each filter: a value inside passes, a value outside is dropped, a missing value passes;
 // - countries: one wanted or unknown place is enough; a region with a wanted country passes; the code wins over the text;
 // - excluded companies match without case and legal form, not by a part of the name;
-// - only the named filters are applied; the limit counts the postings that passed.
+// - only the named filters are applied, and not the limit.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { FilterName, SearchFilters } from "../contract/index.ts";
@@ -84,10 +84,10 @@ test("a known value outside a filter is dropped and a missing one passes", () =>
   );
 });
 
-test("only the named filters are applied, and the limit counts what passed", () => {
-  const filters = searchFilters({ limit: 2, languages: ["en"] });
+test("only the named filters are applied, and not the limit", () => {
+  const filters = searchFilters({ limit: 1, languages: ["en"] });
   assert.equal(postingFilter(filters, [], NOW)(collected("1", { title: "Cook", language: "de" })), null);
   const filter = postingFilter(filters, ["limit", "titles_include"], NOW);
   const dropped = ["Engineer", "Cook", "Engineer", "Cook", "Engineer"].map((title) => filter(collected("1", { title })));
-  assert.deepEqual(dropped, [null, "titles_include", null, "titles_include", "limit"]);
+  assert.deepEqual(dropped, [null, "titles_include", null, "titles_include", null]);
 });

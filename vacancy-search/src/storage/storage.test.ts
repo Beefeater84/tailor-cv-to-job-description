@@ -13,7 +13,7 @@
 // - runs: add, update, list by group; a repeated or an unknown id is refused;
 // - sources of a group: add, replace, remove, in the order they were added;
 // - marks: new results never change a mark; a mark can be changed; listing by mark; an unknown vacancy or group id is refused;
-// - results of a search are saved and added to a group in one step, all or none;
+// - results of a search are saved and added to a group in one step, all or none, with the run that added them;
 // - removing a group removes its sources, marks and own vacancies; those of other groups stay, and its runs stay without a group;
 // - two connections see each other's writes; a reader works during a write; a writer that waits too long gets a clear error;
 // - several processes open a new database at once and write to it; only the warning about SQLite is hidden.
@@ -29,11 +29,13 @@ import {
   StorageError,
   addRun,
   addToGroup,
+  countAddedByRun,
   findPostingOwner,
   findSameName,
   getFoundVacancy,
   getGroupSearch,
   getRun,
+  isInGroup,
   listGroupFound,
   listRuns,
   openStore,
@@ -343,11 +345,13 @@ test("results are saved and added to a group in one step", (t) => {
   const { saved, added } = saveFoundToGroup(store, "group-a", [acorn, birch, again]);
   assert.deepEqual(saved.map(({ status }) => status), ["known", "new", "known"]);
   assert.deepEqual(added, [acorn.id, birch.id]);
+  assert.deepEqual([isInGroup(store, "group-a", birch.id), isInGroup(store, "group-b", birch.id)], [true, false]);
   removeGroup(store, "group-b");
   assert.deepEqual(listGroupFound(store, "group-a").map(({ vacancy }) => vacancy.postings.length).sort(), [1, 2]);
 
   setMark(store, "group-a", { found_vacancy_id: birch.id, mark: "hidden", vacancy_id: null });
-  assert.deepEqual(saveFoundToGroup(store, "group-a", [birch]).added, []);
+  assert.deepEqual(saveFoundToGroup(store, "group-a", [birch, foundVacancy("Elm")], "run-2").added, [foundVacancy("Elm").id]);
+  assert.deepEqual([countAddedByRun(store, "group-a", "run-2"), countAddedByRun(store, "group-b", "run-2")], [1, 0]);
   assert.equal(listGroupFound(store, "group-a", "hidden").length, 1);
 
   const thief = foundVacancy("Dune", { postings: [posting("other")] });

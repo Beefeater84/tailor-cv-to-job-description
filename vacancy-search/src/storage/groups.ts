@@ -56,9 +56,9 @@ export function removeGroupSource(store: Store, groupId: string, sourceId: strin
   if (changes === 0) throw new StorageError("not_found", `The group "${groupId}" has no source "${sourceId}"`);
 }
 
-function insertAsNew({ db }: Store, groupId: string, foundVacancyIds: string[]): string[] {
-  const add = db.prepare("INSERT INTO group_found (group_id, found_vacancy_id, mark) VALUES (?, ?, 'new') ON CONFLICT DO NOTHING");
-  return foundVacancyIds.filter((id) => add.run(groupId, id).changes > 0);
+function insertAsNew({ db }: Store, groupId: string, foundVacancyIds: string[], runId: string | null = null): string[] {
+  const add = db.prepare("INSERT INTO group_found (group_id, found_vacancy_id, mark, added_by_run) VALUES (?, ?, 'new', ?) ON CONFLICT DO NOTHING");
+  return foundVacancyIds.filter((id) => add.run(groupId, id, runId).changes > 0);
 }
 
 /**
@@ -85,15 +85,25 @@ export interface SavedToGroup {
 
 /**
  * Saves found vacancies like `saveFoundVacancy` and adds them to a group like `addToGroup`, all or none. In one step,
- * because the removal of another group could delete a known vacancy between the two.
+ * because the removal of another group could delete a known vacancy between the two. `runId` is the run that found them.
  */
-export function saveFoundToGroup(store: Store, groupId: string, values: unknown[]): SavedToGroup {
+export function saveFoundToGroup(store: Store, groupId: string, values: unknown[], runId: string | null = null): SavedToGroup {
   checkGroupId(groupId);
   const vacancies = values.map((value) => validateFoundVacancy(value));
   return transaction(store.db, "IMMEDIATE", () => ({
     saved: vacancies.map((vacancy) => writeFoundVacancy(store, vacancy)),
-    added: insertAsNew(store, groupId, vacancies.map(({ id }) => id)),
+    added: insertAsNew(store, groupId, vacancies.map(({ id }) => id), runId),
   }));
+}
+
+/** Whether the found list of the group has this vacancy, with any mark. */
+export function isInGroup(store: Store, groupId: string, foundVacancyId: string): boolean {
+  return store.db.prepare("SELECT 1 FROM group_found WHERE group_id = ? AND found_vacancy_id = ?").get(groupId, foundVacancyId) !== undefined;
+}
+
+/** How many vacancies this run has added to the found list of the group. */
+export function countAddedByRun(store: Store, groupId: string, runId: string): number {
+  return Number(store.db.prepare("SELECT count(*) AS n FROM group_found WHERE group_id = ? AND added_by_run = ?").get(groupId, runId)?.n);
 }
 
 /** Changes the mark of a found vacancy that is in the group. */

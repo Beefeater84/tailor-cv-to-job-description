@@ -66,18 +66,11 @@ function tests(filters: SearchFilters, now: Date): Record<Exclude<FilterName, "l
 }
 
 /**
- * Applies the named filters. Gives the filter that drops the posting, or null when it passes. The limit counts the
- * postings that passed, so one filter is made for one run.
+ * Applies the named filters. Gives the filter that drops the posting, or null when it passes. The limit is not applied
+ * here: it counts vacancies, and only the intake knows which vacancy a posting belongs to.
  */
 export function postingFilter(filters: SearchFilters, names: readonly FilterName[], now: Date): (posting: CollectedPosting) => FilterName | null {
   const all = tests(filters, now);
   const active = names.flatMap((name) => (name === "limit" ? [] : [[name, all[name]] as const]));
-  const limit = names.includes("limit") ? filters.limit : Infinity;
-  let passed = 0;
-  return (posting) => {
-    for (const [name, passes] of active) if (!passes(posting)) return name;
-    if (passed >= limit) return "limit";
-    passed++;
-    return null;
-  };
+  return (posting) => active.find(([, passes]) => !passes(posting))?.[0] ?? null;
 }

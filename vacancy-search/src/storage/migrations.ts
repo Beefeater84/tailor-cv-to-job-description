@@ -58,6 +58,10 @@ export const MIGRATIONS: readonly string[] = [
   ALTER TABLE posting ADD COLUMN name_key TEXT NOT NULL DEFAULT '';
   CREATE INDEX posting_name ON posting (name_key);
   `,
+  `
+  -- The search run that added the vacancy to the group; NULL when it was not a run, or was one of version 2 or older.
+  ALTER TABLE group_found ADD COLUMN added_by_run TEXT;
+  `,
 ];
 
 /** The version of the database, after checking that this code knows it. */

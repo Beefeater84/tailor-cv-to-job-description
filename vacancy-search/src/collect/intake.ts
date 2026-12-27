@@ -1,7 +1,7 @@
 // Takes the pages a source gives, applies the filters left to code, and stores each posting in the vacancy it belongs to.
 import { ContractError, SEARCH_VERSION, foundVacancyId, siteOf, validateFoundVacancy } from "../contract/index.ts";
 import type { FilterUse, FoundVacancy, Posting, PostingLocation, Range, RunCounts, SearchFilters } from "../contract/index.ts";
-import { findPostingOwner, findSameName, getFoundVacancy, saveFoundToGroup, storeTogether } from "../storage/index.ts";
+import { countAddedByRun, findPostingOwner, findSameName, getFoundVacancy, isInGroup, saveFoundToGroup, storeTogether } from "../storage/index.ts";
 import type { Store } from "../storage/index.ts";
 import { locationCountries, postingFilter } from "./filters.ts";
 import { ALIKE, likeness, textWords } from "./likeness.ts";
@@ -16,6 +16,8 @@ export interface IntakeOptions {
   /** `source` of the postings: the name of the source. */
   source: string;
   groupId: string;
+  /** Id of the run; a run that is continued keeps it, so that its limit counts what it added before. */
+  runId: string;
   filters: SearchFilters;
   /** Of the plan of the run; only `by_code` is applied here. */
   filterUse: FilterUse;
@@ -137,11 +139,14 @@ function toFoundVacancy(source: string, posting: CollectedPosting, seenAt: strin
  * same options and give it all pages again: what is stored already is only updated, and the counts come out the same.
  */
 export function openIntake(store: Store, options: IntakeOptions): Intake {
-  const { source, groupId, filters, filterUse, startedAt } = options;
+  const { source, groupId, runId, filters, filterUse, startedAt } = options;
   const dropReason = postingFilter(filters, filterUse.by_code ?? [], new Date(startedAt));
   const counts: RunCounts = { received: 0, new: 0, known: 0, dropped: 0 };
   /** The vacancies this run has counted: several postings of one are counted once. */
   const counted = new Set<string>();
+
+  // Vacancies the group has already do not count: otherwise a second run over the same postings would never reach new ones.
+  let room = filterUse.by_code?.includes("limit") ? filters.limit - countAddedByRun(store, groupId, runId) : Infinity;
 
   /** `texts` holds the words of stored vacancies while a page is stored, so that each text is read once. */
   function findId(found: FoundVacancy, incoming: TextWords, texts: Map<string, TextWords>): string {
@@ -170,17 +175,22 @@ export function openIntake(store: Store, options: IntakeOptions): Intake {
     return idIsFree ? found.id : foundVacancyId(found.company.name, found.title, JSON.stringify([source, source_id]));
   }
 
-  function save(found: FoundVacancy, texts: Map<string, TextWords>): void {
+  /** Stores the posting in its vacancy. False when the vacancy would be a new one of the group above the limit. */
+  function save(found: FoundVacancy, texts: Map<string, TextWords>): boolean {
     const incoming = textWords(found.description);
     const id = findId(found, incoming, texts);
-    const { status, vacancy } = saveFoundToGroup(store, groupId, [{ ...found, id }]).saved[0]!;
+    if (room <= 0 && !isInGroup(store, groupId, id)) return false;
+    const { saved, added } = saveFoundToGroup(store, groupId, [{ ...found, id }], runId);
+    room -= added.length;
+    const { status, vacancy } = saved[0]!;
     texts.delete(id);
     if (vacancy.description === found.description) texts.set(id, incoming);
-    if (counted.has(id)) return;
+    if (counted.has(id)) return true;
     counted.add(id);
     // A continued run finds what it stored before it was interrupted: that is still new, when this source stored it.
     const isNew = status === "new" || (Date.parse(vacancy.first_seen_at) >= Date.parse(startedAt) && vacancy.postings[0]!.source === source);
     counts[isNew ? "new" : "known"]++;
+    return true;
   }
 
   return {
@@ -210,7 +220,7 @@ export function openIntake(store: Store, options: IntakeOptions): Intake {
       // Finding the vacancy of a posting and storing it is one step: another run may store the same vacancy meanwhile.
       storeTogether(store, () => {
         const texts = new Map<string, TextWords>();
-        for (const found of accepted) save(found, texts);
+        for (const found of accepted) if (!save(found, texts)) dropped++;
       });
       counts.received += postings.length + unreadable;
       counts.dropped += dropped;
