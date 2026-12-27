@@ -1,0 +1,320 @@
+// Searches of a group with sources that ask nobody.
+// Cases:
+// - several sources run side by side; one that fails or cannot be planned does not stop the others;
+// - another process sees the state and the counts while a run goes on;
+// - a paid source needs consent to its maximum; all paid runs together stay within it; without consent it is not even planned;
+// - without a group or filters nothing is planned; a group deleted before the start or during the run stops the run;
+// - a repeat asks a paid source only for newer postings: not after a cut run, other filters, or with `full`;
+// - stopping keeps the pages and leaves runs that are continued without paying again; a paid run that has not started is over;
+// - a run of a dead process is interrupted, also one of a process whose clock was wrong; it can be taken once;
+// - a process that lost its run stores nothing more;
+// - a paid run with unread results blocks a new one until it is continued or left; an interrupted free run is replaced;
+// - a failed continuation keeps the cost; the unknown cost of a succeeded run is its maximum;
+// - postings that cannot be stored give one warning.
+import assert from "node:assert/strict";
+import { rmSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { collected, searchFilters } from "../collect/testing.ts";
+import type { SourcePage, VacancySource } from "../collect/index.ts";
+import { WORKER_SILENT_MS, addRun, listGroupFound, listRunWork, takeRun } from "../storage/index.ts";
+import type { Store } from "../storage/index.ts";
+import { example } from "../storage/testing.ts";
+import { continueSearch, planSearch, saveFilters, startSearch, viewOf } from "./index.ts";
+import type { RunView, SearchContext } from "./index.ts";
+import { fakeSource, freeSource, paidSource, rootWithGroup, writeGroup } from "./testing.ts";
+
+type TestContext = Parameters<typeof rootWithGroup>[0];
+
+const page = (...ids: string[]): SourcePage => ({ postings: ids.map((id) => collected(id, { company: { name: `Company ${id}`, website: null, size: null, industry: null, is_agency: null } })), skipped: 0 });
+
+/** Never gives anything; ends when the search is stopped. */
+const waitForStop = (signal: AbortSignal): Promise<never> =>
+  new Promise((_, reject) => {
+    if (signal.aborted) return reject(signal.reason as Error);
+    signal.addEventListener("abort", () => reject(signal.reason as Error));
+  });
+
+function setUp(t: TestContext, ...sources: VacancySource[]): SearchContext & { open: () => Store } {
+  const { root, open } = rootWithGroup(t);
+  const store = open();
+  saveFilters(store, root, "group-a", searchFilters({ limit: 10 }));
+  return { root, store, sources, open };
+}
+
+const views = (store: Store, now = new Date()): RunView[] => listRunWork(store, "group-a").map((work) => viewOf(work, now));
+const foundCount = (store: Store): number => listGroupFound(store, "group-a").length;
+
+test("sources run side by side and do not stop each other", async (t) => {
+  let reached = (): void => {};
+  const other = new Promise<void>((resolve) => (reached = resolve));
+  const broken = fakeSource("broken", 0, async function* () {
+    yield page("1");
+    // Only when the other source runs at the same time does this one go on.
+    await other;
+    throw new Error("The server is down");
+  });
+  const working = fakeSource("working", 0, async function* ({ report }) {
+    reached();
+    report({ cost_usd: 0, warning: "One board is empty" });
+    yield page("2", "3");
+  });
+  const unusable: VacancySource = { ...freeSource("unusable"), plan: () => Promise.reject(new Error("No key")) };
+  const context = setUp(t, broken, working, unusable);
+  const [first, second, third] = await startSearch(context, "group-a");
+  assert.equal(first!.outcome, "failed");
+  assert.equal(first!.run!.run.error, "The server is down");
+  assert.deepEqual(first!.run!.run.counts, { received: 1, new: 1, known: 0, dropped: 0 });
+  assert.equal(second!.outcome, "succeeded");
+  assert.deepEqual(second!.run!.warnings, ["One board is empty"]);
+  assert.deepEqual([third!.outcome, third!.reason, third!.run], ["not_started", "No key", null]);
+  assert.equal(foundCount(context.store), 3);
+
+  const again = await startSearch({ ...context, sources: [working] }, "group-a");
+  assert.deepEqual(again[0]!.run!.run.counts, { received: 2, new: 0, known: 2, dropped: 0 });
+});
+
+test("another process sees a run while it goes on", async (t) => {
+  const seen: RunView[] = [];
+  const context = setUp(
+    t,
+    fakeSource("board", 0, async function* () {
+      yield page("1", "2");
+      seen.push(...views(other));
+      await Promise.resolve();
+    }),
+  );
+  const other = context.open();
+  await startSearch(context, "group-a");
+  assert.equal(seen[0]!.status, "running");
+  assert.equal(seen[0]!.run.counts!.received, 2);
+  assert.equal(views(other)[0]!.status, "succeeded");
+});
+
+test("a paid source needs consent to its maximum", async (t) => {
+  const paid = paidSource("paid", 1.5, page("1"));
+  const second = paidSource("second", 0.6, page("2"));
+  const free = freeSource("free", page("3"));
+  const context = setUp(t, paid, second, free);
+  const outcomes = async (options: Parameters<typeof startSearch>[2]): Promise<string[]> => (await startSearch(context, "group-a", options)).map(({ outcome }) => outcome);
+
+  const unplanned: VacancySource = { ...paid, plan: () => assert.fail("it was planned") };
+  assert.deepEqual((await startSearch({ ...context, sources: [unplanned, free] }, "group-a")).map(({ outcome }) => outcome), ["skipped", "succeeded"]);
+
+  const [named] = await startSearch(context, "group-a", { only: ["paid"] });
+  assert.equal(named!.outcome, "not_started");
+  assert.match(named!.reason!, /up to 1\.50 USD.*--max-cost 1\.50/);
+  assert.deepEqual(await outcomes({ only: ["paid"], maxCostUsd: 1.49 }), ["not_started"]);
+  assert.equal(paid.asked.length, 0);
+
+  // Together they cost more than what is accepted.
+  assert.deepEqual(await outcomes({ maxCostUsd: 2 }), ["succeeded", "not_started", "succeeded"]);
+  assert.equal(second.asked.length, 0);
+  assert.equal(views(context.store).find(({ run }) => run.source === "paid")!.run.cost_usd, 0.75);
+});
+
+test("without a group or filters nothing is paid", async (t) => {
+  const paid = paidSource("paid", 1, page("1"));
+  const context = setUp(t, paid);
+  const options = { maxCostUsd: 5 };
+  await assert.rejects(startSearch(context, "group-b", options), /There is no group "group-b"/);
+  await assert.rejects(startSearch(context, "../group-a", options), /Not a valid group id/);
+  writeGroup(context.root, "group-b");
+  await assert.rejects(startSearch(context, "group-b", options), /has no filters/);
+  await assert.rejects(async () => planSearch(context, "group-b"), /has no filters/);
+
+  const deleteGroup = (): void => rmSync(join(context.root, "groups", "group-a"), { recursive: true });
+  const slow: VacancySource = {
+    ...paid,
+    plan: (request) => {
+      deleteGroup();
+      return paid.plan(request);
+    },
+  };
+  const [result] = await startSearch({ ...context, sources: [slow] }, "group-a", options);
+  assert.equal(result!.outcome, "not_started");
+  assert.equal(paid.asked.length, 0);
+
+  writeGroup(context.root, "group-a");
+  const during = fakeSource("board", 0, async function* () {
+    yield page("1");
+    deleteGroup();
+    yield page("2");
+  });
+  const [stopped] = await startSearch({ ...context, sources: [during] }, "group-a");
+  assert.match(stopped!.reason!, /There is no group "group-a"/);
+  assert.equal(foundCount(context.store), 1);
+});
+
+test("a repeat asks a paid source only for newer postings", async (t) => {
+  const paid = paidSource("paid", 1, page("1"));
+  const free = freeSource("free", page("2"));
+  const context = setUp(t, paid, free);
+  let time = new Date("2026-12-10T12:00:00Z");
+  const search = async (options = {}): Promise<string | null> => {
+    await startSearch({ ...context, now: () => time }, "group-a", { maxCostUsd: 1, ...options });
+    time = new Date(time.getTime() + 60_000);
+    return paid.asked.at(-1)!.since;
+  };
+  assert.equal(await search(), null);
+  assert.equal(await search(), "2026-12-09T12:00:00.000Z");
+  assert.equal(await search({ full: true }), null);
+  assert.equal(free.asked.at(-1)!.since, null);
+  assert.equal((await planSearch({ ...context, now: () => time }, "group-a"))[0]!.since, "2026-12-09T12:02:00.000Z");
+
+  saveFilters(context.store, context.root, "group-a", searchFilters({ limit: 1 }));
+  assert.equal(await search(), null);
+  // The last run has returned as many postings as its limit allows.
+  assert.equal(await search(), null);
+});
+
+test("a stopped search is continued without paying again", async (t) => {
+  let started = 0;
+  const stop = new AbortController();
+  const paid = fakeSource("paid", 1, async function* ({ source_run_id, report, signal }) {
+    if (source_run_id === null) {
+      started++;
+      report({ source_run_id: "remote-1" });
+    }
+    yield page("1");
+    if (source_run_id === null) await waitForStop(signal);
+    yield page("2");
+    report({ cost_usd: 0.4 });
+  });
+  const free = fakeSource("free", 0, async function* ({ signal }) {
+    yield page("3");
+    if (!stop.signal.aborted) {
+      stop.abort(new Error("Stopped"));
+      await waitForStop(signal);
+    }
+  });
+  const context = setUp(t, paid, free);
+  const [first, second] = await startSearch({ ...context, signal: stop.signal }, "group-a", { maxCostUsd: 1 });
+  for (const result of [first!, second!]) {
+    assert.equal(result.outcome, "interrupted");
+    assert.deepEqual([result.run!.status, result.run!.can_continue, result.run!.run.state], ["interrupted", true, "running"]);
+  }
+  assert.equal(foundCount(context.store), 2);
+
+  const continued = await continueSearch(context, first!.run!.run.id);
+  assert.equal(continued.outcome, "succeeded");
+  assert.deepEqual(continued.run!.run.counts, { received: 2, new: 2, known: 0, dropped: 0 });
+  assert.equal(continued.run!.run.cost_usd, 0.4);
+  assert.equal(continued.run!.run.started_at, first!.run!.run.started_at);
+  assert.equal(started, 1);
+  assert.equal((await continueSearch(context, second!.run!.run.id)).outcome, "succeeded");
+  await assert.rejects(async () => continueSearch(context, first!.run!.run.id), /has succeeded/);
+
+  const early = fakeSource("early", 1, async function* ({ signal }) {
+    yield await waitForStop(signal);
+  });
+  const stopEarly = new AbortController();
+  const [result] = await startSearch({ ...context, sources: [early], signal: stopEarly.signal, onChange: () => stopEarly.abort(new Error("Stopped")) }, "group-a", { maxCostUsd: 1 });
+  assert.deepEqual([result!.outcome, result!.run!.run.cost_usd, result!.run!.can_continue], ["failed", 0, false]);
+});
+
+test("the run of a dead process is interrupted and can be taken once", (t) => {
+  const { store, open } = setUp(t);
+  const now = new Date("2026-12-10T12:00:00Z");
+  const { id } = addRun(store, { ...example("run"), state: "running", finished_at: null, error: null }, "group-a");
+  assert.equal(views(store, now)[0]!.status, "interrupted");
+  const other = open();
+  takeRun(store, id, "worker-1", { now, since: null });
+  assert.throws(() => takeRun(other, id, "worker-2", { now, since: null }), /another process/);
+  const later = (ms: number): Date => new Date(now.getTime() + ms);
+  assert.equal(views(other, later(WORKER_SILENT_MS - 1))[0]!.status, "running");
+  assert.equal(views(other, later(WORKER_SILENT_MS))[0]!.status, "interrupted");
+  assert.equal(views(other, later(-60 * 60_000))[0]!.status, "interrupted");
+  takeRun(other, id, "worker-2", { now: later(WORKER_SILENT_MS), since: null });
+  assert.throws(() => takeRun(store, id, "worker-1", { now: later(WORKER_SILENT_MS), since: null }), /another process/);
+});
+
+test("a process that lost its run stores nothing more", async (t) => {
+  const context = setUp(
+    t,
+    fakeSource("board", 0, async function* () {
+      yield page("1");
+      const { run } = listRunWork(other, "group-a")[0]!;
+      takeRun(other, run.id, "worker-2", { now: new Date(Date.now() + WORKER_SILENT_MS), since: null });
+      yield page("2");
+    }),
+  );
+  const other = context.open();
+  const [result] = await startSearch(context, "group-a");
+  assert.equal(result!.outcome, "interrupted");
+  assert.match(result!.reason!, /Another process/);
+  assert.equal(foundCount(context.store), 1);
+  assert.equal(listRunWork(context.store, "group-a")[0]!.worker, "worker-2");
+});
+
+test("two searches of one source do not run at once", async (t) => {
+  const context = setUp(
+    t,
+    fakeSource("paid", 1, async function* ({ report }) {
+      report({ source_run_id: "remote-1" });
+      const [second] = await startSearch({ ...context, store: other }, "group-a", { maxCostUsd: 1, leaveUnfinished: true });
+      assert.match(second!.reason!, /still going on/);
+      const { run } = listRunWork(other, "group-a")[0]!;
+      await assert.rejects(async () => continueSearch({ ...context, store: other }, run.id), /still going on/);
+      yield page("1");
+      report({ cost_usd: 1 });
+    }),
+  );
+  const other = context.open();
+  assert.equal((await startSearch(context, "group-a", { maxCostUsd: 1 }))[0]!.outcome, "succeeded");
+});
+
+test("a paid run with unread results blocks a new one", async (t) => {
+  let isDown = true;
+  const paid = fakeSource("paid", 1, async function* ({ source_run_id, report }) {
+    if (source_run_id === null) report({ source_run_id: `remote-${paid.asked.length}` });
+    if (isDown) throw new Error("No connection");
+    yield page("1");
+    report({ cost_usd: 0.2 });
+    throw new Error("The run at the source ended as FAILED");
+  });
+  const context = setUp(t, paid);
+  const search = async (leaveUnfinished = false) => (await startSearch(context, "group-a", { maxCostUsd: 1, leaveUnfinished }))[0]!;
+  const first = await search();
+  assert.deepEqual([first.outcome, first.run!.can_continue], ["failed", true]);
+  assert.match((await search()).reason!, /search:continue -- .*--leave-unfinished/);
+  assert.equal(paid.asked.length, 1);
+  assert.equal((await search(true)).outcome, "failed");
+
+  isDown = false;
+  const last = views(context.store)[0]!.run.id;
+  const continued = await continueSearch(context, last);
+  assert.deepEqual([continued.outcome, continued.run!.run.cost_usd, continued.run!.can_continue], ["failed", 0.2, false]);
+  assert.equal(paid.asked.length, 3);
+  await assert.rejects(async () => continueSearch(context, last), /nothing to continue/);
+  // Its results are read, and the one before was left on purpose.
+  assert.equal((await search()).outcome, "failed");
+  assert.equal(paid.asked.length, 4);
+});
+
+test("interrupted runs that cannot be paid for twice are replaced", async (t) => {
+  const context = setUp(t, freeSource("free", page("1")), paidSource("paid", 1, page("2")));
+  const base = { ...example("run"), state: "running", finished_at: null, error: null, cost_usd: null, source_run_id: null } as const;
+  addRun(context.store, { ...base, id: "old-free", source: "free", max_cost_usd: 0 }, "group-a");
+  addRun(context.store, { ...base, id: "old-paid", source: "paid", max_cost_usd: 1 }, "group-a");
+  const [free, paid] = await startSearch(context, "group-a", { maxCostUsd: 1 });
+  assert.equal(free!.outcome, "succeeded");
+  assert.match(paid!.reason!, /may have started at the source/);
+  await assert.rejects(async () => continueSearch(context, "old-paid"), /broke off while it was being started/);
+  assert.equal((await startSearch(context, "group-a", { maxCostUsd: 1, leaveUnfinished: true }))[1]!.outcome, "succeeded");
+  const old = views(context.store).filter(({ run }) => run.id.startsWith("old-"));
+  assert.deepEqual(old.map(({ status }) => status), ["failed", "failed"]);
+});
+
+test("an unknown cost is the maximum, and postings that cannot be stored give one warning", async (t) => {
+  const silent = fakeSource("paid", 1, async function* ({ report }) {
+    report({ source_run_id: "remote-1" });
+    yield { postings: [collected("1", { url: "nowhere" }), collected("2", { title: " " }), collected("3")], skipped: 0 };
+  });
+  const context = setUp(t, silent);
+  const [result] = await startSearch(context, "group-a", { maxCostUsd: 1 });
+  assert.equal(result!.run!.run.cost_usd, 1);
+  assert.equal(result!.run!.warnings.length, 2);
+  assert.match(result!.run!.warnings[0]!, /^2 postings could not be stored, for example "1": .*url/);
+  assert.match(result!.run!.warnings[1]!, /did not say what the run cost/);
+});

@@ -6,5 +6,8 @@ export type { SavedFoundVacancy } from "./found.ts";
 export { addToGroup, countAddedByRun, getGroupSearch, isInGroup, listGroupFound, removeGroup, removeGroupSource, saveFoundToGroup, saveGroupSource, setMark } from "./groups.ts";
 export type { MarkedVacancy, SavedToGroup } from "./groups.ts";
 export { addRun, getRun, listRuns, updateRun } from "./runs.ts";
+export { checkGroupId } from "./ids.ts";
+export { WORKER_SILENT_MS, getRunWork, hasWorker, keepRuns, listRunWork, releaseRun, saveRunWork, takeRun } from "./run-work.ts";
+export type { RunWork } from "./run-work.ts";
 export { defaultDataRoot, openStore, storeTogether } from "./store.ts";
 export type { Store } from "./store.ts";

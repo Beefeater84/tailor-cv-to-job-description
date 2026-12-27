@@ -62,6 +62,15 @@ export const MIGRATIONS: readonly string[] = [
   -- The search run that added the vacancy to the group; NULL when it was not a run, or was one of version 2 or older.
   ALTER TABLE group_found ADD COLUMN added_by_run TEXT;
   `,
+  `
+  -- The process that carries out the run and when it last showed that it is alive; NULL when nobody does.
+  ALTER TABLE run ADD COLUMN worker TEXT;
+  ALTER TABLE run ADD COLUMN worker_seen_at TEXT;
+  -- The time from which the source was asked for postings; NULL for all.
+  ALTER TABLE run ADD COLUMN since TEXT;
+  -- A JSON list of texts.
+  ALTER TABLE run ADD COLUMN warnings TEXT NOT NULL DEFAULT '[]';
+  `,
 ];
 
 /** The version of the database, after checking that this code knows it. */

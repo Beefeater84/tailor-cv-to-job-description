@@ -7,7 +7,7 @@ import { readRecord, sortableTime } from "./store.ts";
 import type { Store } from "./store.ts";
 import { explainBusy } from "./transaction.ts";
 
-function parseRun(row: Record<string, unknown>): SearchRun {
+export function parseRun(row: Record<string, unknown>): SearchRun {
   return readRecord(`Stored search run "${String(row.id)}"`, row.record, validateRun);
 }
 

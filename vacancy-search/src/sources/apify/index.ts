@@ -74,6 +74,7 @@ async function reportCost(api: ApifyApi, ended: ApifyRun, results: number, { rep
 export function createApifySource({ now = () => new Date(), ...options }: ApifySourceOptions): VacancySource {
   return {
     name: "linkedin",
+    isPaid: true,
 
     async plan(request) {
       const { results, filterUse } = actorInput(request, now());

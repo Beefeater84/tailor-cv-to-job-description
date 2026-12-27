@@ -65,6 +65,7 @@ async function askBoard({ system, board, company }: Board, options: BoardOptions
 export function createBoardSource(system: System, options: BoardOptions): VacancySource {
   return {
     name: system,
+    isPaid: false,
 
     plan({ filters }: SearchRequest) {
       return new Promise((resolve) => {

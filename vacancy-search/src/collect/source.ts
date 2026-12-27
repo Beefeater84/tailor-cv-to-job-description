@@ -38,7 +38,7 @@ export interface SourcePage {
 
 export interface SearchRequest {
   filters: SearchFilters;
-  /** Ask only for postings since this time, when the source can; null asks for all that the filters allow. */
+  /** Ask only for postings since this time; null asks for all that the filters allow. Always null for a free source. */
   since: string | null;
 }
 
@@ -72,6 +72,8 @@ export interface CollectRequest extends SearchRequest {
 export interface VacancySource {
   /** The `source` of its runs and postings, for example "greenhouse". */
   readonly name: string;
+  /** Whether its runs cost money. Such a run needs consent, and asks only for postings that are new since the last one. */
+  readonly isPaid: boolean;
   /** Costs nothing. Throws when the source cannot be used, for example without a key. */
   plan(request: SearchRequest): Promise<SourcePlan>;
   /**

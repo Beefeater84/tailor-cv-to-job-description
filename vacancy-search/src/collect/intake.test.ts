@@ -201,6 +201,7 @@ test("a run that broke off is continued", async (t) => {
   let paid = 0;
   const source: VacancySource = {
     name: "linkedin",
+    isPaid: true,
     plan: () => Promise.resolve({ filter_use: { by_source: ["limit"], by_code: ["titles_include"], not_applied: null }, max_cost_usd: 1 }),
     async *collect({ source_run_id, report }) {
       if (source_run_id === null) {
