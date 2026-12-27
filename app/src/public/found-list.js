@@ -36,7 +36,7 @@ let isRanking = false;
 /** It failed or takes long: new vacancies come into the list without a place. */
 let hasNoRanking = false;
 /** @type {ReadingState} */
-let reading = { started: null, now: 0 };
+let reading = { started: null, now: 0, touched_at: null };
 /** The first ranking takes so long that the list is shown without it. */
 const PATIENCE_MS = 5000;
 /** The server stops a ranking before that. */

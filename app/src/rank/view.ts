@@ -5,7 +5,7 @@ import { bandOf, bandOfShare, inFinalOrder, inSimilarOrder, rankGroup } from "..
 import type { AssessmentChanges, ComparedExample, FitSkill, Lowering, MarketMap, QuickFit, RankedGroupVacancy, Similarity, Suits, TitleMatch } from "../../../vacancy-search/src/rank/index.ts";
 import type { Store } from "../../../vacancy-search/src/storage/index.ts";
 import { readExamples } from "../similar/examples.ts";
-import { openWork } from "../steps/open.ts";
+import { closeWork, openWork, touchedAt } from "../steps/open.ts";
 import { readCandidate, refNames } from "./candidate.ts";
 import type { GroupCandidate } from "./candidate.ts";
 import { DEFAULT_TOTAL, openToRead } from "./step.ts";
@@ -102,6 +102,12 @@ function assessmentView({ fit, reason, covered, missing, restrictions, assessed_
 
 /** Which found vacancies of a group are being read now, and since when. */
 export const openReadings = (root: string, groupId: string, now = new Date()): { ids: string[]; since: string | null } => openWork(root, "assessment", groupId, now);
+
+/** The last sign of life of the windows that read them; null when none is open. */
+export const readingTouchedAt = (root: string, groupId: string, now = new Date()): string | null => touchedAt(root, "assessment", groupId, now);
+
+/** The user says that the window is closed: its vacancies can be read again at once. */
+export const closeReadings = (store: Store, root: string, groupId: string): number => closeWork(store, root, "assessment", groupId);
 
 export function rankingView(store: Store, root: string, groupId: string): RankingView {
   let candidate: GroupCandidate | null = null;

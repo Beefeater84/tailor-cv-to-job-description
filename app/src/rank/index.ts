@@ -5,5 +5,5 @@ export { dropBatch } from "../steps/open.ts";
 export type { BeingRead } from "../steps/open.ts";
 export { DEFAULT_BATCH, DEFAULT_TOTAL, acceptAssessment, openToRead, prepareAssessment } from "./step.ts";
 export type { AcceptedBatch, PreparedBatch, Wanted } from "./step.ts";
-export { openReadings, rankingView } from "./view.ts";
+export { closeReadings, openReadings, rankingView, readingTouchedAt } from "./view.ts";
 export type { AssessmentView, EstimateView, RankedView, RankingView } from "./view.ts";

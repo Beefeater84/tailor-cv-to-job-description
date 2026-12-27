@@ -177,13 +177,20 @@ export const SILENT_MS = 10 * 60_000;
 
 /**
  * `button`: null when there is nothing to start. going: Claude Code works, as far as the page can know.
- * @typedef {{ state: "idle" | "going" | "silent" | "done", status: string, note: string, button: string | null }} ReadingWords
+ * @typedef {{ state: "idle" | "going" | "silent" | "done", status: string, note: string, button: string | null, canClose: boolean }} ReadingWords
  */
 
+/** Whether a window has shown no sign of life for too long. @param {(string | null)[]} signs Without any, nobody knows. @param {Date} date */
+export function isSilentSince(signs, date) {
+  const last = signs.filter((sign) => sign !== null).sort().at(-1);
+  return last !== undefined && date.getTime() - Date.parse(last) > SILENT_MS;
+}
+
 /** @param {RankingView} ranking @param {ReadingState} reading @param {Date} date @returns {ReadingWords} */
-export function readingWords({ profile, problem, vacancies, to_read, poor_left_out }, { started, now }, date) {
-  if (profile === "missing") return { state: "idle", status: "There is no profile yet, so nothing can be compared with you. The list is by date.", note: READ_CV, button: null };
-  if (profile === "broken") return { state: "idle", status: "Your profile cannot be read, so the list is by date.", note: problem ?? "", button: null };
+export function readingWords({ profile, problem, vacancies, to_read, poor_left_out }, { started, now, touched_at }, date) {
+  const canClose = now > 0;
+  if (profile === "missing") return { state: "idle", status: "There is no profile yet, so nothing can be compared with you. The list is by date.", note: READ_CV, button: null, canClose };
+  if (profile === "broken") return { state: "idle", status: "Your profile cannot be read, so the list is by date.", note: problem ?? "", button: null, canClose };
   const read = vacancies.flatMap(({ assessment }) => assessment ?? []);
   const outdated = read.filter((one) => one.outdated).length;
   const known = read.length === 0 ? "The order is an estimate from the names of skills." : `Claude has read ${read.length.toLocaleString("en")} of ${counted(vacancies.length, "vacancy", "vacancies")}${outdated > 0 ? `, ${outdated} of them before something changed` : ""}. The others are estimates.`;
@@ -191,15 +198,20 @@ export function readingWords({ profile, problem, vacancies, to_read, poor_left_o
   const note = button
     ? `Claude Code opens in its own window and uses your Claude subscription. It reads ${to_read === 1 ? "the text of 1 vacancy" : `the texts of ${to_read} vacancies`} and says what fits, what is missing and what to check.`
     : poor_left_out > 0 ? `Nothing is left to read, except ${counted(poor_left_out, "vacancy", "vacancies")} that the estimate puts last.` : "Nothing is left to read.";
-  const going = { state: /** @type {const} */ ("going"), note: "The results come here in groups of up to ten. You can go on with the list meanwhile.", button: null };
+  const going = { state: /** @type {const} */ ("going"), note: "The results come here in groups of up to ten. You can go on with the list meanwhile.", button: null, canClose: true };
   const elsewhere = { ...going, status: `Claude Code is reading ${counted(now, "vacancy", "vacancies")} now.` };
-  if (!started) return now > 0 ? elsewhere : { state: "idle", status: known, note, button };
+  const silence = `for ${SILENT_MS / 60_000} minutes`;
+  const advice = "Look at the window of Claude Code. If it is closed, say so here or start again.";
+  if (!started) {
+    if (now > 0 && isSilentSince([touched_at], date)) return { state: "silent", status: `Claude Code took ${counted(now, "vacancy", "vacancies")} to read, and there is no result ${silence}. ${advice}`, note, button, canClose };
+    return now > 0 ? elsewhere : { state: "idle", status: known, note, button, canClose };
+  }
   const { since, wanted } = started;
   const fresh = read.map(({ assessed_at }) => assessed_at).filter((time) => time > since).sort();
-  if (now === 0 && (to_read === 0 || (wanted > 0 && fresh.length >= wanted))) return { state: "done", status: `Done. ${known}`, note, button };
+  if (now === 0 && (to_read === 0 || (wanted > 0 && fresh.length >= wanted))) return { state: "done", status: `Done. ${known}`, note, button, canClose };
   const count = wanted > 0 ? `${Math.min(fresh.length, wanted)} of ${wanted} read` : `${fresh.length} read`;
-  if (now === 0 && date.getTime() - Date.parse(fresh.at(-1) ?? since) > SILENT_MS) {
-    return { state: "silent", status: `No new result for ${SILENT_MS / 60_000} minutes, ${count}. Look at the window of Claude Code. If it is closed, start again.`, note, button };
+  if (isSilentSince([fresh.at(-1) ?? since, now > 0 ? touched_at : null], date)) {
+    return { state: "silent", status: `No new result ${silence}, ${count}. ${now > 0 ? advice : "Look at the window of Claude Code. If it is closed, start again."}`, note, button, canClose };
   }
   return { ...going, status: `Claude Code works in its own window: ${count}.` };
 }

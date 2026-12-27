@@ -64,11 +64,11 @@ const ranking = (change: Partial<RankingView> = {}): RankingView => ({ profile: 
 test("the reading is offered, followed, and always ends", () => {
   const since = "2026-12-27T09:00:00.000Z";
   const at = (ms: number): Date => new Date(Date.parse(since) + ms);
-  const none = { started: null, now: 0 };
+  const none = { started: null, now: 0, touched_at: null };
   const idle = readingWords(ranking({ to_read: 20 }), none, at(0));
   assert.deepEqual([idle.button, idle.state], ["Read the best 20 with Claude Code", "idle"]);
   assert.match(idle.note, /opens in its own window and uses your Claude subscription.* 20 vacancies/);
-  const reading = { started: { since, wanted: 2 }, now: 0 };
+  const reading = { started: { since, wanted: 2 }, now: 0, touched_at: null };
   const start = readingWords(ranking(), reading, at(1000));
   assert.deepEqual([start.state, start.button], ["going", null]);
   assert.match(start.status, /0 of 2 read/);
@@ -81,8 +81,12 @@ test("the reading is offered, followed, and always ends", () => {
   assert.deepEqual([done.state, done.button], ["done", null]);
   for (const profile of ["missing", "broken"] as const) assert.deepEqual([readingWords(ranking({ profile }), reading, at(0)).button, readingWords(ranking({ profile }), reading, at(0)).state], [null, "idle"]);
   assert.match(readingWords(ranking({ to_read: 0, poor_left_out: 3 }), none, at(0)).note, /except 3 vacancies/);
-  const elsewhere = readingWords(ranking(), { started: null, now: 5 }, at(0));
+  const elsewhere = readingWords(ranking(), { started: null, now: 5, touched_at: since }, at(0));
   assert.deepEqual([elsewhere.state, elsewhere.button, /5 vacancies/.test(elsewhere.status)], ["going", null, true], "started in another way");
+  const abandoned = { started: null, now: 5, touched_at: since };
+  const late = readingWords(ranking(), abandoned, at(SILENT_MS + 1));
+  assert.deepEqual([late.state, late.canClose, late.button !== null], ["silent", true, true], "an open folder alone is no sign of life");
+  assert.equal(readingWords(ranking(), { ...reading, now: 5, touched_at: at(60_000).toISOString() }, at(SILENT_MS + 1)).state, "going");
 });
 
 test("two rankings look the same when the known vacancies do", () => {

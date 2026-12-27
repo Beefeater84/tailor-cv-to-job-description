@@ -20,8 +20,6 @@ export const unlikeNow = ({ examples: count, reads }) => (count === examples.len
 
 /** @type {SimilarView | null} */
 let last = null;
-/** The user has said that no window is open, so what the server still counts does not matter, until it counts none. */
-let isDismissed = false;
 /** The start this page has seen at work: the silence of another one is no news. */
 let seenStart = "";
 
@@ -30,22 +28,20 @@ const start = /** @type {HTMLButtonElement} */ (byId("similar-start"));
 /** @param {SimilarView} similar */
 export function drawSimilar(similar) {
   last = similar;
-  if (similar.now === 0) isDismissed = false;
-  const known = isDismissed ? { ...similar, now: 0 } : similar;
   const unlike = unlikeNow(similar);
-  let words = windowWords(known, unlike, new Date());
+  let words = windowWords(similar, unlike, new Date());
   const { since = "" } = similar.started ?? {};
   if (words.state === "going") seenStart = since;
-  else if (words.state === "silent" && since !== seenStart) words = windowWords({ ...known, started: null }, unlike, new Date());
-  const { state, status, note, button } = words;
+  else if (words.state === "silent" && similar.now === 0 && since !== seenStart) words = windowWords({ ...similar, started: null }, unlike, new Date());
+  const { state, status, note, button, canClose } = words;
   // A sentence for a screen reader: it stays in the page, also when the box is hidden.
   setText(byId("similar-status"), status);
-  redraw("similar", [state, note, button], () => {
+  redraw("similar", [state, note, button, canClose], () => {
     byId("similar").classList.toggle("empty", state === "hidden");
     setText(byId("similar-note"), note);
     start.hidden = !button;
     setText(start, button ?? "");
-    byId("similar-closed").hidden = state !== "going";
+    byId("similar-closed").hidden = !canClose;
     if (state !== "going") byId("similar-command").hidden = true;
   }, "search-title");
 }
@@ -53,14 +49,12 @@ export function drawSimilar(similar) {
 start.addEventListener("click", () => {
   void busy([start], async () => {
     const { opened, command } = await ask(PATH, { after: last?.started?.since ?? null });
-    isDismissed = false;
     const line = byId("similar-command");
     line.replaceChildren(...(opened ? [] : ["Run this in the folder of the project: ", el("code", "", command)]));
     line.hidden = opened;
   });
 });
 byId("similar-closed").addEventListener("click", () => {
-  isDismissed = true;
   void act(() => ask(`${PATH}/closed`, {})).then(() => (start.hidden ? byId("search-title") : start).focus({ preventScroll: true }));
 });
 

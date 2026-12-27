@@ -39,9 +39,7 @@ export function fitBox(ranked) {
 /** @type {RankingView | null} */
 let last = null;
 /** @type {ReadingState} */
-let reading = { started: null, now: 0 };
-/** The user has said that no window is open, so what the server still counts does not matter, until it counts none. */
-let isDismissed = false;
+let reading = { started: null, now: 0, touched_at: null };
 /** The start this page has seen at work: the end of another one is no news. */
 let seenStart = "";
 
@@ -51,21 +49,19 @@ const start = /** @type {HTMLButtonElement} */ (byId("read"));
 export function drawReading(ranking, now) {
   byId("reading").hidden = !ranking;
   reading = now;
-  if (now.now === 0) isDismissed = false;
   if (!ranking) return;
   last = ranking;
-  const known = isDismissed ? { ...now, now: 0 } : now;
-  let words = readingWords(ranking, known, new Date());
+  let words = readingWords(ranking, now, new Date());
   const { since = "" } = now.started ?? {};
   if (words.state === "going") seenStart = since;
-  else if (since !== seenStart) words = readingWords(ranking, { started: null, now: 0 }, new Date());
-  const { state, status, note, button } = words;
+  else if (now.now === 0 && since !== seenStart) words = readingWords(ranking, { started: null, now: 0, touched_at: null }, new Date());
+  const { state, status, note, button, canClose } = words;
   setText(byId("reading-status"), status);
-  redraw("reading", [note, button, state], () => {
+  redraw("reading", [note, button, state, canClose], () => {
     setText(byId("reading-note"), note);
     start.hidden = !button;
     setText(start, button ?? "");
-    byId("reading-closed").hidden = state !== "going";
+    byId("reading-closed").hidden = !canClose;
     if (state !== "going") byId("reading-command").hidden = true;
   }, "found-title");
 }
@@ -73,14 +69,12 @@ export function drawReading(ranking, now) {
 start.addEventListener("click", () => {
   void busy([start], async () => {
     const { opened, command } = await ask(`/api/groups/${chosen}/assess`, { wanted: last?.to_read ?? 0, after: reading.started?.since ?? null });
-    isDismissed = false;
     const line = byId("reading-command");
     line.replaceChildren(...(opened ? [] : ["Run this in the folder of the project: ", el("code", "", command)]));
     line.hidden = opened;
   });
 });
 byId("reading-closed").addEventListener("click", () => {
-  isDismissed = true;
   void act(() => ask(`/api/groups/${chosen}/assess/closed`, {})).then(() => (start.hidden ? byId("found-title") : start).focus({ preventScroll: true }));
 });
 

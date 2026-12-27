@@ -41,7 +41,7 @@ export function similarRoutes(options: SearchOptions, open: GroupOptions["open"]
       if (length === 0) throw new HttpError(409, "The group has no vacancy that can be read. Add one first");
       return proposals.open(id, Math.min(length, MOST_EXAMPLES), after, async () => ({ opened: await open(root, launch), command: launch.command }));
     }),
-    groupChange("similar/closed", (id) => proposals.forget(id)),
+    groupChange("similar/closed", (id) => proposals.close(id)),
     groupChange("similar/save", (id, { filters, proposed_at }) => decide(id, proposed_at, false, (seen) => savedFilters(() => saveProposedFilters(store(), root, id, filters, seen)))),
     groupChange("similar/discard", (id, { proposed_at }) => decide(id, proposed_at, true, () => void removeProposal(store(), id))),
   ];

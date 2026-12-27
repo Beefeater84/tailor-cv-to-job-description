@@ -68,6 +68,6 @@ export function groupRoutes({ root, open = openTerminal }: GroupOptions, reading
       if (typeof wanted !== "number" || !Number.isInteger(wanted) || wanted < 0) throw new HttpError(400, `"wanted" must be a whole number`);
       return readings.open(id, wanted, after, async () => ({ opened: await open(root, launch), command: launch.command }));
     }),
-    groupChange("assess/closed", (id) => readings.forget(id)),
+    groupChange("assess/closed", (id) => readings.close(id)),
   ];
 }

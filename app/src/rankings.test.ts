@@ -190,12 +190,22 @@ test("vacancies that are being read are counted, and not offered again until the
   assert.deepEqual([await now(), (await ranking()).to_read, await version()], [0, 2, versions[0]]);
 });
 
+test("a reading whose window is closed gives its vacancies back", async (t) => {
+  const { root, page, ranking } = await setUp(t);
+  const store = openStore(root);
+  await prepareAssessment(store, root, GROUP, { total: 1, batch: 1, poor: false, ids: null }).finally(() => store.close());
+  const state = async () => (await page.get(`api/groups/${GROUP}/search`)).reading;
+  assert.deepEqual([(await state()).now, typeof (await state()).touched_at, (await ranking()).to_read], [1, "string", 0]);
+  await page.post(`api/groups/${GROUP}/assess/closed`, {});
+  assert.deepEqual([(await state()).now, (await ranking()).to_read], [0, 1]);
+});
+
 test("a reading that was started is known in every tab", async (t) => {
   let now = 0;
   const root = exampleRoot(t);
-  const page = await openPage(t, root, { readingNow: () => now });
+  const page = await openPage(t, root, { readingNow: () => ({ now, touched_at: null }) });
   const reading = async () => (await page.get(`api/groups/${GROUP}/search`)).reading;
-  assert.deepEqual(await reading(), { started: null, now: 0 });
+  assert.deepEqual(await reading(), { started: null, now: 0, touched_at: null });
   assert.equal((await page.post(`api/groups/${GROUP}/assess`, { wanted: 7, after: null })).code, 200);
   const { started } = await reading();
   assert.equal(started.wanted, 7);

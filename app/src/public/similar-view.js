@@ -1,7 +1,7 @@
 // The words of the look-alike search: how similar a found vacancy is to the vacancies of the group, the window that
 // proposes filters, and its proposal. Similarity never sounds like fit. No DOM, so it is tested in Node.
 import { filterText, formOf, listed } from "./search-view.js";
-import { SILENT_MS } from "./rank-view.js";
+import { SILENT_MS, isSilentSince } from "./rank-view.js";
 
 /** @import { FilterProposal, SearchFilters } from "../../../vacancy-search/src/contract/index.ts" */
 /** @import { ComparedExample } from "../../../vacancy-search/src/rank/index.ts" */
@@ -73,19 +73,20 @@ export function unlikeText(examples, reads) {
 
 /**
  * The window of Claude Code that proposes filters. hidden: nothing can be done here now.
- * @typedef {{ state: "hidden" | "idle" | "going" | "silent", status: string, note: string, button: string | null }} WindowWords
+ * @typedef {{ state: "hidden" | "idle" | "going" | "silent", status: string, note: string, button: string | null, canClose: boolean }} WindowWords
  */
 
 /** @param {SimilarView} similar @param {string} unlike @param {Date} date @returns {WindowWords} */
-export function windowWords({ examples, reads, started, now, proposal }, unlike, date) {
-  const going = { state: /** @type {const} */ ("going"), note: "Its proposal comes here, into the filters. Nothing is saved or searched by itself.", button: null };
+export function windowWords({ examples, reads, started, now, touched_at, proposal }, unlike, date) {
+  const going = { state: /** @type {const} */ ("going"), note: "Its proposal comes here, into the filters. Nothing is saved or searched by itself.", button: null, canClose: true };
   const isAnswered = started !== null && proposal !== null && proposal.proposed_at > started.since;
   const isWaiting = started !== null && !isAnswered;
-  if (now > 0) return { ...going, status: isWaiting ? "Claude Code works in its own window." : `Claude Code is reading ${now === 1 ? "a vacancy" : `${now} vacancies`} of the group now.` };
-  const isSilent = isWaiting && date.getTime() - Date.parse(started.since) > SILENT_MS;
-  if (isWaiting && !isSilent) return { ...going, status: "Claude Code works in its own window." };
+  const isSilent = isSilentSince([isWaiting ? started.since : null, now > 0 ? touched_at : null], date);
+  if ((isWaiting || now > 0) && !isSilent) return { ...going, status: isWaiting ? "Claude Code works in its own window." : `Claude Code is reading ${now === 1 ? "a vacancy" : `${now} vacancies`} of the group now.` };
+  const canClose = now > 0;
+  const silence = `No proposal for ${SILENT_MS / 60_000} minutes. Look at the window of Claude Code. `;
   // From the same vacancies the answer would be the same.
-  if (examples === 0 || (proposal && !proposal.is_outdated)) return { state: "hidden", status: "", note: "", button: null };
+  if (examples === 0 || (proposal && !proposal.is_outdated)) return isSilent ? { state: "silent", status: silence.trim(), note: "", button: null, canClose } : { state: "hidden", status: "", note: "", button: null, canClose };
   const button = `Find similar to ${examples === 1 ? "this vacancy" : "these vacancies"}`;
   const what = examples === 1 ? "the vacancy" : examples > reads ? `the newest ${reads} of the ${examples} vacancies` : `the ${examples} vacancies`;
   const note = [
@@ -93,8 +94,8 @@ export function windowWords({ examples, reads, started, now, proposal }, unlike,
     "3 to 5 similar ones work best.",
     unlike,
   ].filter(Boolean).join(" ");
-  if (isSilent) return { state: "silent", status: `No proposal for ${SILENT_MS / 60_000} minutes. Look at the window of Claude Code. If it is closed, start again.`, note, button };
-  return { state: "idle", status: "", note, button };
+  if (isSilent) return { state: "silent", status: `${silence}If it is closed, start again.`, note, button, canClose };
+  return { state: "idle", status: "", note, button, canClose };
 }
 
 /**

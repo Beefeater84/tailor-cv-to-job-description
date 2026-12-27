@@ -52,7 +52,7 @@ const proposal = (change: Partial<ProposalView> = {}): ProposalView => ({
   reasons: { titles_include: "Both are called so.", titles_exclude: null, countries: "Both are in Portugal.", work_formats: "One is hybrid, one remote.", company_size: null, years_of_experience: null, languages: null },
   summary: "AI work.", proposed_at: at(1000).toISOString(), is_outdated: false, examples: [{ name: "AI Engineer, Acorn" }, { name: null }], titles_not_met: null, read: [{ name: "AI Engineer, Acorn", filter: "countries", quote: "<b>Lisbon</b>" }], ...change,
 });
-const view = (change: Partial<SimilarView> = {}): SimilarView => ({ started: null, now: 0, examples: 3, reads: 3, proposal: null, ...change });
+const view = (change: Partial<SimilarView> = {}): SimilarView => ({ started: null, now: 0, touched_at: null, examples: 3, reads: 3, proposal: null, ...change });
 const started = { since, wanted: 3 };
 
 test("the button, and the window, which always ends", () => {
@@ -67,7 +67,12 @@ test("the button, and the window, which always ends", () => {
   assert.match(note, /the newest 5 of the 8 vacancies .*own window and uses your Claude subscription\. 3 to 5 similar ones work best\. Cedar is unlike\.$/);
   assert.deepEqual(states({ started }), ["going", null]);
   assert.deepEqual(states({ started }, at(SILENT_MS + 1)), ["silent", "Find similar to these vacancies"]);
-  assert.deepEqual(states({ started, now: 3 }, at(SILENT_MS + 1)), ["going", null], "it has begun");
+  const touched = (ms: number) => ({ now: 3, touched_at: at(ms).toISOString() });
+  assert.deepEqual(states({ started, ...touched(60_000) }, at(SILENT_MS + 1)), ["going", null], "it has begun");
+  assert.deepEqual(states({ started, ...touched(60_000) }, at(SILENT_MS + 60_001)), ["silent", "Find similar to these vacancies"], "an open folder alone is no sign of life");
+  assert.deepEqual(states(touched(0), at(SILENT_MS + 1)), ["silent", "Find similar to these vacancies"], "also when it was started in another way");
+  assert.deepEqual(states({ ...touched(0), proposal: proposal() }, at(SILENT_MS + 1)), ["silent", null]);
+  assert.deepEqual([windowWords(view(touched(0)), "", at(SILENT_MS + 1)).canClose, windowWords(view({ started }), "", at(SILENT_MS + 1)).canClose, windowWords(view(), "", at(0)).canClose], [true, false, false]);
   assert.match(windowWords(view({ now: 3 }), "", at(0)).status, /reading 3 vacancies/);
   assert.deepEqual(states({ started, proposal: proposal() }), ["hidden", null], "answered");
   assert.deepEqual(states({ started, proposal: proposal({ is_outdated: true }) }), ["idle", "Find similar to these vacancies"]);

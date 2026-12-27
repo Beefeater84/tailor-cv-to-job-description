@@ -16,6 +16,7 @@ import type { Store } from "../../vacancy-search/src/storage/index.ts";
 import { foundVacancy, posting } from "../../vacancy-search/src/testing/index.ts";
 import type { ServerOptions } from "./server.ts";
 import { exampleHash, readExamples } from "./similar/examples.ts";
+import { prepareProposal } from "./similar/index.ts";
 import { emptyRoot, openPage } from "./testing.ts";
 
 const TEXT = "You build RAG pipelines with Python, LangChain, PostgreSQL, Docker and Kubernetes.";
@@ -63,8 +64,8 @@ async function setUp(t: TestContext, options: Partial<ServerOptions> = {}) {
 
 test("a window for a proposal is opened once, and every tab knows of it", async (t) => {
   let now = 0;
-  const { page, add, post, propose, search } = await setUp(t, { proposalNow: () => now });
-  assert.deepEqual((await search()).similar, { started: null, now: 0, examples: 0, reads: 0, proposal: null });
+  const { page, add, post, propose, search } = await setUp(t, { proposalNow: () => ({ now, touched_at: null }) });
+  assert.deepEqual((await search()).similar, { started: null, now: 0, touched_at: null, examples: 0, reads: 0, proposal: null });
   assert.equal((await post("similar", { after: null })).code, 409, "nothing to look for more of");
   for (const company of ["Oak", "Ash", "Elm", "Fir", "Birch", "Acorn"]) add(company);
   const opened = await post("similar", { after: null, urls: ["x & calc.exe"] });
@@ -82,6 +83,17 @@ test("a window for a proposal is opened once, and every tab knows of it", async 
   assert.equal((await post("similar/discard", { proposed_at })).code, 200);
   assert.equal((await search()).similar.started, null, "its window has done its work");
   assert.equal((await page.post("api/groups/nobody/similar", {})).code, 404);
+});
+
+test("a window that is closed gives its folder back", async (t) => {
+  const { root, group, add, post, search } = await setUp(t);
+  add("Acorn");
+  const store = openStore(root);
+  await prepareProposal(store, root, group).finally(() => store.close());
+  const { now, touched_at } = (await search()).similar;
+  assert.deepEqual([now, typeof touched_at], [1, "string"]);
+  assert.equal((await post("similar/closed")).code, 200);
+  assert.deepEqual([(await search()).similar.now, (await search()).similar.touched_at], [0, null], "also after a reload and in other tabs");
 });
 
 test("a window that does not open is no start", async (t) => {
