@@ -44,6 +44,10 @@
             <form id="delete-form" autocomplete="off" hidden>
               <label for="delete-name">To delete the group, type its name: <strong id="delete-expected"></strong></label>
               <p id="delete-note" class="note">Its CV, filters and found vacancies go too. The vacancies you took stay among your saved ones.</p>
+              <div id="delete-loss" hidden>
+                <p class="warn">You have paid for a search of this group and have not got its results yet. They are lost when you delete the group, and the money does not come back. To keep them, press Cancel, then “Get the results” under Search.</p>
+                <label class="check"><input id="delete-accept" type="checkbox"> Delete it all the same: I lose the results I paid for</label>
+              </div>
               <div class="row">
                 <input id="delete-name" maxlength="200" required aria-describedby="delete-note">
                 <button class="bad">Delete</button>
@@ -74,7 +78,7 @@
                 <div class="field">
                   <label for="titles">Job titles to look for</label>
                   <textarea id="titles" rows="3" aria-describedby="titles-note titles-problem" placeholder="AI Engineer&#10;LLM Engineer"></textarea>
-                  <p id="titles-note" class="note">One per line or with commas. A vacancy fits when its title has any of them.</p>
+                  <p id="titles-note" class="note">One per line or with commas. A title with a comma goes in quotes: "Director, Engineering". A vacancy fits when its title has any of them.</p>
                   <p id="titles-problem" class="problem" hidden></p>
                 </div>
                 <div class="field">

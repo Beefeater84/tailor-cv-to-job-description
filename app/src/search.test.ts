@@ -4,10 +4,15 @@
 // - filters are saved, and refused with every violation; without them nothing starts;
 // - free sources: cost, start, follow, the found list, one text, hide and show;
 // - take: into the group and marked; twice, at once, partly unknown, after a crash in between; removed from the group is new again;
+// - a stored vacancy with the same address is kept, whichever posting has it; one in the group already is shown as taken;
 // - a paid source needs the accepted sum, also in a direct request; a price that has risen starts nothing; a double click is refused;
+// - a price is good only for the filters and the last run it was shown for; a search that was started before a restart of
+//   the server and is still asking for its price does not pay after the next one;
 // - a run that broke off stands in the way of a new paid one, and is continued without a new sum;
 // - a search that cannot start leaves its message;
 // - deleting needs the name and no search going on; the runs stay; a new group with the id starts empty;
+// - results that are paid for and not read are lost only when that is accepted, also with a broken group;
+// - a group that other programs delete and make again has nothing of the earlier one;
 // - every change needs the right Origin; the real program: arguments, an early failure, a result.
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
@@ -15,7 +20,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import type { TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { deleteGroup, readGroup, readVacancy, removeFromGroup } from "../../tailor-cv/src/storage/index.ts";
+import { addToGroup, addVacancy, createGroup, deleteGroup, readGroup, readVacancy, removeFromGroup } from "../../tailor-cv/src/storage/index.ts";
 import type { Loose } from "../../tailor-cv/src/testing/index.ts";
 import { listRuns, openStore, setMark } from "../../vacancy-search/src/storage/index.ts";
 import { BILLING, MAPS, collected, fakeSource, freeSource, main, paidSource } from "../../vacancy-search/src/testing/index.ts";
@@ -54,6 +59,12 @@ async function setUp(t: TestContext, ...sources: FakeSource[]) {
 }
 
 const state = (page: Page, group = "group-a"): Promise<Loose> => page.get(`api/groups/${group}/search`);
+
+/** The start of a paid search with the price of the moment. */
+async function payment(page: Page, max_cost_usd: number): Promise<Loose> {
+  const { sources } = await state(page);
+  return { sources: ["linkedin"], max_cost_usd, basis: { linkedin: sources.find(({ name }: Loose) => name === "linkedin").basis } };
+}
 
 /** The state of the group when no search of this server works any more. */
 async function ended(page: Page): Promise<Loose> {
@@ -142,7 +153,7 @@ test("take vacancies into the group", async (t) => {
 
   const answers = await Promise.all([take(first), take(first, first), take(first)]);
   const vacancyId = answers[0].body.taken[0].vacancy_id as string;
-  for (const { code, body } of answers) assert.deepEqual([code, body], [200, { taken: [{ id: first, vacancy_id: vacancyId }], failed: [] }]);
+  for (const [i, { code, body }] of answers.entries()) assert.deepEqual([code, body], [200, { taken: [{ id: first, vacancy_id: vacancyId, added: i === 0 }], failed: [] }]);
   assert.deepEqual(inGroup(), [vacancyId]);
   assert.equal(readVacancy(root, vacancyId)?.extracted_by, "api");
   assert.equal((await page.post("api/groups/group-a/found/hide", { ids: [first] })).code, 409);
@@ -166,6 +177,33 @@ test("take vacancies into the group", async (t) => {
   assert.deepEqual([(await state(page)).found.taken, inGroup().length], [2, 2]);
 });
 
+test("a stored vacancy is kept", async (t) => {
+  const porto = collected("3", { title: "Billing Engineer", text: billing.text, locations: [{ text: "Braga", city: "Braga", country: "PT" }] });
+  const { root, page, ended } = await setUp(t, freeSource("ashby", { postings: [billing, porto, map], skipped: 0 }));
+  const read = (url: string, title: string) =>
+    addVacancy(root, { schema_version: "1.0", source_url: url, site: "jobs.example", extracted_by: "rule", fetched_at: "2026-12-01T09:00:00Z", title, company: "Acorn", hiring_manager: "Ada Oak", company_description: null, tags: null, description: "The full text of the page." }).id;
+  // The second posting of the billing vacancy, and the only one of the other.
+  const [first, second] = [read("https://jobs.example/3", "Billing Engineer"), read("https://jobs.example/2", "Map Engineer")];
+  createGroup(root, "Group B");
+  addToGroup(root, "group-b", [first, second]);
+  addToGroup(root, "group-a", [first]);
+  await page.post("api/groups/group-a/search/start", { sources: ["ashby"] });
+  await ended();
+  const list = async (): Promise<Loose[]> => (await page.get("api/groups/group-a/found")).map(({ title, mark, vacancy_id }: Loose) => [title, mark, vacancy_id]).sort();
+  assert.deepEqual(await list(), [["Billing Engineer", "taken", first], ["Map Engineer", "new", null]]);
+  const [billingId, mapId] = (await page.get("api/groups/group-a/found")).sort((a: Loose, b: Loose) => a.title.localeCompare(b.title)).map(({ id }: Loose) => id) as string[];
+
+  const take = async (id?: string) => (await page.post("api/groups/group-a/found/take", { ids: [id] })).body.taken[0];
+  assert.deepEqual(await take(billingId), { id: billingId, vacancy_id: first, added: false });
+  assert.deepEqual(await take(mapId), { id: mapId, vacancy_id: second, added: true });
+  for (const id of [first, second]) assert.deepEqual([readVacancy(root, id)?.hiring_manager, readVacancy(root, id)?.extracted_by], ["Ada Oak", "rule"]);
+  assert.deepEqual([(await state(page)).found.taken, readGroup(root, "group-a")?.vacancy_ids], [2, [first, second]]);
+  // Out of the group and back: the same copy.
+  await page.post("api/groups/group-a/remove", { ids: [first] });
+  assert.deepEqual((await list())[0], ["Billing Engineer", "new", null]);
+  assert.deepEqual(await take(billingId), { id: billingId, vacancy_id: first, added: true });
+});
+
 test("a paid source needs the accepted sum", async (t) => {
   let price = 1.504;
   const linkedin = paidSource("linkedin", 1.504, { postings: [billing], skipped: 0 });
@@ -186,6 +224,8 @@ test("a paid source needs the accepted sum", async (t) => {
     { sources: "linkedin", max_cost_usd: 2 },
     { sources: [], max_cost_usd: 2 },
     { sources: ["linkedin"], max_cost_usd: 2, leave_unfinished: "yes" },
+    { sources: ["linkedin"], max_cost_usd: 2 },
+    { sources: ["linkedin"], max_cost_usd: 2, basis: { linkedin: "--full" } },
   ]) {
     assert.equal((await start(body)).code, 400, JSON.stringify(body));
   }
@@ -193,9 +233,11 @@ test("a paid source needs the accepted sum", async (t) => {
 
   const { sources } = (await page.post("api/groups/group-a/search/cost", {})).body;
   const accepted = sources[0].max_cost_usd as number;
+  const paying = { sources: ["linkedin"], max_cost_usd: accepted, basis: { linkedin: sources[0].basis as string } };
+  assert.deepEqual(await payment(page, accepted), paying);
   assert.equal(accepted, 1.51);
   price = 1.6;
-  assert.equal((await start({ sources: ["linkedin"], max_cost_usd: accepted })).code, 200);
+  assert.equal((await start(paying)).code, 200);
   const refused = (await ended()).starts[0].results[0];
   assert.deepEqual([refused.outcome, refused.refusal, refused.run_id, linkedin.asked.length], ["not_started", "too_expensive", null, 0]);
 
@@ -205,12 +247,53 @@ test("a paid source needs the accepted sum", async (t) => {
   const gate = new Promise<void>((resolve) => (go = resolve));
   const { start: run } = program;
   program.start = (args) => gate.then(() => run(args));
-  const both = await Promise.all([start({ sources: ["linkedin"], max_cost_usd: accepted }), start({ sources: ["linkedin"], max_cost_usd: accepted })]);
+  const both = await Promise.all([start(paying), start(paying)]);
   go();
   assert.deepEqual(both.map(({ code }) => code).sort(), [200, 409]);
-  assert.deepEqual(program.calls.at(-1), ["search:run", "group-a", "--json", "--source", "linkedin", "--max-cost", "1.51"]);
+  assert.deepEqual(program.calls.at(-1), ["search:run", "group-a", "--json", "--source", "linkedin", "--max-cost", "1.51", "--basis", `linkedin:${paying.basis.linkedin}`]);
   const { runs } = await ended();
   assert.deepEqual([runs.length, runs[0].status, runs[0].cost_usd, linkedin.asked.length], [1, "succeeded", 0.752, 1]);
+});
+
+test("a price is good for one state of the search", async (t) => {
+  const linkedin = paidSource("linkedin", 1, { postings: [billing], skipped: 0 });
+  const { root, page, program } = await setUp(t, linkedin);
+  const start = (body: unknown) => page.post("api/groups/group-a/search/start", body);
+  // Two tabs with the same price: the second pays when the search of the first is over.
+  const shown = await payment(page, 1);
+  assert.equal((await start(shown)).code, 200);
+  await ended(page);
+  const second = await start(shown);
+  assert.equal(second.code, 409);
+  assert.match(second.body.error, /Nothing was started or paid/);
+
+  // Another tab saves other filters.
+  const before = await payment(page, 1);
+  await page.post("api/groups/group-a/filters", { ...FILTERS, limit: 40 });
+  assert.equal((await start(before)).code, 409);
+  await page.post("api/groups/group-a/filters", FILTERS);
+  assert.deepEqual(await payment(page, 1), before);
+  assert.equal(linkedin.asked.length, 1);
+
+  // This server ends while its search asks for the price. The next one knows nothing of it, and pays.
+  let go = (): void => {};
+  const gate = new Promise<void>((resolve) => (go = resolve));
+  const plan = linkedin.plan.bind(linkedin);
+  let isFirst = true;
+  linkedin.plan = async (request) => {
+    if (isFirst) {
+      isFirst = false;
+      await gate;
+    }
+    return plan(request);
+  };
+  await start(before);
+  const next = await openPage(t, root, { program });
+  assert.equal((await next.post("api/groups/group-a/search/start", before)).code, 200);
+  await ended(next);
+  go();
+  const [result] = (await ended(page)).starts[0].results;
+  assert.deepEqual([result.outcome, result.refusal, linkedin.asked.length], ["not_started", "outdated_price", 2]);
 });
 
 test("a paid run that broke off is continued without a new sum", async (t) => {
@@ -222,7 +305,7 @@ test("a paid run that broke off is continued without a new sum", async (t) => {
     await report({ cost_usd: 0.4 });
   });
   const { page, program, ended } = await setUp(t, linkedin);
-  const start = (more = {}) => page.post("api/groups/group-a/search/start", { sources: ["linkedin"], max_cost_usd: 1, ...more });
+  const start = async (more = {}) => page.post("api/groups/group-a/search/start", { ...(await payment(page, 1)), ...more });
   await start();
   const broken = await ended();
   assert.deepEqual([broken.runs[0].status, broken.runs[0].error, broken.runs[0].can_continue], ["failed", "No connection", true]);
@@ -297,6 +380,46 @@ test("a group is deleted with its search data", async (t) => {
   writeFileSync(join(root, "groups", "group-a", "group.json"), "{");
   assert.equal((await fetch(`${page.url}api/groups/group-a/search`)).status, 409);
   assert.equal((await remove("group-a")).code, 200);
+});
+
+test("paid results are not lost without a word", async (t) => {
+  const linkedin = fakeSource("linkedin", 1, async function* ({ report }) {
+    await report({ source_run_id: "remote-1" });
+    yield { postings: [billing], skipped: 0 };
+    throw new Error("No connection");
+  });
+  const { root, page, ended } = await setUp(t, linkedin);
+  const search = async (): Promise<Loose> => {
+    await page.post("api/groups/group-a/search/start", await payment(page, 1));
+    return ended();
+  };
+  const remove = (more = {}, name = "Group A") => page.post("api/groups/group-a/delete", { name, ...more });
+  assert.equal((await search()).runs[0].can_continue, true);
+  const refused = await remove();
+  assert.deepEqual([refused.code, refused.body.unread_results], [409, true]);
+  assert.equal((await remove({ lose_results: "yes" })).code, 400);
+  assert.equal((await state(page)).runs.length, 1);
+  writeFileSync(join(root, "groups", "group-a", "group.json"), "{");
+  assert.equal((await remove({}, "group-a")).body.unread_results, true);
+  assert.equal((await remove({ lose_results: true }, "group-a")).code, 200);
+
+  // A run that is over does not stand in the way.
+  await page.post("api/groups", { name: "Group A" });
+  assert.equal((await remove()).code, 200);
+});
+
+test("a group that is made again outside the page starts empty", async (t) => {
+  const { root, page, program, ended } = await setUp(t, freeSource("ashby", { postings: [billing], skipped: 0 }), paidSource("linkedin", 1, { postings: [map], skipped: 0 }));
+  await page.post("api/groups/group-a/search/start", await payment(page, 1));
+  await ended();
+  assert.equal((await state(page)).found.new, 1);
+  deleteGroup(root, "group-a");
+  createGroup(root, "Group A");
+  const { filters, runs, starts, found } = await state(page);
+  assert.deepEqual([filters, runs, starts, found.new, found.taken, found.hidden], [null, [], [], 0, 0, 0]);
+  assert.deepEqual(await page.get("api/groups/group-a/found"), []);
+  const kept = JSON.parse((await program.ask(["search:runs", "--json"])).out) as { run: { cost_usd: number } }[];
+  assert.deepEqual(kept.map(({ run }) => run.cost_usd), [0.5]);
 });
 
 test("changes of another origin are refused", async (t) => {

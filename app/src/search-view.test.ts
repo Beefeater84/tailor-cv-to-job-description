@@ -1,6 +1,6 @@
 // Browser logic of the search that needs no DOM.
 // Cases:
-// - lists: lines and commas, repeats, a comma inside a company name;
+// - lists: lines and commas, repeats, a comma inside a company name, entries in quotes;
 // - names of countries: any case, accents, other names, "EU"; the EU is the one of the vacancy search;
 // - the form: a filter that is not set is left out and the server takes the result; problems by field; there and back;
 // - words: the summary, gaps of the sources, runs, starts, refusals and problems without console commands and ids.
@@ -24,6 +24,17 @@ const NOT_SET: SearchFilters = {
 test("lists are typed with lines or commas", () => {
   assert.deepEqual(parseList(" AI Engineer, LLM  Engineer\n\nai engineer;Data, "), ["AI Engineer", "LLM Engineer", "Data"]);
   assert.deepEqual(parseCompanies("Acorn, Inc., Birch\nOak, GmbH\nCo-op, Incubator"), ["Acorn Inc.", "Birch", "Oak GmbH", "Co-op", "Incubator"]);
+});
+
+test("a title with a comma stays one title", () => {
+  assert.deepEqual(parseList('"Director, Engineering", AI Engineer\n "VP; Data" \nLead "AI" Engineer, "open'), ["Director, Engineering", "AI Engineer", "VP; Data", 'Lead "AI" Engineer', '"open']);
+  const saved = { ...NOT_SET, titles_include: ["Director, Engineering", "AI Engineer", 'Lead, "AI"'], titles_exclude: ["Head; Sales"], companies_exclude: ["Acorn, Inc.", "Birch, Oak and Sons", "Elm Inc."] };
+  const { filters, problems } = filtersOf(formOf(saved));
+  assert.deepEqual(problems, []);
+  assert.deepEqual([filters.titles_include, filters.titles_exclude, filters.companies_exclude], [saved.titles_include, saved.titles_exclude, saved.companies_exclude]);
+  assert.match(filtersSummary(saved, COUNTRIES), /^"Director, Engineering", AI Engineer, /);
+  // Changed and saved again and again.
+  assert.deepEqual(formOf({ ...NOT_SET, ...filters }), formOf(saved));
 });
 
 test("countries and languages are found by name", () => {
@@ -101,7 +112,7 @@ test("refusals and problems have no commands and no ids", () => {
     id: "s", action: "search", sources: ["linkedin"], started_at: "2026-12-27T10:00:00.000Z", state: "ended", message: null,
     results: [{ source: "linkedin", outcome: "not_started", refusal, reason, run_id: null }],
   });
-  for (const refusal of ["no_consent", "too_expensive", "going_on", "unread_results", "uncertain_start", "stopped"] as const) {
+  for (const refusal of ["no_consent", "too_expensive", "going_on", "unread_results", "uncertain_start", "outdated_price", "stopped"] as const) {
     const words = startWords([start(refusal)], "linkedin");
     assert.ok(words && words.text === refusalWords(refusal, "linkedin") && !/npm|--|linkedin-1/.test(words.text), refusal);
     assert.deepEqual(words.details, []);
@@ -111,6 +122,9 @@ test("refusals and problems have no commands and no ids", () => {
   assert.deepEqual(problemWords("lever", "bad file"), { tone: "bad", text: "Lever cannot be searched now.", details: ["bad file"] });
   assert.equal(startWords([start(null)], "lever"), null);
   assert.deepEqual(startWords([{ ...start(null), results: null, message: "newer version" }], "linkedin")?.details, ["newer version"]);
+  // The run that was in the way is there: it says itself how it is now.
+  for (const refusal of ["going_on", "unread_results", "uncertain_start"] as const) assert.equal(startWords([start(refusal)], "linkedin", run({})), null);
+  assert.ok(startWords([start("outdated_price")], "linkedin", run({})));
   // Killed while its run was going on: the run says what can be done.
   assert.equal(startWords([{ ...start(null), results: null, message: "exit code 1" }], "linkedin", run({ status: "interrupted", created_at: "2026-12-27T10:00:01.000Z" })), null);
 });
@@ -125,7 +139,7 @@ test("a source is starting until its run is there", () => {
 });
 
 test("the note at the price says who pays", () => {
-  const cost = { source: "linkedin", is_paid: true, max_cost_usd: 1.51, max_results: 300, since: null, not_applied: null, problem: null };
+  const cost = { source: "linkedin", is_paid: true, max_cost_usd: 1.51, max_results: 300, since: null, not_applied: null, basis: "0", problem: null };
   const now = new Date("2026-12-27T12:00:00Z");
   assert.equal(costNote(cost, now), "At most $1.51 for up to 300 vacancies, taken from your Apify account.");
   assert.match(costNote({ ...cost, since: "2026-12-20T12:00:00Z" }, now), /published since 20 Dec: you have the older ones/);

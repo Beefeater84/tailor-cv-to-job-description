@@ -1,6 +1,6 @@
 // The found list of a group: what a search has found, for the candidate to take or to hide.
 import { ContractError } from "../../tailor-cv/src/contract/index.ts";
-import { StorageError, addToGroup, addVacancy } from "../../tailor-cv/src/storage/index.ts";
+import { StorageError, addToGroup, addVacancy, findVacancy } from "../../tailor-cv/src/storage/index.ts";
 import { toVacancyContract } from "../../vacancy-search/src/contract/index.ts";
 import type { FoundMark, FoundVacancy, Posting } from "../../vacancy-search/src/contract/index.ts";
 import { getFound, listFound, listMarks } from "../../vacancy-search/src/run/index.ts";
@@ -66,9 +66,19 @@ export function foundDetails(store: Store, root: string, groupId: string, foundI
 }
 
 export interface Taken {
-  taken: { id: string; vacancy_id: string }[];
+  /** `added`: it came into the group just now. False when the group had it already, so there is nothing to take back. */
+  taken: { id: string; vacancy_id: string; added: boolean }[];
   /** The others are taken all the same. */
   failed: { id: string; error: string }[];
+}
+
+/**
+ * The id under which the vacancy is stored. A copy that is there already is kept as it is, for example one the vacancy
+ * reader made: it can say more than the source, and the results of other groups are made from it.
+ */
+function storedId(root: string, { vacancy }: MarkedVacancy): string {
+  const contract = toVacancyContract(vacancy);
+  return findVacancy(root, [contract.source_url, ...vacancy.postings.map(({ url }) => url)]) ?? addVacancy(root, contract).id;
 }
 
 /**
@@ -84,13 +94,13 @@ export function takeFound(store: Store, root: string, groupId: string, foundIds:
     if (!found) {
       failed.push({ id, error: "The found list of this group has no such vacancy" });
     } else if (found.mark.mark === "taken") {
-      taken.push({ id, vacancy_id: found.mark.vacancy_id });
+      taken.push({ id, vacancy_id: found.mark.vacancy_id, added: false });
     } else {
       try {
-        const { id: vacancy_id } = addVacancy(root, toVacancyContract(found.vacancy));
+        const vacancy_id = storedId(root, found);
         setMark(store, groupId, { found_vacancy_id: id, mark: "taken", vacancy_id });
         fresh.push(vacancy_id);
-        taken.push({ id, vacancy_id });
+        taken.push({ id, vacancy_id, added: true });
       } catch (error) {
         if (!(error instanceof StorageError || error instanceof ContractError)) console.error(error);
         failed.push({ id, error: (error as Error).message });

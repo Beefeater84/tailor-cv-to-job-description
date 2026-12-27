@@ -3,7 +3,7 @@
 import { byId, el, externalLink } from "./dom.js";
 import { act, ask, busy, chosen, field, keyed, messageOf, openable, redraw, say } from "./groups-dom.js";
 import { namePicker } from "./name-picker.js";
-import { EU, LANGUAGES, costNote, filtersOf, filtersSummary, formOf, gapSentences, isGoing, isStarting, listed, money, problemWords, runWords, sourceLabel, startWords, whenText } from "./search-view.js";
+import { EU, LANGUAGES, costNote, filtersOf, filtersSummary, formOf, gapSentences, isGoing, isStarting, isUnread, listed, money, problemWords, runWords, sourceLabel, startWords, whenText } from "./search-view.js";
 
 /** @import { WorkFormat } from "../../../vacancy-search/src/contract/index.ts" */
 /** @import { CostEntry, RunEntry, SearchView } from "../search.ts" */
@@ -20,7 +20,7 @@ let view = null;
 let isEditing = false;
 /** @type {Named[]} */
 let countries = [];
-/** Prices, and the filters they are for. @type {{ filters: string, entries: CostEntry[] } | null} */
+/** The prices that were asked for; see `costOf`. @type {CostEntry[] | null} */
 let costs = null;
 let costError = "";
 /** The number of the last question for the price; an older answer is dropped. */
@@ -115,7 +115,6 @@ function settle() {
 
 async function askPrice() {
   const own = ++question;
-  const filters = JSON.stringify(view?.filters);
   isAsking = true;
   costs = null;
   costError = "";
@@ -123,7 +122,7 @@ async function askPrice() {
   draw();
   try {
     const { sources } = await ask(`${PATH}/search/cost`, {}, COST_MS);
-    if (own === question) costs = { filters, entries: sources };
+    if (own === question) costs = sources;
   } catch (error) {
     if (own === question) costError = messageOf(error);
   }
@@ -132,8 +131,8 @@ async function askPrice() {
   draw();
 }
 
-/** The price of a source for the saved filters. @param {string} source */
-const costOf = (source) => (costs?.filters === JSON.stringify(view?.filters) ? costs.entries.find((entry) => entry.source === source) : undefined);
+/** The price of a source. It counts only for the filters and the last run it was asked for. @param {string} source */
+const costOf = (source) => costs?.find((entry) => entry.source === source && entry.basis === view?.sources.find(({ name }) => name === source)?.basis);
 
 /** Sends a start once; the buttons of these sources are away until the answer is drawn. @param {string[]} sources @param {string} path @param {object} body */
 async function send(sources, path, body) {
@@ -145,12 +144,12 @@ async function send(sources, path, body) {
   draw();
 }
 
-/** @param {string} source @param {number} sum */
-function pay(source, sum) {
+/** @param {string} source @param {number} sum @param {string} basis */
+function pay(source, sum, basis) {
   const obstacle = view?.sources.find(({ name }) => name === source)?.obstacle;
   // One price is good for one click: the next search asks for it again.
   costs = null;
-  void send([source], "start", { sources: [source], max_cost_usd: sum, ...(obstacle && left.has(obstacle.run_id) && { leave_unfinished: true }) });
+  void send([source], "start", { sources: [source], max_cost_usd: sum, basis: { [source]: basis }, ...(obstacle && left.has(obstacle.run_id) && { leave_unfinished: true }) });
 }
 
 // Drawing
@@ -176,6 +175,9 @@ const isWorking = (source) => {
 /** @param {string} key @param {Words} words */
 const detailsOf = (key, { details }) => (details.length > 0 ? openable(`details:${key}`, "note", el("summary", "", details.length === 1 ? "Details" : `Details (${details.length})`), el("ul", "bullets", ...details.map((text) => el("li", "", text)))) : null);
 
+/** @param {RunEntry} run */
+const getResults = ({ id, source, max_cost_usd }) => button(`continue:${id}`, max_cost_usd > 0 ? "Get the results" : "Continue", () => void send([source], "continue", { run_id: id }));
+
 /** How the last search of a source goes or went. @param {string} source @param {boolean} isNamed */
 function progressRow(source, isNamed) {
   const last = lastRun(source);
@@ -190,7 +192,7 @@ function progressRow(source, isNamed) {
     "li",
     "",
     el("p", "", isNamed ? el("strong", "", `${sourceLabel(source)}: `) : null, el("span", words.tone, words.text), isRunShown && !isGoing(last) ? el("span", "note", ` ${whenText(last.finished_at ?? last.created_at, new Date())}`) : null),
-    last?.can_continue && !isWorking(source) ? button(`continue:${source}`, last.max_cost_usd > 0 ? "Get the results" : "Continue", () => void send([source], "continue", { run_id: last.id })) : null,
+    last?.can_continue && !isWorking(source) ? getResults(last) : null,
     detailsOf(source, words),
   );
 }
@@ -227,12 +229,13 @@ function paidActions({ name, obstacle }) {
   const check = (/** @type {string} */ text) => button(`price:${name}`, text, () => void askPrice());
   if (cost?.max_cost_usd) {
     const sum = cost.max_cost_usd;
-    return [keyed(focusable(el("p", "note", costNote(cost, new Date()))), `price:${name}`), button(`pay:${name}`, `Search ${label}, up to ${money(sum)}`, () => pay(name, sum))];
+    return [keyed(focusable(el("p", "note", costNote(cost, new Date()))), `price:${name}`), button(`pay:${name}`, `Search ${label}, up to ${money(sum)}`, () => pay(name, sum, cost.basis))];
   }
   if (cost?.problem) {
     const words = problemWords(name, cost.problem);
     return [el("p", words.tone, words.text), detailsOf(`price:${name}`, words), check("Check again")];
   }
+  if (costs?.some(({ source }) => source === name)) return [el("p", "note", "The filters or the last search have changed since you saw the price."), check("Check the price")];
   return [costError ? el("p", "bad", `The price is not known: ${costError}`) : el("p", "note", "It costs money, taken from your Apify account. To see the price costs nothing."), check("Check the price")];
 }
 
@@ -257,7 +260,7 @@ function drawSources({ filters, sources }) {
 /** @param {RunEntry[]} runs */
 function drawEarlier(runs) {
   const earlier = runs.filter((run) => run !== lastRun(run.source));
-  const rows = earlier.slice(0, MAX_EARLIER).map((run) => el("li", "", `${whenText(run.created_at, new Date())}, ${sourceLabel(run.source)}: ${runWords(run).text}`));
+  const rows = earlier.slice(0, MAX_EARLIER).map((run) => el("li", "", `${whenText(run.created_at, new Date())}, ${sourceLabel(run.source)}: ${runWords(run).text}`, isUnread(run) && !isWorking(run.source) ? getResults(run) : null));
   byId("earlier").replaceChildren(...(earlier.length > 0 ? [openable("earlier", "note", el("summary", "", `Earlier searches (${earlier.length})`), el("ul", "bullets", ...rows))] : []));
 }
 
@@ -285,7 +288,7 @@ function draw() {
   const summary = filters ? filtersSummary(filters, countries) : "";
   if (byId("filters-summary").textContent !== summary) byId("filters-summary").textContent = summary;
   redraw("sources", [filters, sources, runs, starts, isEditing, isAsking, costs, costError, [...sent], [...left], [...settled]], () => drawSources(now), "search-title");
-  redraw("earlier", runs, () => drawEarlier(runs), "search-title");
+  redraw("earlier", [runs, starts, [...sent]], () => drawEarlier(runs), "search-title");
   drawStatus(now);
 }
 

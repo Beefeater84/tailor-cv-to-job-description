@@ -69,7 +69,7 @@ export async function ask(path, body, timeoutMs = 30_000) {
     ...(body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
   });
   const answer = await response.json();
-  if (!response.ok) throw Object.assign(new Error(answer.error), { code: response.status });
+  if (!response.ok) throw Object.assign(new Error(answer.error), { code: response.status, details: answer });
   return answer;
 }
 

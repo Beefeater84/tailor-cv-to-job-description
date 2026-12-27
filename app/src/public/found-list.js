@@ -53,17 +53,11 @@ const change = (action, { id }) => ask(`${PATH}/found/${action}`, { ids: [id] })
 
 /** @param {FoundEntry} entry */
 async function take(entry) {
-  let vacancyId = "";
-  await decide(
-    entry,
-    "Taken into the group",
-    async () => {
-      const { taken, failed } = /** @type {Taken} */ (await change("take", entry));
-      if (!taken[0]) throw new Error(`${nameOf(entry)} could not be taken: ${failed[0]?.error}`);
-      vacancyId = taken[0].vacancy_id;
-    },
-    () => removeTaken(vacancyId),
-  );
+  const { taken: [taken], failed } = /** @type {Taken} */ (await change("take", entry));
+  if (!taken) throw new Error(`${nameOf(entry)} could not be taken: ${failed[0]?.error}`);
+  // To take back what this click did not do would remove the choice of somebody else.
+  if (!taken.added) return say(`${nameOf(entry)} was in the group already.`);
+  offerUndo({ id: entry.id, run: () => removeTaken(taken.vacancy_id) }, `Taken into the group: ${nameOf(entry)}`);
 }
 
 /** @param {string} vacancyId */

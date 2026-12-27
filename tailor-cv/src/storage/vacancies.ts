@@ -46,6 +46,31 @@ export interface AddedVacancy {
   status: "added" | "unchanged" | "replaced";
 }
 
+/** What the id of a vacancy ends with: it is made from the address. */
+const idEnd = (url: string): string => createHash("sha256").update(url).digest("hex").slice(0, 10);
+
+/** The stored copy of the vacancy with this address (`URL.href`); `vacancy` is null when the copy is broken. */
+function findCopy(root: string, url: string, ids = listIds(root, "vacancies")): { id: string; vacancy: Vacancy | null } | null {
+  const end = idEnd(url);
+  for (const id of ids) {
+    if (!id.endsWith(end)) continue;
+    // The id is made from the URL, so a broken copy with this id is a copy of this vacancy.
+    const vacancy = readUnlessBroken(() => requireVacancy(root, id));
+    if (!vacancy || new URL(vacancy.source_url).href === url) return { id, vacancy };
+  }
+  return null;
+}
+
+/** The id of the stored vacancy with one of these addresses, the first one first; null when there is none that can be read. */
+export function findVacancy(root: string, sourceUrls: string[]): string | null {
+  const ids = listIds(root, "vacancies");
+  for (const url of sourceUrls) {
+    const copy = URL.canParse(url) ? findCopy(root, new URL(url).href, ids) : null;
+    if (copy?.vacancy) return copy.id;
+  }
+  return null;
+}
+
 /**
  * Copies a vacancy (the parsed `vacancy.json` of the vacancy reader) into the storage. `source_url` identifies it:
  * the same URL gives the same id. A copy that differs only in `fetched_at` is not replaced.
@@ -53,18 +78,14 @@ export interface AddedVacancy {
 export function addVacancy(root: string, value: unknown): AddedVacancy {
   const vacancy = validateVacancy(value);
   const url = new URL(vacancy.source_url).href;
-  const suffix = createHash("sha256").update(url).digest("hex").slice(0, 10);
-  for (const id of listIds(root, "vacancies")) {
-    if (!id.endsWith(suffix)) continue;
-    // The id is made from the URL, so a broken copy with this id is a copy of this vacancy.
-    const known = readUnlessBroken(() => requireVacancy(root, id));
-    if (known && new URL(known.source_url).href !== url) continue;
-    if (known && vacancyHash(known) === vacancyHash(vacancy)) return { id, status: "unchanged" };
-    replaceJson(join(vacancyDir(root, id), "vacancy.json"), vacancy, known === null);
-    return { id, status: "replaced" };
+  const copy = findCopy(root, url);
+  if (copy) {
+    if (copy.vacancy && vacancyHash(copy.vacancy) === vacancyHash(vacancy)) return { id: copy.id, status: "unchanged" };
+    replaceJson(join(vacancyDir(root, copy.id), "vacancy.json"), vacancy, copy.vacancy === null);
+    return { id: copy.id, status: "replaced" };
   }
   const name = slug([vacancy.company ?? vacancy.site, vacancy.title ?? ""].join(" "), 60);
-  const id = name ? `${name}-${suffix}` : suffix;
+  const id = name ? `${name}-${idEnd(url)}` : idEnd(url);
   writeJson(join(vacancyDir(root, id), "vacancy.json"), vacancy);
   return { id, status: "added" };
 }

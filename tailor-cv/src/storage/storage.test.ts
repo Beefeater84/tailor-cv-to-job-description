@@ -22,6 +22,7 @@ import type { GroupMatch, GroupRequirements, TailoredCv, Vacancy, VacancyAnalysi
 import {
   addToGroup,
   addVacancy,
+  findVacancy,
   answerVacancy,
   confirmGroup,
   createGroup,
@@ -128,6 +129,9 @@ test("a vacancy is identified by its URL", (t) => {
   assert.ok(isSafeId(cyrillic.id));
   assert.equal(listVacancies(root).length, 3);
   assert.throws(() => addVacancy(root, { title: "x" }), { name: "ContractError" });
+  assert.equal(findVacancy(root, ["nowhere", "https://jobs.example.com/none", "https://JOBS.example.com/new/2"]), other.id);
+  writeFileSync(join(root, "vacancies", other.id, "vacancy.json"), "{");
+  assert.equal(findVacancy(root, ["https://jobs.example.com/new/2"]), null);
 });
 
 test("a vacancy from the interface of a job source is treated like one read by a rule", (t) => {

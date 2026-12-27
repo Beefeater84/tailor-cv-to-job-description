@@ -35,12 +35,12 @@ Open <http://127.0.0.1:4781/> in the browser. Stop the server with Ctrl+C in its
 
 1. **Your profile, once.** Start `claude` in the folder of the project and write: "Read my CV my-cv/cv.pdf into the profile."
 2. **New group.** Type a name, for example "Senior Frontend", and press **Create**.
-3. **Filters.** Enter at least one job title. Add countries, work format and more if you want. Press **Save filters**. This costs nothing.
+3. **Filters.** Enter at least one job title, one per line or with commas. Put a title that has a comma in quotes: `"Director, Engineering"`. Add countries, work format and more if you want. Press **Save filters**. This costs nothing.
 4. **Search.** Press **Search the free sources**. The search goes on even when you close the page.
-5. **Pick.** In **Found vacancies**, read the texts, then press **Take** or **Hide**. A CV works best for 3 to 5 similar vacancies. You can also add vacancies by their addresses, or pick saved ones.
+5. **Pick.** In **Found vacancies**, read the texts, then press **Take** or **Hide**. A CV works best for 3 to 5 similar vacancies. You can also add vacancies by their addresses, or pick saved ones. If a vacancy is already saved, for example because you added it by its address, the saved copy is used.
 6. **CV.** Press **Open Claude Code**. A terminal window opens (on Windows; elsewhere the page shows the command to run). Answer the questions there. The page follows and shows the requirements, then the CV with its PDF.
 
-To delete a group, press **Delete** and type its name. Its CV, filters and found vacancies go. The vacancies you took stay saved, and the record of what searches cost stays too.
+To delete a group, press **Delete** and type its name. Its CV, filters and found vacancies go. The vacancies you took stay saved, and the record of what searches cost stays too. If you paid for a search and have not got its results, the page warns you: they are lost with the group.
 
 ## Paid search
 
@@ -48,7 +48,7 @@ The free sources are the job pages of companies. LinkedIn is searched through th
 
 **The key.** Copy `vacancy-search/.env.example` to `vacancy-search/.env` and put your Apify token after `APIFY_TOKEN=`. The page does not read it and never shows it.
 
-**The cost.** The price depends on the limit, the number of vacancies in your filters. Seeing the price costs nothing. The page shows the most the search can cost, and the button has this sum on it, for example "Search LinkedIn, up to ..." with the amount. Money is spent only when you press it. If the price has become higher, nothing starts. If a paid search broke off, get its results first: that costs nothing more.
+**The cost.** The price depends on the limit, the number of vacancies in your filters. Seeing the price costs nothing. The page shows the most the search can cost, and the button has this sum on it, for example "Search LinkedIn, up to ..." with the amount. Money is spent only when you press it. If the price has become higher, nothing starts. A price is good for one search: after another search or a change of the filters, also in another tab, check it again. If a paid search broke off, get its results first: that costs nothing more.
 
 More about sources and costs: [`vacancy-search/README.md`](../vacancy-search/README.md).
 

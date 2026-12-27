@@ -49,19 +49,25 @@ export const LANGUAGES = LANGUAGE_CODES.map((code) => ({ code, name: code === "n
 /** @param {string} code */
 export const languageName = (code) => LANGUAGES.find((known) => known.code === code)?.name ?? languageNames.of(code) ?? code;
 
-/** One entry per line or with commas; the same one in other letters counts once. @param {string} text */
+/** An entry in quotes, or the text up to the next line or comma. */
+const ENTRIES = /[^\S\n]*"((?:[^"\n]|"")+)"(?=[^\S\n]*(?:[\n,;]|$))|[^\n,;]+/g;
+
+/** One entry per line or with commas; one in quotes may have a comma. The same one in other letters counts once. @param {string} text */
 export function parseList(text) {
   /** @type {Map<string, string>} */
   const found = new Map();
-  for (const part of text.split(/[\n,;]/)) {
-    const entry = part.replace(/\s+/g, " ").trim();
+  for (const [part, quoted] of text.matchAll(ENTRIES)) {
+    const entry = (quoted?.replaceAll('""', '"') ?? part).replace(/\s+/g, " ").trim();
     if (entry && !found.has(entry.toLowerCase())) found.set(entry.toLowerCase(), entry);
   }
   return [...found.values()];
 }
 
+/** An entry as `parseList` reads it again: in quotes when it would come apart. @param {string} entry */
+const typedEntry = (entry) => (/[,;"]/.test(entry) ? `"${entry.replace(/\s+/g, " ").replaceAll('"', '""')}"` : entry);
+
 /** Like `parseList`, but the comma in "Acorn, Inc." is a part of the name. @param {string} text */
-export const parseCompanies = (text) => parseList(text.replace(/,\s*(?=(?:inc|llc|ltd|limited|gmbh|corp|co|plc|lda|s\.?a|s\.?l|b\.?v)\b\.?\s*(?:[\n,;]|$))/gi, " "));
+export const parseCompanies = (text) => parseList(text.replace(/"(?:[^"\n]|"")+"|,\s*(?=(?:inc|llc|ltd|limited|gmbh|corp|co|plc|lda|s\.?a|s\.?l|b\.?v)\b\.?\s*(?:[\n,;]|$))/gi, (match) => (match.startsWith(",") ? " " : match)));
 
 /**
  * The codes of the typed names, and the names nobody knows. "EU" stands for its countries when there are any.
@@ -133,7 +139,7 @@ export function formOf(filters) {
   /** @param {{ min: number | null, max: number | null } | null | undefined} range @returns {[string, string]} */
   const ends = (range) => [String(range?.min ?? ""), String(range?.max ?? "")];
   /** @param {string[] | null | undefined} list */
-  const lines = (list) => (list ?? []).join("\n");
+  const lines = (list) => (list ?? []).map(typedEntry).join("\n");
   return {
     titles: lines(filters?.titles_include),
     withoutTitles: lines(filters?.titles_exclude),
@@ -159,7 +165,7 @@ export const listed = (list) => (list.length < 2 ? list.join("") : `${list.slice
 const between = ({ min, max }, unit) => (min === null ? `up to ${max} ${unit}` : max === null ? `${min} ${unit} or more` : `${min} to ${max} ${unit}`);
 
 /** @param {string[]} list */
-const short = (list) => (list.length > 3 ? `${list.slice(0, 3).join(", ")} and ${list.length - 3} more` : list.join(", "));
+const short = (list) => `${list.slice(0, 3).map(typedEntry).join(", ")}${list.length > 3 ? ` and ${list.length - 3} more` : ""}`;
 
 /** @param {string[]} codes @param {Named[]} known */
 function countriesText(codes, known) {
@@ -230,6 +236,9 @@ export function whenText(iso, now) {
 /** @param {RunEntry} run */
 export const isGoing = ({ status }) => status === "queued" || status === "running";
 
+/** Whether results are paid for and can still be read. @param {RunEntry} run */
+export const isUnread = ({ can_continue, max_cost_usd }) => can_continue && max_cost_usd > 0;
+
 /** How a run goes on, or how it ended and what to do. @param {RunEntry} run @returns {Words} */
 export function runWords(run) {
   const { source, status, counts, can_continue, is_start_uncertain, error, cost_usd } = run;
@@ -280,6 +289,8 @@ export function refusalWords(refusal, source) {
       return "The search broke off after it was paid for. Get its results first: that costs nothing more.";
     case "uncertain_start":
       return "The search broke off at its start. It may have run and cost money: look at the runs in your Apify account.";
+    case "outdated_price":
+      return `The filters were changed, or ${label} was searched again, after you saw the price. Nothing was started or paid. Check the price again.`;
     case "stopped":
       return "The search was stopped before its start. Nothing was paid.";
     case "source_problem":
@@ -313,6 +324,8 @@ export function startWords(starts, source, last) {
   if (!start.results) return { tone: "bad", text: "The search broke off. Try again; if it happens again, the details say why.", details: start.message ? [start.message] : [] };
   const result = start.results.find((one) => one.source === source);
   if (!result || result.run_id !== null || result.outcome === "succeeded") return null;
+  // Another run was in the way then. That run itself says how it is now: it may be over.
+  if (last && (result.refusal === "going_on" || result.refusal === "unread_results" || result.refusal === "uncertain_start")) return null;
   if (result.refusal === "source_problem" && result.reason) return problemWords(source, result.reason);
   return { tone: "warn", text: refusalWords(result.refusal, source), details: result.refusal || !result.reason ? [] : [result.reason] };
 }

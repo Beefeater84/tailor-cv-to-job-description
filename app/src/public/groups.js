@@ -3,7 +3,7 @@ import { badge, byId, el, externalLink } from "./dom.js";
 import { showFound } from "./found-list.js";
 import { ask, busy, chosen, field, keyed, messageOf, onChange, onSubmit, openable, redraw, say } from "./groups-dom.js";
 import { drawSearch } from "./search-panel.js";
-import { counted } from "./search-view.js";
+import { counted, isUnread } from "./search-view.js";
 
 /** @import { GroupEntry, GroupView, RequirementEntry, VacancyEntry } from "../../../tailor-cv/src/groups/index.ts" */
 /** @import { SearchView } from "../search.ts" */
@@ -239,6 +239,7 @@ async function load() {
     redraw("groups", [list.groups, id], () => drawGroups(list.groups), "new-name");
     drawGroup(view, saved, searchView);
     if (view && !view.unreadable) {
+      if (searchView) showLoss(searchView.runs.some(isUnread));
       await drawSearch(searchView, typeof state === "string" ? state : "");
       await showFound(searchView);
       if (own !== round) return;
@@ -291,6 +292,10 @@ onSubmit("add-urls", async () => {
   await run(field("urls").value.split(/\s+/).filter(Boolean));
   field("urls").value = "";
 });
+/** Says that paid results are lost with the group, and asks to accept that. @param {boolean} isLost */
+function showLoss(isLost) {
+  byId("delete-loss").hidden = !isLost;
+}
 /** @param {boolean} open */
 function deleting(open) {
   byId("delete-form").hidden = !open;
@@ -298,6 +303,7 @@ function deleting(open) {
 }
 byId("delete").addEventListener("click", () => {
   field("delete-name").value = "";
+  field("delete-accept").checked = false;
   byId("delete-expected").textContent = byId("name").textContent;
   deleting(true);
   byId("delete-name").focus();
@@ -307,7 +313,13 @@ byId("delete-cancel").addEventListener("click", () => {
   byId("delete").focus();
 });
 onSubmit("delete-form", async () => {
-  await ask(`/api/groups/${chosen}/delete`, { name: field("delete-name").value });
+  try {
+    await ask(`/api/groups/${chosen}/delete`, { name: field("delete-name").value, lose_results: !byId("delete-loss").hidden && field("delete-accept").checked });
+  } catch (error) {
+    // The page of a broken group does not show its searches, so only the server knows of the results.
+    if (/** @type {{ details?: { unread_results?: boolean } }} */ (error).details?.unread_results) showLoss(true);
+    throw error;
+  }
   location.assign("/");
 });
 for (const way of document.querySelectorAll("#ways a")) {
