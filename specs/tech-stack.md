@@ -25,6 +25,9 @@ The agent runs locally on the user's machine (ADR `3-local-agent-playwright-user
 - **Contract validation, candidate profile**: `ajv` and `ajv-formats` check the profile against `tailor-cv/contract/profile.schema.json`, then code checks the references between objects (ADR `30-candidate-profile-contract`).
 - **Contract validation, vacancy search**: `ajv` and `ajv-formats` check the records of a search against `vacancy-search/contract/*.schema.json`, then code checks what a schema cannot say (ADR `75-vacancy-search-storage-and-contracts`).
 - **SQLite**: `node:sqlite`, built into Node 24 and experimental there. Only `vacancy-search/src/storage/` uses it; `better-sqlite3` is the replacement if needed (same ADR).
+- **Job sources, free**: the public job board APIs of Ashby, Greenhouse and Lever, without a key. The companies are listed in `vacancy-search/src/sources/boards/boards.json` (ADR `76-collection-sources-cost-and-duplicates`).
+- **Job sources, paid**: LinkedIn through the Apify actor `fantastic-jobs/advanced-linkedin-job-search-api`, key `APIFY_TOKEN` (environment or `vacancy-search/.env`). A run starts only with an accepted maximum cost (same ADR).
+- **Markdown of found vacancies**: `turndown` turns the HTML of a source into Markdown.
 - **PDF text**: `pdfjs-dist` (Mozilla's PDF.js) extracts the text of an uploaded PDF CV in `tailor-cv/src/cv-reader/pdf-cv/`. No OCR.
 - **Contract validation, writer**: the files between the writer's steps (`tailor-cv/contract/writer.md`) are checked the same way, then against each other and the profile (ADR `34-vacancy-groups-and-writer-pipeline`).
 - **PDF rendering**: an HTML and CSS template printed with headless Chromium through Playwright, in the module `pdf-creator/`. The font is Carlito (`@fontsource/carlito`, SIL Open Font License), embedded in the file. `pdf-lib` sets the metadata.
@@ -38,7 +41,7 @@ Personal data and results are in `data/`, gitignored. The profile, the vacancies
 |---|---|
 | `found_vacancy` | A found vacancy with its postings |
 | `posting` | Which found vacancy a posting (source and id in the source) belongs to |
-| `run` | A search run, with its group while the group has search data |
+| `run` | A search run, with its group while the group has search data, the process that works on it, and its warnings |
 | `group_source` | A source of a group: its filters, and examples when they were derived from them |
 | `group_found` | The found list of a group: the mark of each found vacancy |
 
@@ -53,8 +56,8 @@ vacancy URLs, collected into a group
   → Vacancy reader: fetch each page, parse it
   → vacancy.json (vacancy contract v1, see vacancy-reader/contract/README.md)
 
-filters of a group (collection is not available yet)
-  → Vacancy search: a run asks a job source
+filters of a group
+  → Vacancy search: npm run search:run in vacancy-search/, one run for each job source
   → found list of the group, in data/search.sqlite (contracts in vacancy-search/contract/README.md)
   → the candidate takes a vacancy → vacancy.json (v1.1, extracted_by: api) → the group
 
@@ -104,7 +107,7 @@ npm run lint
 npm test
 ```
 
-The vacancy search `vacancy-search/` has the same checks. `npm test` checks the contracts on their examples, the storage in temporary folders, and the conversion of a found vacancy into `vacancy.json`, offline.
+The vacancy search `vacancy-search/` has the same checks. `npm test` checks the contracts on their examples, the storage in temporary folders, the filters and duplicates, the sources against a local server with invented answers, the runs and commands with fake sources, and the conversion of a found vacancy into `vacancy.json`, offline. No test calls a paid source.
 
 ```bash
 cd vacancy-search && npm ci

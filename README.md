@@ -13,7 +13,7 @@ An AI agent that helps tailor a CV to a job opening. It runs in [Claude Code](ht
 - **Print a tailored CV as a PDF.** The PDF creator turns a tailored CV in the project's format (`cv.json`) into a one-column PDF and reports what is in it. See [`pdf-creator/README.md`](pdf-creator/README.md).
 - **Check the written CV automatically.** Every line is compared with your facts and the writing rules, weak lines are rewritten, the signs of AI writing are taken out, and you get a score to compare versions, with the questions that are left. A CV that says more than your facts is not printed. See [`tailor-cv/README.md`](tailor-cv/README.md#checking-a-cv).
 - **See your groups in the browser.** `npm run ui` in `tailor-cv/` opens a local page with the groups, what their vacancies ask for, and the CVs. A button there starts Claude Code for a group. See [`tailor-cv/README.md`](tailor-cv/README.md#groups-page).
-- **Base for searching vacancies.** The formats and the storage for search filters and found vacancies are ready; collecting vacancies is not available yet. See [`vacancy-search/README.md`](vacancy-search/README.md).
+- **Search for vacancies.** Set filters for a group (titles, countries, work format and more), and the search collects vacancies from the public job boards of companies for free, and from LinkedIn through the paid service Apify. A paid search shows its maximum cost and starts only when you accept it. It works from the command line for now. See [`vacancy-search/README.md`](vacancy-search/README.md).
 
 Not yet: the cover letter.
 

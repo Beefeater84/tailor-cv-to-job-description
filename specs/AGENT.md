@@ -37,6 +37,7 @@ Add a row for each module or doc area when it appears (writer, PDF creator, CV r
 | Checking or scoring a tailored CV, `report.json`, the humanizer | `decisions/43-validator-checks-and-score.md`, `decisions/59-validator-steps-and-report.md`, `tailor-cv/contract/writer.md` ("Report") |
 | `tailor-cv/`, its sources in `tailor-cv/sources/` or the CV and cover letter writing rules | `tailor-cv/README.md`, `tailor-cv/sources/README.md` |
 | `vacancy-search/`, search filters, found vacancies, search runs, the found list of a group | `vacancy-search/README.md`, `vacancy-search/contract/README.md`, `decisions/75-vacancy-search-storage-and-contracts.md` |
+| Job sources, what a search costs, duplicates, or starting and continuing runs (`vacancy-search/src/{collect,sources,run,commands}/`) | `vacancy-search/README.md`, `decisions/76-collection-sources-cost-and-duplicates.md` |
 | `data/search.sqlite` or its tables (`vacancy-search/src/storage/`) | `vacancy-search/README.md` ("Storage"), `decisions/75-vacancy-search-storage-and-contracts.md` |
 | The stack, language, runtime or module layout | `decisions/6-typescript-node-stack.md` |
 

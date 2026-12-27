@@ -40,6 +40,7 @@ The validators are in `../src/contract/`. They check the schema first, then what
 - `source_run_id` is the id of the run at the source, stored before the results are waited for. With it an interrupted run can be continued. It is `null` for a source without runs of its own.
 - `max_cost_usd` is known before the start. It is `0` for a free source.
 - The state (`queued`, `running`, `succeeded`, `failed`) decides which fields must have a value.
+- The record does not say whether somebody still works on a run. The commands add a `status`: the state, or `interrupted` when the process that worked on an open run is gone. See ["For a program"](../README.md#for-a-program).
 
 **Group search**
 

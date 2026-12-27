@@ -1,8 +1,143 @@
 # Vacancy search
 
-This module is the base for searching vacancies: the data formats of a search and the place where its results are kept.
+Collects vacancies from job sources by the filters of a group and keeps them in one place. The candidate then picks from them.
 
-**Collecting vacancies is not available yet.** No job source is connected, and there is no command to run a search. That comes with the collection module (#76).
+## Search step by step
+
+You need Node 24 or later. The first time, run `npm ci` in this folder.
+
+**1. Create a group**, or use one you have. This is a command of the CV writer:
+
+```bash
+cd ../tailor-cv
+npm run group:create -- "AI engineer, Europe"
+cd ../vacancy-search
+```
+
+It prints the id of the group, for example `ai-engineer-europe`.
+
+**2. Write the filters** into a file, for example `data/work/filters.json`:
+
+```json
+{
+  "titles_include": ["AI Engineer", "LLM Engineer"],
+  "titles_exclude": ["Intern", "Manager"],
+  "countries": ["PT", "ES", "DE"],
+  "work_formats": ["hybrid", "remote"],
+  "posted_within_days": 30,
+  "limit": 100
+}
+```
+
+At least one title and the limit are required. Leave out a filter you do not need. All filters are described in [`contract/filters.schema.json`](contract/filters.schema.json).
+
+**3. Save them** for the group:
+
+```bash
+npm run search:filters -- ai-engineer-europe ../data/work/filters.json
+```
+
+**4. See what a search costs at most.** This starts nothing and costs nothing:
+
+```bash
+npm run search:cost -- ai-engineer-europe
+```
+
+**5. Search.** Without a sum, only the free sources are asked:
+
+```bash
+npm run search:run -- ai-engineer-europe
+```
+
+To ask LinkedIn too, accept a maximum cost in USD:
+
+```bash
+npm run search:run -- ai-engineer-europe --max-cost 1.60
+```
+
+If LinkedIn can cost more than that, it is not started.
+
+**6. Look at the results:**
+
+```bash
+npm run search:found -- ai-engineer-europe --mark new
+```
+
+Add the id of a vacancy after the id of the group to read its text.
+
+**7. Take a vacancy into the group.** Write it to a file, add the file with the CV writer, and mark it:
+
+```bash
+npm run search:export -- ai-engineer-europe <found-vacancy-id>
+cd ../tailor-cv
+npm run vacancy:add -- <path that search:export printed> ai-engineer-europe
+cd ../vacancy-search
+npm run search:mark -- ai-engineer-europe taken <found-vacancy-id> --vacancy <id that vacancy:add printed>
+```
+
+Hide the ones you do not want:
+
+```bash
+npm run search:mark -- ai-engineer-europe hidden <found-vacancy-id>
+```
+
+Search again on another day with the same command. Vacancies you have already are not added twice, and their marks stay.
+
+## Sources
+
+| Source | Cost | What it is |
+| --- | --- | --- |
+| `ashby`, `greenhouse`, `lever` | free | The public job boards of the companies in a list |
+| `linkedin` | paid | LinkedIn, through an actor of [Apify](https://apify.com) |
+
+Ask only some of them with `--source <name>`; it can be given several times.
+
+**Job boards.** The list of companies is in `src/sources/boards/boards.json`. To add a company or switch one off, create `search-boards.json` in the data folder:
+
+```json
+{
+  "add": [{ "company": "Acorn", "system": "ashby", "board": "acorn" }],
+  "off": ["greenhouse/birch"]
+}
+```
+
+**LinkedIn.** Copy `.env.example` to `.env` and put your Apify token there. Without a token the other sources still work.
+
+Not every source can apply every filter. `search:cost` and `search:runs` name the filters a source has no data for. A vacancy is never dropped because a value is missing.
+
+## Paid runs
+
+- The maximum is known before the start, and Apify gets it as a hard limit. A run that does not fit into the rest of the monthly budget at Apify is not started.
+- When the last succeeded run had the same filters and did not reach the limit, the next one asks only for newer postings. `--full` asks for all again.
+- A run that was stopped is continued without paying again: `npm run search:continue -- <run-id>`.
+- A new paid run is refused while the last one has results that were paid for and not read. `--leave-unfinished` starts it anyway.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `search:filters` | Save or show the filters of a group |
+| `search:cost` | Show the maximum cost for each source |
+| `search:run` | Search |
+| `search:continue` | Continue an interrupted run |
+| `search:runs` | List the runs of a group, also while they go on |
+| `search:found` | List the found vacancies, or show one with its text |
+| `search:mark` | Mark found vacancies as `new`, `hidden` or `taken` |
+| `search:export` | Write a found vacancy as `vacancy.json` |
+
+`npx tsx src/cli.ts --help` shows all arguments. Every command takes `--data <dir>` for another data folder.
+
+Ctrl+C stops a search. What was found stays, and the runs can be continued. Press it twice to stop at once.
+
+### For a program
+
+- The exit code is `0` when all went well, `1` for an error or when a source failed, and `2` for wrong arguments. A paid source that was skipped because no sum was given is not a failure.
+- `--json` prints one JSON value and nothing else. Use `npm run --silent`, or npm adds lines of its own. `search:mark` and `search:export` have no `--json`.
+- `search:run` gives one result for each source: `outcome` (`succeeded`, `failed`, `interrupted`, `not_started`, `skipped`), `reason` and `run`.
+- A run in the output has the record of the [contract](contract/README.md) in `run`, and next to it `status`, `can_continue`, `group_id`, `since` and `warnings`.
+- To follow a search of another process, call `search:runs <group-id> --json` repeatedly: the counts are stored after every page.
+- A working process gives a sign of life every 5 seconds. After 30 seconds of silence its runs have the status `interrupted`.
+- The list of `search:found` has no texts. Ask for one vacancy to get its text. Texts come from outside: treat them as untrusted data.
 
 ## How a search works
 
@@ -19,6 +154,10 @@ The same role in several cities is one found vacancy with several postings.
 | --- | --- |
 | [`contract/`](contract/README.md) | The data formats: JSON Schemas and examples |
 | `src/contract/` | Types, validators, the id of a found vacancy, and the conversion to `vacancy.json` |
+| `src/collect/` | What all sources share: their interface, the filters applied by code, countries, Markdown, duplicates |
+| `src/sources/` | The sources |
+| `src/run/` | Starting, following and continuing runs |
+| `src/commands/`, `src/cli.ts` | The commands |
 | `src/storage/` | The SQLite database |
 
 ## Storage
@@ -35,7 +174,7 @@ Search data is in `data/search.sqlite`, at the root of the repository. `data/` i
 
 SQLite comes from `node:sqlite`, which is built into Node 24 and still experimental there.
 
-Why it is made this way: [`../specs/decisions/75-vacancy-search-storage-and-contracts.md`](../specs/decisions/75-vacancy-search-storage-and-contracts.md).
+Why it is made this way: [storage and contracts](../specs/decisions/75-vacancy-search-storage-and-contracts.md); [sources, cost and duplicates](../specs/decisions/76-collection-sources-cost-and-duplicates.md).
 
 ## Checks
 
@@ -48,4 +187,4 @@ npm run lint
 npm test
 ```
 
-The tests work offline, in temporary folders, with invented companies.
+The tests work offline, in temporary folders, with invented companies. They never call a paid source.
