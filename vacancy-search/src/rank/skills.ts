@@ -1,8 +1,8 @@
 // The skills a vacancy asks for, found in its title, its text and its tags. A wrong skill does more harm than a missed
 // one, so a name that is also an ordinary word needs a sign that a skill is meant.
-import { companyKey, words } from "../contract/index.ts";
+import { companyKey } from "../contract/index.ts";
 import type { CandidateSkill, FoundVacancy } from "../contract/index.ts";
-import { addSkill, findSkill, isGenericTag, tokensOf } from "./vocabulary.ts";
+import { IMPLIED_BY_ALL, addSkill, findSkill, isGenericName, tokensOf } from "./vocabulary.ts";
 import type { KnownSkill, Phrase, Token, Vocabulary } from "./vocabulary.ts";
 
 /** The most telling place that names the skill. */
@@ -17,54 +17,67 @@ interface Hit {
   phrase: Phrase;
   start: number;
   end: number;
-  /** Written exactly as the name is. */
+  /** Written exactly as the name is; only an ordinary word can be written in another way. */
   isExact: boolean;
 }
 
 /** The text without Markdown marks, escapes and addresses: "https://go.dev" asks for nothing. */
 function plain(text: string): string {
-  return text
+  const words = text
     .replace(/\\([!-/:-@[-`{-~])/g, "$1")
     .replace(/\]\([^)\s]*\)/g, "]")
-    .replace(/\b(?:https?:\/\/|www\.)\S+|[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+/giu, " ")
     .replace(/[*`~]/g, "");
+  if (!/@|https?:|www\./i.test(words)) return words;
+  return words.replace(/https?:\/\/\S+|(?<![\p{L}\p{N}.])www\.\S+|(?<=^|[\s<([])[^\s@<([]*@[\p{L}\p{N}.-]+/giu, " ");
 }
 
 /** Between two words of one name: a space, a line break of a wrapped text, or a sign as in "CI/CD" and "Node.js". */
 const INSIDE_NAME = /^(?:[^\S\n]*\n?[^\S\n]*|[^\S\n]?[-\u2010-\u2015/&'\u2019][^\S\n]?|\.)$/;
+
+const isInsideName = (between: string): boolean => between === " " || INSIDE_NAME.test(between);
 
 /** Between two entries of a list in one line. An item with a bullet can be a sentence: "- Excel in a fast team". */
 const LIST_GAP = /^(?:[^\S\n]+v?\d{1,2}(?:\.\d+)*\+?)?\)?[^\S\n]*(?:[,;|/\u00b7\u2022+&(]|(?=\s?(?:and|or|und|oder|et|ou|y|e|o|i|lub)\s))\s*(?:(?:and\/or|and|or|und|oder|et|ou|y|e|o|i|lub)\s+)?\(?$/i;
 
 /** Part of an address or of a file name: "acorn.ai", "react.dev". "experience.Python" only lacks a space. */
 function isInAddress(text: string, first: Token, last: Token): boolean {
+  if (!/[.@_]/.test(text.charAt(first.start - 1) + text.charAt(last.end))) return false;
   if (/[\p{L}\p{N}][.@_]$/u.test(text.slice(Math.max(0, first.start - 2), first.start)) && !/^\p{Lu}\p{Ll}/u.test(first.raw)) return true;
   return /^(?:[.@]\p{Ll}|_)/u.test(text.slice(last.end, last.end + 2));
 }
 
-function phraseAt(text: string, tokens: Token[], i: number, { phrases }: Vocabulary): Phrase | null {
-  for (const phrase of phrases.get(tokens[i]!.key) ?? []) {
-    const { keys, use } = phrase;
-    if (use === "tag_only") continue;
-    let fits = i + keys.length <= tokens.length;
-    for (let n = 1; fits && n < keys.length; n++) {
-      fits = tokens[i + n]!.key === keys[n] && INSIDE_NAME.test(text.slice(tokens[i + n - 1]!.end, tokens[i + n]!.start));
+/** The longest name that starts at this word. */
+function phraseAt(text: string, tokens: Token[], i: number, { names }: Vocabulary): Phrase | null {
+  let longest: Phrase | null = null;
+  for (const start of names) {
+    let at = start.next.get(tokens[i]!.key);
+    for (let n = i; at; n++) {
+      if (at.phrases.length > 0 && n - i + 1 > (longest?.keys.length ?? 0)) {
+        longest = at.phrases.find(({ use, raw }) => use !== "tag_only" && (use !== "exact" || raw.every((word, k) => tokens[i + k]!.raw === word))) ?? longest;
+      }
+      const next = tokens[n + 1];
+      const wider = next && at.next.get(next.key);
+      at = wider && isInsideName(text.slice(tokens[n]!.end, next.start)) ? wider : undefined;
     }
-    if (fits && use === "exact") fits = phrase.raw.every((raw, n) => tokens[i + n]!.raw === raw);
-    if (fits) return phrase;
   }
-  return null;
+  return longest;
 }
 
 /** Every name in the text, also those that turn out to be ordinary words. Of several at one word, the longest. */
-function hitsIn(text: string, vocabulary: Vocabulary): Hit[] {
-  const tokens = tokensOf(text);
+function hitsIn(text: string, tokens: Token[], vocabulary: Vocabulary): Hit[] {
   const hits: Hit[] = [];
+  const [known, added] = vocabulary.names;
   for (let i = 0; i < tokens.length; ) {
+    const { key } = tokens[i]!;
+    // Most words start no name.
+    if (!known.next.has(key) && !added.next.has(key)) {
+      i++;
+      continue;
+    }
     const phrase = phraseAt(text, tokens, i, vocabulary);
     const last = phrase && tokens[i + phrase.keys.length - 1]!;
     if (phrase && last && !isInAddress(text, tokens[i]!, last)) {
-      const isExact = phrase.raw.every((raw, n) => tokens[i + n]!.raw === raw);
+      const isExact = phrase.use !== "ordinary" || phrase.raw.every((raw, n) => tokens[i + n]!.raw === raw);
       hits.push({ phrase, start: tokens[i]!.start, end: last.end, isExact });
       i += phrase.keys.length;
     } else i++;
@@ -133,19 +146,37 @@ const NOT_BEFORE = new RegExp(
 const NOT_AFTER =
   /^\s*(?:(?:experience|knowledge|skills?|background|expertise|programming|kenntnisse|erfahrung|is|are|ist|sind)\s+)*(?:not|nicht|isn['\u2019]t|aren['\u2019]t)\s+(?:\p{L}+ly\s+)?(?:required|needed|necessary|mandatory|used|a must|a requirement|erforderlich|notwendig|nötig)(?![\p{L}\p{N}])(?![^.\n]*(?<!\p{L})(?:but|plus|bonus|advantage|helpful|welcome|aber|vorteil)(?!\p{L}))/iu;
 
+const NO_WORDS = new Set("no not without nor never neither cannot instead rather ohne nicht sans sin sem bez non".split(" "));
+
+/** Whether a word can begin a negation; "t" is the end of "don't". */
+const isNoWord = (text: string, { key, start }: Token): boolean => NO_WORDS.has(key) || key.startsWith("kein") || (key === "t" && /['\u2019]/.test(text.charAt(start - 1)));
+
+const BEFORE_LENGTH = 60;
+const AFTER_LENGTH = 120;
+
 /** For each hit, whether the text says that the skill is not asked for: "no Java or C++", "PHP is not required". */
-function negations(text: string, hits: Hit[]): boolean[] {
-  const gaps = hits.map(({ end }, i) => (hits[i + 1] ? text.slice(end, hits[i + 1]!.start) : ""));
-  const negated = hits.map(({ start, end }) => NOT_BEFORE.test(text.slice(Math.max(0, start - 60), start)) || NOT_AFTER.test(text.slice(end, end + 120)));
-  const isJoined = (gap: string): boolean => /^\s*(?:,|\/|,?\s*(?:or|nor|oder))\s*$/i.test(gap);
+function negations(text: string, tokens: Token[], hits: Hit[]): boolean[] {
+  const negated = hits.map(() => false);
+  // Few skills stand near such a word: the slow patterns are only for them.
+  const noWords = tokens.filter((token) => isNoWord(text, token)).map(({ start }) => start);
+  if (noWords.length === 0) return negated;
+  const gap = (i: number): string => text.slice(hits[i]!.end, hits[i + 1]!.start);
+  const isJoined = (between: string): boolean => /^\s*(?:,|\/|,?\s*(?:or|nor|oder))\s*$/i.test(between);
+  let nearest = 0;
   hits.forEach(({ start, end }, i) => {
-    if (NOT_BEFORE.test(text.slice(Math.max(0, start - 60), start))) {
+    while (nearest < noWords.length && noWords[nearest]! < start - BEFORE_LENGTH) nearest++;
+    let next = nearest;
+    while (next < noWords.length && noWords[next]! < end) next++;
+    if (next > nearest && NOT_BEFORE.test(text.slice(Math.max(0, start - BEFORE_LENGTH), start))) {
       // "no Java, PHP or C++" is about all three; "not Java, Go" is not clear, and only the first one is left out.
       let last = i;
-      for (let n = i; n < gaps.length - 1 && isJoined(gaps[n]!); n++) if (!/^\s*,\s*$/.test(gaps[n]!)) last = n + 1;
+      for (let n = i; n < hits.length - 1 && isJoined(gap(n)); n++) if (!/^\s*,\s*$/.test(gap(n))) last = n + 1;
       for (let n = i; n <= last; n++) negated[n] = true;
     }
-    if (NOT_AFTER.test(text.slice(end, end + 120))) for (let n = i - 1; n >= 0 && isJoined(gaps[n]!); n--) negated[n] = true;
+    if (next < noWords.length && noWords[next]! < end + AFTER_LENGTH && NOT_AFTER.test(text.slice(end, end + AFTER_LENGTH))) {
+      negated[i] = true;
+      for (let n = i - 1; n >= 0 && isJoined(gap(n)); n--) negated[n] = true;
+    }
   });
   return negated;
 }
@@ -158,8 +189,9 @@ interface Found {
 
 function skillsIn(text: string, vocabulary: Vocabulary, isTitle = false): Found {
   const clean = plain(text);
-  const hits = hitsIn(clean, vocabulary);
-  const negated = negations(clean, hits);
+  const tokens = tokensOf(clean);
+  const hits = hitsIn(clean, tokens, vocabulary);
+  const negated = negations(clean, tokens, hits);
   const asked = new Set<KnownSkill>();
   const refused = new Set<KnownSkill>();
   hits.forEach((hit, i) => {
@@ -169,46 +201,91 @@ function skillsIn(text: string, vocabulary: Vocabulary, isTitle = false): Found 
   return { asked, refused };
 }
 
-/** What a tag or a skill of the profile names: "React" is React, "Python (FastAPI)" is both. A new name joins the vocabulary. */
-export function namedSkills(vocabulary: Vocabulary, text: string, origin: "profile" | "tag"): KnownSkill[] {
+/** The known skills that a name of the profile or of a source stands for: "React" is React, "Python (FastAPI)" is both. */
+function knownIn(vocabulary: Vocabulary, text: string): KnownSkill[] {
   const known = findSkill(vocabulary, text);
-  if (known) return [known];
   // Not in tags of other vacancies: what a tag names must not depend on them.
-  const inside = [...skillsIn(text, vocabulary, true).asked].filter((skill) => skill.origin !== "tag");
-  if (inside.length > 0) return inside;
+  return known ? [known] : [...skillsIn(text, vocabulary, true).asked].filter((skill) => skill.origin !== "tag");
+}
+
+function addedSkill(vocabulary: Vocabulary, text: string, origin: "profile" | "tag"): KnownSkill[] {
   const added = addSkill(vocabulary, text, origin);
   return added ? [added] : [];
 }
 
-/** The skills of the profile with their state. Of two names for one skill, the better state counts. */
-export function candidateSkills(vocabulary: Vocabulary, skills: CandidateSkill[]): Map<KnownSkill, CandidateSkill["state"]> {
-  const states = new Map<KnownSkill, CandidateSkill["state"]>();
-  for (const { name, state } of skills) {
-    for (const skill of namedSkills(vocabulary, name, "profile")) if (states.get(skill) !== "backed") states.set(skill, state);
-  }
-  return states;
+/** What the profile says about a skill. */
+export interface OwnSkill {
+  /** implied: the profile does not name it, but names a narrower skill that surely contains it. */
+  state: CandidateSkill["state"] | "implied";
+  /** For implied: the skills of the profile it follows from. Null otherwise. */
+  through: string[] | null;
+  /** For implied: whether one that is backed gives it. */
+  isBacked: boolean;
 }
 
+/** The skills of the profile with their state, and the broader ones that follow. Of two names for one skill, the better state counts. */
+export function candidateSkills(vocabulary: Vocabulary, skills: CandidateSkill[]): Map<KnownSkill, OwnSkill> {
+  const own = new Map<KnownSkill, OwnSkill>();
+  for (const { name, state } of skills) {
+    const known = knownIn(vocabulary, name);
+    for (const skill of known.length > 0 ? known : addedSkill(vocabulary, name, "profile")) {
+      if (own.get(skill)?.state !== "backed") own.set(skill, { state, through: null, isBacked: state === "backed" });
+    }
+  }
+  const named = [...own].sort(([, a], [, b]) => Number(b.isBacked) - Number(a.isBacked));
+  const follow = (skill: KnownSkill, from: OwnSkill): void => {
+    for (const broader of skill.implies) {
+      // A named one stays as it is, and what follows from it is followed from itself.
+      if (own.has(broader)) continue;
+      own.set(broader, from);
+      follow(broader, from);
+    }
+  };
+  for (const [skill, { isBacked }] of named) follow(skill, { state: "implied", through: [skill.name], isBacked });
+  for (const { skill, all } of IMPLIED_BY_ALL) {
+    const parts = all.map((part) => ({ part, state: own.get(part) }));
+    if (own.has(skill) || parts.some(({ state }) => !state)) continue;
+    own.set(skill, {
+      state: "implied",
+      through: [...new Set(parts.flatMap(({ part, state }) => state!.through ?? [part.name]))],
+      isBacked: parts.every(({ state }) => state!.isBacked),
+    });
+  }
+  return own;
+}
+
+/** The skills that the tags of a vacancy name. One that is not known joins the vocabulary, unless its words say nothing. */
 export function tagSkills(vocabulary: Vocabulary, { skills }: FoundVacancy): Set<KnownSkill> {
-  return new Set((skills ?? []).filter((tag) => !isGenericTag(tag)).flatMap((tag) => namedSkills(vocabulary, tag, "tag")));
+  const named = (tag: string): KnownSkill[] => {
+    const known = knownIn(vocabulary, tag);
+    return known.length > 0 || isGenericName(tag) ? known : addedSkill(vocabulary, tag, "tag");
+  };
+  return new Set(
+    (skills ?? []).flatMap((tag) => {
+      let all = vocabulary.tags.get(tag);
+      if (!all) vocabulary.tags.set(tag, (all = named(tag)));
+      return all;
+    }),
+  );
 }
 
 const AFTER_OWN_NAME = new Set("ai cloud computing data group labs software systems technologies".split(" "));
 
-/** The text of a company names its own product on every line: "At Snowflake, we ...". */
-function isOwnName({ name }: KnownSkill, company: string[]): boolean {
-  const own = words(name);
-  return own.length > 0 && company.length - own.length <= 1 && own.every((word, i) => company[i] === word) && company.slice(own.length).every((word) => AFTER_OWN_NAME.has(word));
+/** The skill that is the company's own product: its text names it on every line, "At Snowflake, we ...". */
+function ownProduct(vocabulary: Vocabulary, companyName: string): KnownSkill | null {
+  const company = companyKey(companyName);
+  const last = company.lastIndexOf(" ");
+  return findSkill(vocabulary, company) ?? (last > 0 && AFTER_OWN_NAME.has(company.slice(last + 1)) ? findSkill(vocabulary, company.slice(0, last)) : null);
 }
 
 /** The skills of a vacancy, each once. `tags`: those of its tags, from `tagSkills`. */
 export function askedSkills(vocabulary: Vocabulary, vacancy: FoundVacancy, tags: Set<KnownSkill>): AskedSkill[] {
   const title = skillsIn(vacancy.title, vocabulary, true);
   const text = skillsIn(vacancy.description, vocabulary);
-  const company = companyKey(vacancy.company.name).split(" ");
+  const own = ownProduct(vocabulary, vacancy.company.name);
   const asked = new Map<KnownSkill, NamedIn>();
   for (const skill of title.asked) asked.set(skill, "title");
-  for (const skill of text.asked) if (!asked.has(skill) && (tags.has(skill) || !isOwnName(skill, company))) asked.set(skill, "text");
+  for (const skill of text.asked) if (!asked.has(skill) && (tags.has(skill) || skill !== own)) asked.set(skill, "text");
   for (const skill of tags) if (!asked.has(skill) && !text.refused.has(skill)) asked.set(skill, "tags");
   return [...asked].map(([skill, named_in]) => ({ skill, named_in }));
 }

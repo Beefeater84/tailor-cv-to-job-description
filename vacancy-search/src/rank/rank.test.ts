@@ -1,6 +1,8 @@
 // The ranking of found vacancies and the market map.
 // Cases:
 // - the vocabulary: every name belongs to one skill, and the marks are of its own names;
+// - implied skills: every name exists, nothing goes in a circle, only from narrow to broad, with the skill they follow from;
+// - tags that say nothing are no skills, and one skill in singular and plural is one;
 // - names that are ordinary words count where a skill is meant, and nowhere else; the longest name wins;
 // - a skill that is not asked for, an address and the name of the company itself are no skills;
 // - tags and skills of the profile: known names, several in one, new ones that join; generic tags do not;
@@ -62,6 +64,53 @@ test("every name of the vocabulary belongs to one skill", () => {
     }
     for (const each of [...exact, ...ordinary, ...tag_only]) assert.ok(names.includes(each), `${name}: "${each}" is marked and not a name`);
   }
+});
+
+test("implied skills exist, go in no circle and only from narrow to broad", () => {
+  const entries = new Map(SKILL_ENTRIES.map((entry) => [entry.name, entry]));
+  assert.equal(entries.size, SKILL_ENTRIES.length);
+  const reachable = (name: string, path: string[] = []): Set<string> => {
+    assert.ok(!path.includes(name), `a circle: ${[...path, name].join(" -> ")}`);
+    const entry = entries.get(name);
+    assert.ok(entry, `"${name}" of "${path.at(-1)}" is not in the vocabulary`);
+    return new Set((entry.implies ?? []).flatMap((broader) => [broader, ...reachable(broader, [...path, name])]));
+  };
+  for (const { name, implied_by_all = [] } of SKILL_ENTRIES) {
+    reachable(name);
+    for (const each of implied_by_all) assert.ok(entries.has(each), `"${each}" of "${name}"`);
+  }
+  for (const [from, never] of [["AWS", "Azure"], ["AWS", "Google Cloud"], ["React", "Vue.js"], ["LLM", "Machine learning"], ["LLM", "LLM fine-tuning"], ["TypeScript", "Python"], ["SQL", "PostgreSQL"]] as const) {
+    assert.ok(!reachable(from).has(never), `${from} -> ${never}`);
+  }
+});
+
+test("a broader skill follows from a narrower one of the profile", () => {
+  const profile = (...names: string[]): Partial<CandidateSummary> => ({ skills: names.map((name) => ({ name, state: name.startsWith("Mongo") ? "named" : "backed" })) });
+  const text = "- SQL\n- NoSQL\n- Frontend development\n- Backend development\n- Full-stack development\n- MySQL";
+  const fit = fitOf({ title: "Engineer", description: text }, profile("PostgreSQL", "MongoDB", "Next.js", "NestJS"));
+  const states = [...fit.covered!, ...fit.missing!].map(({ name, state, through }) => [name, state, through]);
+  assert.deepEqual(states, [
+    ["SQL", "implied", ["PostgreSQL"]],
+    ["NoSQL", "implied", ["MongoDB"]],
+    ["Frontend development", "implied", ["Next.js"]],
+    ["Backend development", "implied", ["NestJS"]],
+    ["Full-stack development", "implied", ["Next.js", "NestJS"]],
+    ["MySQL", "not_in_profile", null],
+  ]);
+  assert.equal(fit.skill_share, 0.55, "less than backed, and still less when the narrower skill is only named");
+  assert.deepEqual(fitOf({ title: "Engineer", description: text }, profile("Next.js")).covered?.map(({ name }) => name), ["Frontend development"]);
+
+  const named = rankVacancies([marked(foundVacancy("Acorn", { description: "- SQL" }))], { ...CANDIDATE, skills: [{ name: "SQL", state: "named" }, { name: "PostgreSQL", state: "backed" }] });
+  assert.deepEqual(named.market.skills?.[0], { name: "SQL", vacancies: 1, state: "named", through: null, is_general: false }, "what the profile itself says stays");
+});
+
+test("tags that say nothing are no skills, and singular and plural are one", () => {
+  const nothing = ["Production Services", "Production Systems", "Production Software", "Production Engineering", "Tool Integration", "Technical Design", "Technical Specifications", "Software Design",
+    "Solution Architecture", "Model Infrastructure", "Memory Management", "Swedish Fluency", "Polish and English", "German C2", "Financial Services and Insurance", "Stakeholder Communication", "Problem-Solving"];
+  assert.deepEqual(skillsOf("We are a team.", { skills: nothing }), []);
+  assert.deepEqual(skillsOf("We are a team.", { skills: ["Structured Output", "Structured Outputs", "Tool Use", "Tool Calling", "Agent Frameworks", "Agent Workflows", "Tide Table", "Tide Tables"] }), [
+    "AI agents", "Structured outputs", "Tide Table", "Tool calling",
+  ]);
 });
 
 test("a name that is an ordinary word counts only where a skill is meant", () => {
@@ -149,8 +198,8 @@ test("tags and skills of the profile join the vocabulary", () => {
   ]);
   const fit = fitOf({ description: "Tide tables, Python and Rust" }, { skills: [{ name: "Tide tables", state: "named" }, { name: "Python/SQL", state: "backed" }] });
   assert.deepEqual(fit.covered, [
-    { name: "Tide tables", state: "named", named_in: "text", is_general: false },
-    { name: "Python", state: "backed", named_in: "text", is_general: false },
+    { name: "Tide tables", state: "named", named_in: "text", through: null, is_general: false },
+    { name: "Python", state: "backed", named_in: "text", through: null, is_general: false },
   ]);
   assert.deepEqual(fit.missing?.map(({ name }) => name), ["Rust", "Artificial intelligence"]);
 });
@@ -169,9 +218,9 @@ test("the market map counts each vacancy once and leaves out hidden ones", () =>
     vacancies: 3,
     without_skills: 1,
     skills: [
-      { name: "Python", vacancies: 2, state: "backed", is_general: false },
-      { name: "Git", vacancies: 1, state: "not_in_profile", is_general: true },
-      { name: "SQL", vacancies: 1, state: "named", is_general: false },
+      { name: "Python", vacancies: 2, state: "backed", through: null, is_general: false },
+      { name: "Git", vacancies: 1, state: "not_in_profile", through: null, is_general: true },
+      { name: "SQL", vacancies: 1, state: "named", through: null, is_general: false },
     ],
   });
   assert.deepEqual(rankVacancies([], null).market, { vacancies: 0, without_skills: 0, skills: null });
@@ -183,12 +232,14 @@ test("the fit names its facts", () => {
     band: "good",
     score: fitOf({ description: `${STACK} Also Rust and Git.` }).score,
     is_uncertain: false,
-    skill_share: 0.8,
-    covered: ["Python", "LLM", "RAG", "PostgreSQL"].map((name) => ({ name, state: "backed", named_in: "text", is_general: false })),
+    skill_share: 0.811,
+    covered: [
+      ...["Python", "LLM", "RAG", "PostgreSQL"].map((name) => ({ name, state: "backed", through: null, named_in: "text", is_general: false })),
+      { name: "Artificial intelligence", state: "implied", through: ["LLM"], named_in: "title", is_general: true },
+    ],
     missing: [
-      { name: "Rust", state: "not_in_profile", named_in: "text", is_general: false },
-      { name: "Artificial intelligence", state: "not_in_profile", named_in: "title", is_general: true },
-      { name: "Git", state: "not_in_profile", named_in: "text", is_general: true },
+      { name: "Rust", state: "not_in_profile", named_in: "text", through: null, is_general: false },
+      { name: "Git", state: "not_in_profile", through: null, named_in: "text", is_general: true },
     ],
     title: { match: "wanted", asked: "AI Engineer", profile: ["AI Engineer"] },
     country: { suits: "yes", asked: ["DE"], profile: ["DE", "ES"] },
@@ -224,7 +275,7 @@ test("few skills make the fit uncertain, not poor", () => {
 test("a long list of tags does not outweigh the text", () => {
   const skills = ["Java", "Kotlin", "PHP", "Scala", "Perl", "Terraform", "Ansible", "Jenkins", "Kafka", "Hadoop", "MongoDB", "Redis", "Angular", "Tableau"];
   const fit = fitOf({ skills });
-  assert.deepEqual([fit.band, fit.skill_share, fit.missing?.length], ["good", 0.667, skills.length + 1]);
+  assert.deepEqual([fit.band, fit.skill_share, fit.missing?.length], ["good", 0.667, skills.length]);
   assert.equal(fitOf({ description: skills.join(", ") }).band, "poor", "the same list in the text does");
 });
 
@@ -262,7 +313,7 @@ test("a title of another profession is a poor fit whatever the skills are", () =
 
 test("a title with a skill the profile does not name is at most possible", () => {
   const java = fitOf({ title: "Java Engineer" });
-  assert.deepEqual([java.band, java.lowered_by, java.missing?.[0]], ["possible", ["title_skill"], { name: "Java", state: "not_in_profile", named_in: "title", is_general: false }]);
+  assert.deepEqual([java.band, java.lowered_by, java.missing?.[0]], ["possible", ["title_skill"], { name: "Java", state: "not_in_profile", named_in: "title", through: null, is_general: false }]);
   assert.deepEqual(fitOf({ title: "Python Engineer" }).lowered_by, null);
 });
 
@@ -366,16 +417,37 @@ test("a group is ranked together with what a model said", (t) => {
   assert.equal(rankGroup(store, root, "group-a", null).vacancies[0]?.fit, null);
 });
 
-test("1000 vacancies are ranked in under a second", () => {
-  const filler = "We build software for small harbours, and you will work with a team that shares what it learns. ".repeat(45);
-  const found = Array.from({ length: 1000 }, (_, i) =>
-    marked(foundVacancy(`Company ${i}`, { title: "AI Engineer", description: `${filler}\n\n- ${STACK}\n- Go, Rust or C++\n- No PHP\n\nPlace ${i}`, skills: ["Python", `Topic number ${i}`], ...at("Berlin, Germany") })),
-  );
-  // The best of three: other tests run at the same time.
+/** Vacancies as a source gives them: long texts that differ, and 25 tags each, of which most are in few vacancies. */
+function manyVacancies(count: number): MarkedVacancy[] {
+  let seed = 7;
+  const next = (below: number): number => (seed = (seed * 48271) % 2147483647) % below;
+  const syllables = "har bour lin tel mor sa vi ko pra den lu mi ros ta ver ne bi cal du fo".split(" ");
+  const word = (n: number): string => syllables[n % 20]! + syllables[Math.floor(n / 20) % 20]! + syllables[Math.floor(n / 400) % 20]!;
+  const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+  const names = SKILL_ENTRIES.map(({ name }) => name);
+  const topics = ["Agent", "Data", "Cloud", "Model", "Platform", "AI", "Security", "Production"];
+  const tags = Array.from({ length: 5000 }, (_, i) => (i < names.length ? names[i]! : `${topics[i % topics.length]} ${capital(word(i))}${i % 3 === 0 ? " Systems" : ""}`));
+  const common = "we you will the a with and of for in our team to build that is on not work as an or data product your use experience AI cloud from".split(" ");
+  return Array.from({ length: count }, (_, i) => {
+    const parts: string[] = [];
+    for (let length = 0; length < 5000; length += parts.at(-1)!.length + 1) {
+      const kind = next(20);
+      parts.push(kind < 11 ? common[next(common.length)]! : kind < 18 ? word(next(8000)) : kind === 18 ? `${names[next(names.length)]!},` : next(3) === 0 ? "\n\n-" : `${tags[next(tags.length)]!}.`);
+    }
+    const skills = [...new Set(Array.from({ length: 25 }, () => tags[next(4) === 0 ? next(names.length) : next(tags.length)]!))];
+    return marked(foundVacancy(`Company ${i}`, { title: "AI Engineer", description: parts.join(" "), skills, ...at("Berlin, Germany") }));
+  });
+}
+
+test("1000 vacancies with thousands of tags are ranked in under a second", () => {
+  const found = manyVacancies(1000);
+  assert.ok(new Set(found.flatMap(({ vacancy }) => vacancy.skills ?? [])).size > 4500);
+  // The best of three, and only the time of this thread: other tests run at the same time.
   const times = [1, 2, 3].map(() => {
-    const start = performance.now();
+    const start = process.threadCpuUsage();
     rankVacancies(found, CANDIDATE);
-    return performance.now() - start;
+    const { user, system } = process.threadCpuUsage(start);
+    return (user + system) / 1000;
   });
   assert.ok(Math.min(...times) < 1000, `took ${times.map(Math.round).join(", ")} ms`);
 });

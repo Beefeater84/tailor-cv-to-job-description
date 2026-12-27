@@ -56,7 +56,7 @@ function professionAt(parts: string[], i: number, all: string[]): Profession {
   if (MANAGERS.has(word)) {
     if (word === "owner") return before.includes("product") ? "product" : null;
     // "Tech Lead" writes code; "Head of Engineering" and "Manager, Software Engineering" say what they manage later.
-    if (word === "lead" && before.some((each) => /^(?:tech|technical|frontend|backend|fullstack|software|development|ai)$/.test(each))) return "engineering";
+    if (word === "lead" && before.some((each) => /^(?:tech|technical|frontend|backend|fullstack|software|development|engineering|ai)$/.test(each))) return "engineering";
     return byWords(BEFORE_MANAGER, before.slice(-1)) ?? (word === "lead" || word === "leader" ? null : byWords(BEFORE_MANAGER, all));
   }
   if (SALES.has(word)) return before.some((each) => /^(?:account|sales|development|business)$/.test(each)) ? "sales" : null;

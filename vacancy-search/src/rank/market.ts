@@ -1,6 +1,5 @@
 // The market map of a group: how many of its vacancies ask for each skill, and what the profile says about it.
-import type { CandidateSkill } from "../contract/index.ts";
-import type { AskedSkill } from "./skills.ts";
+import type { AskedSkill, OwnSkill } from "./skills.ts";
 import type { KnownSkill } from "./vocabulary.ts";
 
 export interface MarketSkill {
@@ -8,7 +7,9 @@ export interface MarketSkill {
   /** Vacancies that ask for it, each counted once. */
   vacancies: number;
   /** not_in_profile: the profile does not name it. The candidate may still have it. Null without a profile or its skills. */
-  state: CandidateSkill["state"] | "not_in_profile" | null;
+  state: OwnSkill["state"] | "not_in_profile" | null;
+  /** Only with the state implied: the skills of the profile it follows from, such as PostgreSQL for SQL. */
+  through: string[] | null;
   /** Asked for nearly everywhere, such as Git: it says little about a role. */
   is_general: boolean;
 }
@@ -23,14 +24,15 @@ export interface MarketMap {
 }
 
 /** `asked`: the skills of each vacancy that is not hidden. */
-export function marketMap(asked: AskedSkill[][], states: Map<KnownSkill, CandidateSkill["state"]>): MarketMap {
+export function marketMap(asked: AskedSkill[][], states: Map<KnownSkill, OwnSkill>): MarketMap {
   const counts = new Map<KnownSkill, number>();
   for (const skills of asked) for (const { skill } of skills) counts.set(skill, (counts.get(skill) ?? 0) + 1);
   const skills = [...counts]
     .map(([skill, vacancies]): MarketSkill => ({
       name: skill.name,
       vacancies,
-      state: states.size === 0 ? null : (states.get(skill) ?? "not_in_profile"),
+      state: states.size === 0 ? null : (states.get(skill)?.state ?? "not_in_profile"),
+      through: states.get(skill)?.through ?? null,
       is_general: skill.general,
     }))
     .sort((a, b) => b.vacancies - a.vacancies || (a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1));

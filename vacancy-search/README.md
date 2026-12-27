@@ -169,13 +169,15 @@ The same role in several cities is one found vacancy with several postings. So i
 
 ### The list of skills
 
-`src/rank/skills.json` holds the skills that code recognises. To add one, add a line with its `name` and its `other_names`. A plural with "s" is found by itself. For a name that needs care, list it again in one of these:
+`src/rank/skills.json` holds the skills that code recognises. To add one, add a line with its `name` and its `other_names`. Singular and plural with "s" are one name. For a name that needs care, list it again in one of these:
 
 - `exact`: it counts only as it is written here, for example "AI".
 - `ordinary`: it is also an ordinary word, for example "Go". It counts only where the text around it speaks of a skill.
 - `tag_only`: it counts only as a tag or as a skill of the profile, for example "agents".
 
-`general` marks a skill that nearly every vacancy names, such as Git. `not_skills` are words that look like a skill and are none, such as "Series C".
+`implies` names the broader skills that everyone with this one surely has: PostgreSQL gives SQL. Go only from narrow to broad, never to a neighbour. The ranking then counts SQL as covered, with less weight, and says that it follows from PostgreSQL. `implied_by_all` is for a skill that follows only from several others together.
+
+`general` marks a skill that nearly every vacancy names, such as Git. `not_skills` are words that look like a skill and are none, such as "Series C". A tag of a source with only `generic_words`, such as "Production Services", or about a language, is ignored.
 
 ## Storage
 

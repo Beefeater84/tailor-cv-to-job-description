@@ -1,18 +1,23 @@
 // The quick fit: how well a vacancy suits the candidate, by code alone, with the facts it rests on.
 import { locationCountries, placesIn } from "../collect/index.ts";
 import { languageKey } from "../contract/index.ts";
-import type { CandidateSkill, CandidateSummary, FitBand, FoundVacancy, Range, WorkFormat } from "../contract/index.ts";
+import type { CandidateSummary, FitBand, FoundVacancy, Range, WorkFormat } from "../contract/index.ts";
 // Not from `sources/index.ts`: only the names of languages are needed, not the sources.
 import { languageCode } from "../sources/apify/names.ts";
 import { titleMatcherFor } from "./profession.ts";
 import type { TitleMatch } from "./profession.ts";
-import type { AskedSkill, NamedIn } from "./skills.ts";
+import type { AskedSkill, NamedIn, OwnSkill } from "./skills.ts";
 import type { KnownSkill } from "./vocabulary.ts";
 
 export interface FitSkill {
   name: string;
-  /** not_in_profile: the profile does not name it. The candidate may still have it. */
-  state: CandidateSkill["state"] | "not_in_profile";
+  /**
+   * implied: it follows from a narrower skill of the profile. not_in_profile: the profile does not name it, and the
+   * candidate may still have it.
+   */
+  state: OwnSkill["state"] | "not_in_profile";
+  /** Only with the state implied: the skills of the profile it follows from, such as PostgreSQL for SQL. */
+  through: string[] | null;
   named_in: NamedIn;
   /** Asked for nearly everywhere, such as Git. When the profile does not name it, that lowers nothing. */
   is_general: boolean;
@@ -57,7 +62,9 @@ const ENOUGH_SKILLS = 3;
 const PLACE_WEIGHT: Record<NamedIn, number> = { title: 3, text: 1, tags: 0.5 };
 const GENERAL_WEIGHT = 0.3;
 const TAGS_LIMIT = 0.5;
-const STATE_WEIGHT: Record<FitSkill["state"], number> = { backed: 1, named: 0.75, not_in_profile: 0 };
+const STATE_WEIGHT = { backed: 1, named: 0.75, implied: 0.7, not_in_profile: 0 };
+/** It follows from a skill that itself is only named. */
+const IMPLIED_BY_NAMED = 0.5;
 
 /** One year less is no obstacle, and the years of the profile are rounded down. */
 const YEARS_SHORT = 2;
@@ -68,11 +75,14 @@ const PRIOR = { covered: 1, asked: 2.5 };
 const orNull = <T>(values: T[]): T[] | null => (values.length > 0 ? values : null);
 const rounded = (value: number): number => Math.round(value * 1000) / 1000;
 
-function weigh(asked: AskedSkill[], states: Map<KnownSkill, CandidateSkill["state"]>): { skills: FitSkill[]; share: number; weight: number } {
+function weigh(asked: AskedSkill[], states: Map<KnownSkill, OwnSkill>): { skills: FitSkill[]; share: number; weight: number } {
   const weighed = asked.map(({ skill, named_in }) => {
-    const state = states.get(skill) ?? "not_in_profile";
+    const own = states.get(skill);
+    const state = own?.state ?? "not_in_profile";
     return {
-      fit: { name: skill.name, state, named_in, is_general: skill.general } satisfies FitSkill,
+      fit: { name: skill.name, state, through: own?.through ?? null, named_in, is_general: skill.general } satisfies FitSkill,
+      // A general one can only help: known in any way, it counts in full.
+      value: skill.general && own ? 1 : own?.state === "implied" && !own.isBacked ? IMPLIED_BY_NAMED : STATE_WEIGHT[state],
       weight: !skill.general ? PLACE_WEIGHT[named_in] : state === "not_in_profile" ? 0 : GENERAL_WEIGHT,
     };
   });
@@ -83,7 +93,7 @@ function weigh(asked: AskedSkill[], states: Map<KnownSkill, CandidateSkill["stat
   const factor = own > 0 && tags > own * TAGS_LIMIT ? (own * TAGS_LIMIT) / tags : 1;
   for (const entry of weighed) if (entry.fit.named_in === "tags") entry.weight *= factor;
   const weight = sum(weighed);
-  const covered = weighed.reduce((total, entry) => total + entry.weight * STATE_WEIGHT[entry.fit.state], 0);
+  const covered = weighed.reduce((total, entry) => total + entry.weight * entry.value, 0);
   return { skills: weighed.sort((a, b) => b.weight - a.weight).map(({ fit }) => fit), share: weight > 0 ? covered / weight : 0, weight };
 }
 
@@ -134,7 +144,7 @@ function fitLanguage({ language }: FoundVacancy, levels: Map<string, string>, is
 }
 
 /** Reads the candidate once; the function it gives is then quick for each vacancy. `states`: the skills of the profile. */
-export function fitTo(candidate: CandidateSummary, states: Map<KnownSkill, CandidateSkill["state"]>): (vacancy: FoundVacancy, asked: AskedSkill[]) => QuickFit {
+export function fitTo(candidate: CandidateSummary, states: Map<KnownSkill, OwnSkill>): (vacancy: FoundVacancy, asked: AskedSkill[]) => QuickFit {
   const matchTitle = titleMatcherFor(candidate.target_roles);
   const places = wantedPlaces(candidate.places);
   const languages = (candidate.languages ?? []).map(({ name, level }) => ({ code: languageCode(name) ?? languageCode(name.split(/[(,/]/)[0]!), level }));

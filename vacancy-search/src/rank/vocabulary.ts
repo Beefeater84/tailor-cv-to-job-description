@@ -1,6 +1,7 @@
 // The skills code can recognise: the vocabulary of the repository, `skills.json`, and the names that the profile and the
 // tags of the sources add to it for one ranking.
 import { fold } from "../contract/index.ts";
+import { languageCode } from "../sources/apify/names.ts";
 import data from "./skills.json" with { type: "json" };
 
 interface SkillEntry {
@@ -16,6 +17,10 @@ interface SkillEntry {
   season?: boolean;
   /** Asked for nearly everywhere: it says little about the fit. */
   general?: boolean;
+  /** Broader skills that everyone with this one surely has: PostgreSQL gives SQL. Never a neighbour or a narrower one. */
+  implies?: string[];
+  /** Who has all of these has this one too. */
+  implied_by_all?: string[];
 }
 
 export interface Token {
@@ -30,25 +35,49 @@ export interface Token {
 const foldedWords = new Map<string, string>();
 
 function keyOf(raw: string): string {
-  // eslint-disable-next-line no-control-regex
-  if (/^[\x00-\x7f]*$/.test(raw)) return raw.toLowerCase();
   const known = foldedWords.get(raw);
   if (known !== undefined) return known;
-  const key = fold(raw);
+  // eslint-disable-next-line no-control-regex
+  const key = /^[\x00-\x7f]*$/.test(raw) ? raw.toLowerCase() : fold(raw);
   // The words of a language are few; a program that runs for weeks must not collect all it has ever read.
   if (foldedWords.size > 50_000) foldedWords.clear();
   foldedWords.set(raw, key);
   return key;
 }
 
+const UNKNOWN = 0;
+const IN_WORD = 1;
+const BETWEEN = 2;
+/** What each character is, found out once: a pattern for letters of all languages is slow on long texts. */
+const characters = new Uint8Array(0x10000);
+
+function isInWord(text: string, at: number): boolean {
+  if (at < 0 || at >= text.length) return false;
+  const code = text.charCodeAt(at);
+  if (characters[code] === UNKNOWN) characters[code] = /[\p{L}\p{M}\p{N}]/u.test(String.fromCharCode(code)) ? IN_WORD : BETWEEN;
+  return characters[code] === IN_WORD;
+}
+
 /** The words of a text with their places. "C++", "C#", "F#" and ".NET" are words of their own. */
 export function tokensOf(text: string): Token[] {
-  return [...text.matchAll(/(?<![\p{L}\p{N}])\.net(?![\p{L}\p{N}])|[\p{L}\p{M}\p{N}]+(?:\+\+|#(?![\p{L}\p{N}]))?/giu)].map(({ 0: raw, index }) => ({
-    raw,
-    key: keyOf(raw),
-    start: index,
-    end: index + raw.length,
-  }));
+  const tokens: Token[] = [];
+  for (let start = 0; start < text.length; ) {
+    let end = start;
+    while (isInWord(text, end)) end++;
+    // The point of ".NET", unless a word stands before it: "ASP.NET" has two words.
+    const isNet = end === start && text[start] === "." && /^\.net$/i.test(text.slice(start, start + 4)) && !isInWord(text, start + 4) && !isInWord(text, start - 1);
+    if (isNet) end += 4;
+    if (end === start) {
+      start++;
+      continue;
+    }
+    if (text[end] === "+" && text[end + 1] === "+") end += 2;
+    else if (text[end] === "#" && !isInWord(text, end + 1)) end++;
+    const raw = text.slice(start, end);
+    tokens.push({ raw, key: keyOf(raw), start, end });
+    start = end;
+  }
+  return tokens;
 }
 
 /** The same for every way to write a name. */
@@ -62,6 +91,7 @@ export interface KnownSkill {
   origin: SkillOrigin;
   general: boolean;
   season: boolean;
+  implies: KnownSkill[];
 }
 
 export interface Phrase {
@@ -72,60 +102,94 @@ export interface Phrase {
   use: "any" | "exact" | "ordinary" | "tag_only";
 }
 
+/** The names by their words: each step is one more word of a name. So a text is read once, however many names there are. */
+export interface Names {
+  next: Map<string, Names>;
+  /** The names that end here. */
+  phrases: Phrase[];
+}
+
 export interface Vocabulary {
-  /** The phrases by their first word, the longest first. */
-  phrases: Map<string, Phrase[]>;
+  /** The names of the repository, then the added ones. */
+  names: readonly [Names, Names];
   /** By the whole name, for a tag and for a skill of the profile. */
   byName: Map<string, KnownSkill>;
+  /** What each tag names, because many vacancies have the same tags. */
+  tags: Map<string, KnownSkill[]>;
 }
 
-function addPhrase({ phrases }: Vocabulary, phrase: Phrase): void {
-  const [first] = phrase.keys;
-  if (first === undefined) return;
-  const same = phrases.get(first) ?? [];
-  same.push(phrase);
-  same.sort((a, b) => b.keys.length - a.keys.length);
-  phrases.set(first, same);
+function addPhrase(names: Names, phrase: Phrase): void {
+  let at = names;
+  for (const key of phrase.keys) {
+    let next = at.next.get(key);
+    if (!next) at.next.set(key, (next = { next: new Map(), phrases: [] }));
+    at = next;
+  }
+  if (at !== names) at.phrases.push(phrase);
 }
 
-function addName(vocabulary: Vocabulary, name: string, skill: KnownSkill, use: Phrase["use"]): void {
+/** "database" and "databases". Null when the word has no other number, or it is not clear. */
+function otherNumber(word: string): string | null {
+  if (/^[a-z]{2,}[a-rt-z]$/.test(word)) return `${word}s`;
+  return /^[a-z]{2,}[a-hj-rtv-z]s$/.test(word) ? word.slice(0, -1) : null;
+}
+
+function addName(names: Names, byName: Map<string, KnownSkill>, name: string, skill: KnownSkill, use: Phrase["use"]): void {
   const tokens = tokensOf(name);
   const keys = tokens.map(({ key }) => key);
   const phrase = { keys, raw: tokens.map(({ raw }) => raw), skill, use };
-  addPhrase(vocabulary, phrase);
-  if (!vocabulary.byName.has(keys.join(" "))) vocabulary.byName.set(keys.join(" "), skill);
-  const last = keys.at(-1) ?? "";
-  // "LLMs", "vector databases"
-  if (use !== "any" || !/^[a-z]{2,}[a-rt-z]$/.test(last)) return;
-  const plural = [...keys.slice(0, -1), `${last}s`];
-  addPhrase(vocabulary, { ...phrase, keys: plural });
-  if (!vocabulary.byName.has(plural.join(" "))) vocabulary.byName.set(plural.join(" "), skill);
+  addPhrase(names, phrase);
+  if (!byName.has(keys.join(" "))) byName.set(keys.join(" "), skill);
+  const other = use === "any" ? otherNumber(keys.at(-1) ?? "") : null;
+  if (other === null) return;
+  const same = [...keys.slice(0, -1), other];
+  addPhrase(names, { ...phrase, keys: same });
+  if (!byName.has(same.join(" "))) byName.set(same.join(" "), skill);
 }
 
 export const SKILL_ENTRIES: readonly SkillEntry[] = data.skills;
 
-const GENERIC_TAGS = new Set(data.generic_tags.map(nameKey));
+const LINK_WORDS = new Set(["a", "and", "as", "for", "in", "of", "on", "or", "the", "to", "with"]);
+const GENERIC_WORDS = new Set(data.generic_words);
 
-/** Whether a tag names what every vacancy asks for, such as "Communication". */
-export const isGenericTag = (tag: string): boolean => GENERIC_TAGS.has(nameKey(tag));
+function isGenericWord(word: string): boolean {
+  return GENERIC_WORDS.has(word) || GENERIC_WORDS.has(word.replace(/s$/, "")) || GENERIC_WORDS.has(word.replace(/ies$/, "y")) || LINK_WORDS.has(word) || /^[abc][12]$/.test(word) || languageCode(word) !== null;
+}
 
-function repositoryVocabulary(): Vocabulary {
-  const vocabulary: Vocabulary = { phrases: new Map(), byName: new Map() };
+/**
+ * Whether a name says nothing about a vacancy: it has only words that go with every work, such as "Production Services",
+ * or it is about a language, such as "Polish and English Fluency".
+ */
+export const isGenericName = (name: string): boolean => tokensOf(name).every(({ key }) => isGenericWord(key));
+
+function repositoryVocabulary(): Pick<Vocabulary, "byName"> & { names: Names; byAll: { skill: KnownSkill; all: KnownSkill[] }[] } {
+  const names: Names = { next: new Map(), phrases: [] };
+  const byName = new Map<string, KnownSkill>();
+  const skills = new Map<string, KnownSkill>();
   for (const { name, other_names = [], exact = [], ordinary = [], tag_only = [], season = false, general = false } of SKILL_ENTRIES) {
-    const skill: KnownSkill = { name, origin: "vocabulary", general, season };
+    const skill: KnownSkill = { name, origin: "vocabulary", general, season, implies: [] };
+    skills.set(name, skill);
     for (const each of [name, ...other_names]) {
-      addName(vocabulary, each, skill, tag_only.includes(each) ? "tag_only" : ordinary.includes(each) ? "ordinary" : exact.includes(each) ? "exact" : "any");
+      addName(names, byName, each, skill, tag_only.includes(each) ? "tag_only" : ordinary.includes(each) ? "ordinary" : exact.includes(each) ? "exact" : "any");
     }
   }
-  for (const words of data.not_skills) addPhrase(vocabulary, { keys: nameKey(words).split(" "), raw: [], skill: null, use: "any" });
-  return vocabulary;
+  const byAll = [];
+  for (const { name, implies = [], implied_by_all } of SKILL_ENTRIES) {
+    skills.get(name)!.implies = implies.map((each) => skills.get(each)!);
+    if (implied_by_all) byAll.push({ skill: skills.get(name)!, all: implied_by_all.map((each) => skills.get(each)!) });
+  }
+  for (const words of data.not_skills) addPhrase(names, { keys: nameKey(words).split(" "), raw: [], skill: null, use: "any" });
+  return { names, byName, byAll };
 }
 
 const REPOSITORY = repositoryVocabulary();
 
-/** A copy that `addSkill` may extend. */
+/** Skills that follow from several others together. */
+export const IMPLIED_BY_ALL: readonly { skill: KnownSkill; all: KnownSkill[] }[] = REPOSITORY.byAll;
+
+/** One that `addSkill` may extend: what it adds stays out of the repository's. */
 export function newVocabulary(): Vocabulary {
-  return { phrases: new Map([...REPOSITORY.phrases].map(([first, same]) => [first, [...same]])), byName: new Map(REPOSITORY.byName) };
+  return { names: [REPOSITORY.names, { next: new Map(), phrases: [] }], byName: new Map(REPOSITORY.byName), tags: new Map() };
 }
 
 /** A longer tag is a sentence, not a name. */
@@ -141,9 +205,9 @@ export function addSkill(vocabulary: Vocabulary, text: string, origin: SkillOrig
   if (tokens.length === 0 || tokens.length > LONGEST_NAME) return null;
   const known = vocabulary.byName.get(nameKey(name));
   if (known) return known;
-  const skill: KnownSkill = { name, origin, general: isGenericTag(name), season: false };
+  const skill: KnownSkill = { name, origin, general: isGenericName(name), season: false, implies: [] };
   const isDistinctive = tokens.length > 1 || (name.length > 2 && /.[\p{Lu}\d]/u.test(name));
-  addName(vocabulary, name, skill, isDistinctive ? "any" : "ordinary");
+  addName(vocabulary.names[1], vocabulary.byName, name, skill, isDistinctive ? "any" : "ordinary");
   return skill;
 }
 
