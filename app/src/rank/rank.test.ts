@@ -7,6 +7,9 @@
 // - every refusal: quotes, references, restrictions, vacancies that are missing, twice or not given;
 // - a vacancy or a profile that changed after prepare is saved as outdated and never replaces a newer answer;
 // - a group made again, a vacancy that is gone, no profile;
+// - time alone changes nothing: a reading stays current while a job goes on;
+// - proof that proves nothing: short quotes, units that do not fit, a poor fit without a reason;
+// - two windows: open batches are skipped, end with the answer, by hand or with time, and are counted;
 // - the commands, and the size of a batch with a large profile.
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -25,7 +28,7 @@ import { getAssessment, openStore, saveFoundToGroup, setMark } from "../../../va
 import type { Store } from "../../../vacancy-search/src/storage/index.ts";
 import { foundVacancy, posting } from "../../../vacancy-search/src/testing/index.ts";
 import { main } from "./commands.ts";
-import { acceptAssessment, prepareAssessment, readCandidate } from "./index.ts";
+import { acceptAssessment, dropBatch, openReadings, prepareAssessment, readCandidate } from "./index.ts";
 import type { Wanted } from "./index.ts";
 
 const NOW = new Date("2026-12-26T10:00:00.000Z");
@@ -103,7 +106,11 @@ test("the best open vacancies are chosen, up to the total", async (t) => {
   setMark(store, GROUP, { found_vacancy_id: acorn.id, mark: "hidden", vacancy_id: null });
   let minute = 0;
   const prepare = (wanted: Partial<Wanted>) => prepareAssessment(store, root, GROUP, { ...WANTED, ...wanted }, new Date(NOW.getTime() + 60_000 * minute++));
-  const companies = async (wanted: Partial<Wanted>): Promise<string[]> => (await prepare(wanted)).vacancies.map(({ company }) => company).sort();
+  const companies = async (wanted: Partial<Wanted>): Promise<string[]> => {
+    const { dir, vacancies } = await prepare(wanted);
+    if (dir) await dropBatch(store, root, dir);
+    return vacancies.map(({ company }) => company).sort();
+  };
 
   assert.deepEqual(await companies({}), ["Birch", "Cedar", "Dune", "Elm"], "neither the hidden nor the poor one");
   assert.deepEqual(await companies({ poor: true }), ["Birch", "Cedar", "Dune", "Elm", "Fir"]);
@@ -122,7 +129,7 @@ test("the best open vacancies are chosen, up to the total", async (t) => {
   assert.equal((await acceptAssessment(store, root, second.dir!, LATER)).rest, null);
 
   const read = [...first.vacancies, ...second.vacancies].map(({ id }) => id);
-  assert.deepEqual(await prepare({ ids: read }), { dir: null, vacancies: [], characters: { candidate: 0, vacancies: 0, prompt: 0 }, poor_left_out: 0 }, "read already");
+  assert.deepEqual(await prepare({ ids: read }), { dir: null, vacancies: [], characters: { candidate: 0, vacancies: 0, prompt: 0 }, poor_left_out: 0, being_read: [] }, "read already");
   const changed = [birch, cedar, dune].find(({ id }) => id === read[0]) ?? all[4]!;
   saveFoundToGroup(store, GROUP, [{ ...changed, description: `${TEXT}\n- Travel to Porto`, last_seen_at: "2026-12-20T09:00:00.000Z" }]);
   assert.equal((await companies({})).length, 2, "the one not read, and the one that changed");
@@ -162,7 +169,7 @@ test("quotes, references and the list of vacancies are checked", async (t) => {
   assert.match((await violationsOf(t, judgement("vacancy-7"))).join("\n"), /"vacancy-1" is not answered/);
   assert.match((await violationsOf(t, judgement("vacancy-1", { covered: null }))).join("\n"), /is "good", and no requirement is covered/);
   assert.match((await violationsOf(t, judgement("vacancy-1", { reason: "x".repeat(201) }))).join("\n"), /reason: must NOT have more than 200/);
-  assert.match((await violationsOf(t, judgement("vacancy-1", { covered: [{ requirement: "Contacts", quote: "Playwright", profile_refs: ["contacts"] }] }))).join("\n"), /no unit "contacts"/);
+  assert.match((await violationsOf(t, judgement("vacancy-1", { covered: [{ requirement: "Contacts", quote: "Tests with Playwright", profile_refs: ["contacts"] }] }))).join("\n"), /no unit "contacts"/);
 });
 
 test("yes and no need the profile, and what it does not say is unknown", async (t) => {
@@ -185,11 +192,123 @@ test("yes and no need the profile, and what it does not say is unknown", async (
   for (const text of ["US citizens only", "Export control rules", "U.S. person", "EU nationality"]) await refused({ ...nationality, text, quote: "Fluent German" }, /what their nationality is/);
   await refused({ kind: "country", text: "Germany", quote: "Berlin, Germany", stops: "no", profile_refs: ["job-example-corp"] }, /only the unit "search"/);
   assert.deepEqual(await violationsOf(t, { ...restriction({ stops: "yes", profile_refs: ["languages/1"] }), fit: "poor" }), []);
-  assert.match((await violationsOf(t, judgement("vacancy-1", { covered: [{ requirement: "Right to work in Germany", quote: "a valid work permit", profile_refs: ["search"] }] }))).join("\n"), /make it a restriction/);
+  assert.match((await violationsOf(t, judgement("vacancy-1", { covered: [{ requirement: "Right to work in Germany", quote: "a valid work permit", profile_refs: ["job-example-corp"] }] }))).join("\n"), /make it a restriction/);
 });
 
-test("an answer about work with citizens is no answer about citizenship", async (t) => {
-  assert.deepEqual(await violationsOf(t, judgement("vacancy-1", { covered: [{ requirement: "Services for citizens", quote: "screens in TypeScript", profile_refs: ["prj-checkout"] }] })), []);
+test("work with cards, events or citizens is no answer about a right to work", async (t) => {
+  for (const requirement of ["Services for citizens", "Visa and Mastercard payments", "Payments with Visa", "Sponsorship of events"])
+    assert.deepEqual(await violationsOf(t, judgement("vacancy-1", { covered: [{ requirement, quote: "screens in TypeScript", profile_refs: ["prj-checkout"] }] })), [], requirement);
+  for (const requirement of ["Visa sponsorship", "A valid work visa", "Work permit"]) {
+    const [violation, ...others] = await violationsOf(t, judgement("vacancy-1", { covered: [{ requirement, quote: "screens in TypeScript", profile_refs: ["prj-checkout"] }] }));
+    assert.deepEqual(others, []);
+    assert.match(violation!, /make it a restriction with stops "unknown"\. If it is a task of the job, name the task in other words/);
+  }
+});
+
+test("a quote is whole words, and a very short one is the thing itself", async (t) => {
+  const quoted = async (requirement: string, quote: string): Promise<string> => (await violationsOf(t, judgement("vacancy-1", { missing: [{ requirement, quote }] }))).join("\n");
+  assert.match(await quoted("Kubernetes", "e"), /quote: is cut in the middle of a word/);
+  assert.match(await quoted("Tests", "reens in TypeScript"), /quote: is cut in the middle of a word/);
+  assert.match(await quoted("Kubernetes", "in"), /quote: is too short to show "Kubernetes"/);
+  assert.equal(await quoted("C++", "C\\+\\+"), "");
+  assert.equal(await quoted("A/B testing", "A/B"), "");
+  assert.equal(await quoted("Tests with a browser", "Playwright"), "");
+});
+
+test("proof that proves nothing is refused", async (t) => {
+  const one = async (change: Loose, message: RegExp | null): Promise<void> => {
+    const violations = await violationsOf(t, judgement("vacancy-1", change));
+    assert.equal(violations.length, message ? 1 : 0, violations.join("\n"));
+    if (message) assert.match(violations[0]!, message);
+  };
+  const covered = (requirement: string, ...profile_refs: string[]): Loose => ({ covered: [{ requirement, quote: "screens in TypeScript", profile_refs }] });
+  await one(covered("Kubernetes", "person"), /"person" shows no work/);
+  await one(covered("Kubernetes", "prj-checkout", "search"), /"search" shows no work/);
+  await one(covered("Kubernetes", "languages/0"), /a language shows only itself/);
+  await one(covered("Fluent English", "languages/0"), null);
+
+  const other = (text: string, stops: string, ...profile_refs: string[]): Loose => ({ fit: stops === "yes" ? "poor" : "good", restrictions: [{ kind: "other", text, quote: "You live in Germany", stops, profile_refs }] });
+  await one(other("Office 5 days a week", "yes", "skill-typescript"), /only "search" says which work formats/);
+  await one(other("Office 5 days a week", "yes", "search"), null);
+  await one(other("Remote only", "no", "search"), null);
+  await one(other("Working hours of CET", "no", "search"), null);
+  await one(other("Security clearance", "no", "languages/0"), /the profile has no place for this condition, so it is unknown/);
+  await one(other("Security clearance", "no", "search"), /the profile has no place for this condition, so it is unknown/);
+  await one(other("Contract, not employment", "yes", "search"), /the profile has no place for this condition/);
+  await one(other("A degree in computer science", "no", "education/qualifications/0"), null);
+  await one(other("A degree in computer science", "no", "job-example-corp"), /only a unit "education/);
+  await one(other("Fluent German", "yes", "search"), /is a restriction of the kind "language"/);
+
+  await one({ fit: "poor", covered: null, missing: null, restrictions: null }, /is "poor", and nothing says why/);
+  await one({ fit: "poor", missing: null, restrictions: [{ kind: "language", text: "German", quote: "Fluent German", stops: "unknown", profile_refs: null }] }, /is "poor", and nothing says why/);
+  await one({ fit: "poor", missing: null, restrictions: [{ kind: "language", text: "German", quote: "Fluent German", stops: "yes", profile_refs: ["languages/1"] }] }, null);
+});
+
+test("time alone does not make a reading outdated", async (t) => {
+  const { root, store } = place(t, fitting("Acorn"));
+  const { dir } = await prepareAssessment(store, root, GROUP, WANTED, NOW);
+  answer(dir!, judgement("vacancy-1"));
+  const muchLater = new Date("2028-12-26T10:00:00.000Z");
+  const [now, then] = [readCandidate(root, NOW)!, readCandidate(root, muchLater)!];
+  assert.notEqual(now.brief.total_years, then.brief.total_years, "a job goes on, so the years grow");
+  assert.equal((await acceptAssessment(store, root, dir!, muchLater)).saved[0]?.outdated, null);
+  assert.equal(rankGroup(store, root, GROUP, then).vacancies[0]?.outdated, null);
+  updateProfile(root, [{ op: "set", unit: "person", fields: { level: "Staff" }, origin: "candidate" }], { now: LATER });
+  assert.deepEqual(rankGroup(store, root, GROUP, readCandidate(root, muchLater)).vacancies[0]?.outdated, { vacancy: false, candidate: true });
+});
+
+test("two windows do not read the same vacancies", async (t) => {
+  const { root, store } = place(t, fitting("Acorn"), fitting("Birch"), fitting("Cedar"));
+  const at = (minutes: number): Date => new Date(NOW.getTime() + minutes * 60_000);
+  const prepare = (minutes: number, change: Partial<Wanted> = {}) => prepareAssessment(store, root, GROUP, { ...WANTED, batch: 2, ...change }, at(minutes));
+  const idsOf = ({ vacancies }: { vacancies: { id: string }[] }): string[] => vacancies.map(({ id }) => id).sort();
+  assert.deepEqual(openReadings(root, GROUP, at(0)), { ids: [], since: null });
+
+  const [first, second] = await Promise.all([prepare(0), prepare(1)]);
+  assert.equal(first.vacancies.length + second.vacancies.length, 3);
+  assert.equal(new Set([...idsOf(first), ...idsOf(second)]).size, 3);
+  assert.deepEqual(openReadings(root, GROUP, at(2)), { ids: [...idsOf(first), ...idsOf(second)].sort(), since: at(0).toISOString() });
+  const third = await prepare(2);
+  assert.deepEqual([third.dir, third.being_read.map(({ ids }) => ids.length).sort()], [null, [1, 2]]);
+  assert.ok(third.being_read.some(({ dir }) => dir === first.dir), "its own window can go on with the folder");
+  assert.deepEqual((await prepare(2, { ids: idsOf(first) })).vacancies, [], "named ones too");
+
+  // A refused answer keeps the batch, and gives it time again.
+  answer(first.dir!, judgement("vacancy-1", { covered: null }), judgement("vacancy-2"));
+  await assert.rejects(acceptAssessment(store, root, first.dir!, at(50)), StepRejectedError);
+  assert.deepEqual(openReadings(root, GROUP, at(70)).ids, idsOf(first), "the second is too old by now");
+  assert.deepEqual(idsOf(await prepare(70)), idsOf(second), "and can be read by another window");
+  answer(first.dir!, judgement("vacancy-1"), judgement("vacancy-2"));
+  await acceptAssessment(store, root, first.dir!, at(75));
+  assert.deepEqual(openReadings(root, GROUP, at(76)).ids, idsOf(second));
+
+  // The window that was too slow is still heard.
+  answer(second.dir!, judgement("vacancy-1"));
+  assert.equal((await acceptAssessment(store, root, second.dir!, at(80))).saved.length, 1);
+});
+
+test("a batch that cannot be used any more does not block", async (t) => {
+  const { root, store } = place(t, fitting("Acorn"));
+  const prepare = (minute: number) => prepareAssessment(store, root, GROUP, WANTED, new Date(NOW.getTime() + minute * 60_000));
+  const first = await prepare(0);
+  await assert.rejects(acceptAssessment(store, root, first.dir!, NOW), /has not done the step yet/);
+  assert.equal(openReadings(root, GROUP, NOW).ids.length, 1, "it is still being read");
+  answer(first.dir!, judgement("vacancy-1"));
+  writeFileSync(join(first.dir!, "vacancy-1.md"), "Other text");
+  await assert.rejects(acceptAssessment(store, root, first.dir!, NOW), /prepare it again/);
+  assert.deepEqual(openReadings(root, GROUP, NOW).ids, []);
+
+  const second = await prepare(1);
+  rmSync(second.dir!, { recursive: true });
+  const third = await prepare(2);
+  assert.equal(third.vacancies.length, 1, "its folder is gone");
+  assert.equal(await dropBatch(store, root, third.dir!), true);
+  assert.equal(await dropBatch(store, root, third.dir!), false);
+  const open = join(root, "work", `open-assessments-${GROUP}.json`);
+  assert.ok(existsSync(open));
+  writeFileSync(open, "{");
+  assert.deepEqual(openReadings(root, GROUP, NOW), { ids: [], since: null });
+  assert.equal((await prepare(3)).vacancies.length, 1);
 });
 
 test("violations of several vacancies are listed together, each with its vacancy", async (t) => {
@@ -288,6 +407,18 @@ test("the commands lead from prepare to the list", async (t) => {
   const accepted = await run("rank:accept", dir);
   assert.equal(accepted.code, 0, accepted.err);
   assert.match(accepted.out, new RegExp(`next: up to 19 more\n  npm run rank:prepare -- ${GROUP} --total 19 --batch 1 --data `));
+
+  const next = await run("rank:prepare", GROUP);
+  assert.match(next.out, /^Senior Frontend Engineer/);
+  const blocked = await run("rank:prepare", GROUP);
+  assert.match(blocked.out, /1 are being read already, since .*\n.*work.*assessment-/);
+  assert.match(blocked.out, /next: done \(the others are being read already\)/);
+  const nextDir = /rank:accept -- "([^"]+)" --data /.exec(next.out)![1]!;
+  assert.match((await run("rank:drop", nextDir)).out, /can be read again/);
+  assert.match((await run("rank:drop", nextDir)).out, /was not open/);
+  const onlyRead = await run("rank:list", GROUP, "--read");
+  assert.equal(onlyRead.out.split("\n").filter((line) => line.startsWith("[")).length, 1);
+  assert.match(onlyRead.out, /\n1 of 1 vacancies shown\nread: 1 /);
 
   const list = await run("rank:list", GROUP);
   assert.match(list.out, /^\[good, read\] Senior Frontend Engineer/);

@@ -12,12 +12,18 @@ export interface GroupCandidate extends RankingCandidate {
   brief: CandidateBrief;
 }
 
-/** Null without a profile. The hash is of the brief, all that a model is given about the candidate. */
+/**
+ * Of all that a model is given about the candidate, except the years of work: they grow with time alone, and the dates they
+ * are counted from are in the brief.
+ */
+export const briefHash = (brief: CandidateBrief): string => candidateHash({ ...brief, total_years: null });
+
+/** Null without a profile. */
 export function readCandidate(root: string, now = new Date()): GroupCandidate | null {
   const profile = readProfile(root);
   if (!profile) return null;
   const brief = candidateBrief(profile, now);
-  return { summary: candidateSummary(profile, now), brief, sha256: candidateHash(brief) };
+  return { summary: candidateSummary(profile, now), brief, sha256: briefHash(brief) };
 }
 
 /** What a person knows the units of the brief by. An achievement is named by its project. */
