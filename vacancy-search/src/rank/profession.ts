@@ -1,6 +1,7 @@
 // The profession a job title names, compared with the roles the candidate looks for. Skills alone put a recruiter for
 // Python developers next to a Python developer.
 import { titleWordsOf } from "../collect/index.ts";
+import { titleKey } from "../contract/index.ts";
 
 /** Null: the title does not say, or names a profession this file does not know. */
 type Profession = string | null;
@@ -186,8 +187,8 @@ const ANY_WORK = list(
     "administrator designer researcher scientist software it tech technology technical ai ml data remote job",
 );
 
-/** Whether a search for this title finds nearly any vacancy: "Senior Engineer", "Manager". */
+/** Whether a search for this title finds nearly any vacancy: "Senior Engineer", "Manager". A mark such as "(m/w/d)" and a place at its end say nothing about the work. */
 export function isBroadTitle(title: string): boolean {
-  const role = titleWords(title).filter((word) => !LEVELS.has(word) || word === "lead");
+  const role = titleWords(titleKey(title)).filter((word) => !LEVELS.has(word) || word === "lead");
   return role.length === 0 || (role.length === 1 && ANY_WORK.has(role[0]!));
 }

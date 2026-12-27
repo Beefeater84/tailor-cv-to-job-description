@@ -19,7 +19,7 @@ The vacancies of the group are the examples. You read them and propose filters; 
 
 1. `npm run similar:prepare -- <group-id>` writes the task. It takes the newest 5 vacancies at most, and says how many are left out. `npm run group:list` in `tailor-cv/` shows the groups. When the group has no vacancies, tell the user to add one to five on the page, and stop.
 2. Read `prompt.md`, `schema.json` and every `example-<n>.md` of the printed folder in full. Do the task from these files only, and write `result.json` there. Your model id if you know it; tokens only when you were given the real number, otherwise `null`.
-3. `npm run similar:accept -- "<work folder>"`. When it is refused, fix **every** violation and run it again. Never invent a value or a quote to make it pass: leave the filter open instead. After five refusals, stop and show the user what is wrong.
+3. `npm run similar:accept -- "<work folder>"`. When it is refused, fix **every** violation and run it again. Never invent a value or a quote to make it pass: leave the filter open instead. After five refusals, stop, show the user what is wrong, and close the folder: `npm run similar:drop -- "<work folder>"`. Do the same when the task is given up for another reason: otherwise the page waits for it for up to an hour.
 
 ## Report
 

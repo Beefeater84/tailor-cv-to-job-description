@@ -112,7 +112,7 @@ Not every source can apply every filter. `search:cost` and `search:runs` name th
 ## Paid runs
 
 - The maximum is known before the start, and Apify gets it as a hard limit. A run that does not fit into the rest of the monthly budget at Apify is not started.
-- When the last succeeded run had the same filters, was not cut by the limit and lost few records, the next one asks only for newer postings. `--full` asks for all again.
+- When the last succeeded run had the same filters, was not cut by the limit and lost few records, the next one asks only for newer postings. `--full` asks for all again. Use `--full` once for a saved search with a title such as "Full Stack Engineer" that ran before all spellings of it were searched ("Fullstack", "Full-Stack"): older postings with another spelling are missing otherwise.
 - A run that was stopped is continued without paying again: `npm run search:continue -- <run-id>`.
 - A new paid run is refused while the last one has results that were paid for and not read. It is also refused when the last start got no answer, because that run may be going on at Apify: look at the runs in the Apify console first. `--leave-unfinished` starts a new one anyway.
 - When one company fills much of the results under different titles, the run says so. Add its name to `companies_exclude` in the filters to leave it out next time.

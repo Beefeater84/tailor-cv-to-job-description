@@ -3,7 +3,7 @@ export { MOST_EXAMPLES, examplesVersion, readExamples } from "./examples.ts";
 export type { Example, ExampleFacts, GroupExamples } from "./examples.ts";
 export { similarGroup } from "./list.ts";
 export type { SimilarGroup } from "./list.ts";
-export { acceptProposal, currentProposal, openProposals, prepareProposal } from "./step.ts";
+export { acceptProposal, closeProposals, currentProposal, openProposals, prepareProposal, proposalTouchedAt } from "./step.ts";
 export type { AcceptedProposal, CurrentProposal, PreparedProposal } from "./step.ts";
 export { similarView } from "./view.ts";
 export type { ProposalView, SimilarView } from "./view.ts";

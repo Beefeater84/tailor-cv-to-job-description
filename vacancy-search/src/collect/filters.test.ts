@@ -31,6 +31,8 @@ test("titles match by whole words in any case", () => {
   for (const title of ["Senior AI ENGINEER (m/w/d)", "Front End Developer", "A.I. Engineer", "Developer, C++/Rust", "Lead AI-Engineer", "Frontend Developer"]) assert.ok(matches(title), title);
   for (const title of ["AI Engineering Lead", "AI Software Engineer", "Engineer, AI", "C Developer", "C# Developer", ""]) assert.ok(!matches(title), title);
   for (const term of ["Full Stack Engineer", "Full-Stack Engineer", "fullstack engineer"]) for (const title of ["Fullstack Engineer", "Senior Full-Stack Engineer", "Full Stack Engineer, AI"]) assert.ok(titleMatcher([term])(title), `${term} / ${title}`);
+  for (const [term, title] of [["Ops", "Dev Ops Engineer"], ["Dev", "Dev-Ops Engineer"], ["Stack Engineer", "Full Stack Engineer"], ["Back End", "Back  End Developer"], ["DevOps", "Dev\u2011Ops Lead"]] as const) assert.ok(titleMatcher([term])(title), `${term} / ${title}`);
+  for (const [term, title] of [["Back End", "Head of Sales Back, End User"], ["Backend", "Back, End User"], ["Full Stack", "Full / Stack"], ["Ops", "DevOps Engineer"]] as const) assert.ok(!titleMatcher([term])(title), `${term} / ${title}`);
   assert.ok(titleMatcher(["Software Engineer, AI"])("Software Engineer - AI Tooling"));
   assert.ok(!titleMatcher(["Software Engineer, AI"])("Software Engineer, Applied AI"));
   assert.ok(titleMatcher(["Développeur"])("developpeur web"));

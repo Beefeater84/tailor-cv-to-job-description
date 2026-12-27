@@ -1,5 +1,5 @@
 // The filters of a search that a source leaves to code.
-import { companyKey, languageKey } from "../contract/index.ts";
+import { companyKey, languageKey, words } from "../contract/index.ts";
 import type { FilterName, PostingLocation, Range, SearchFilters } from "../contract/index.ts";
 import { countriesIn } from "./countries.ts";
 import { COUNTRY_CODES } from "./country-data.ts";
@@ -17,10 +17,15 @@ function hasTerm(title: string[], term: string[]): boolean {
 
 /** Whether a title has any of the terms, by whole words, in any case and whatever stands between them. "Full Stack" is "Fullstack" too. */
 export function titleMatcher(terms: string[]): (title: string) => boolean {
-  const termWords = terms.map(titleWordsOf);
+  const termWords = terms.map((term) => {
+    const joined = titleWordsOf(term);
+    // "Back End" is not looked for in two words: they can belong to two parts of a title.
+    return { joined, isWritten: joined.length === words(term).length };
+  });
   return (title) => {
-    const titleWords = titleWordsOf(title);
-    return termWords.some((term) => hasTerm(titleWords, term));
+    // As it is written too: "Ops" and "Stack Engineer" are in "Dev Ops Engineer" and "Full Stack Engineer".
+    const [joined, written] = [titleWordsOf(title), words(title)];
+    return termWords.some(({ joined: term, isWritten }) => hasTerm(joined, term) || (isWritten && hasTerm(written, term)));
   };
 }
 

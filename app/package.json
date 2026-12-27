@@ -16,6 +16,7 @@
     "rank:drop": "node --import tsx src/steps/cli.ts rank:drop",
     "similar:prepare": "node --import tsx src/steps/cli.ts similar:prepare",
     "similar:accept": "node --import tsx src/steps/cli.ts similar:accept",
+    "similar:drop": "node --import tsx src/steps/cli.ts similar:drop",
     "similar:list": "node --import tsx src/steps/cli.ts similar:list",
     "test": "tsx --test \"src/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",

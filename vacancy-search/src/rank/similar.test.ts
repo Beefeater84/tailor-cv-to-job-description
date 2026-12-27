@@ -6,6 +6,7 @@
 // - too little text is unknown, in the vacancy and in the examples; a short example does not hide a good one;
 // - a short text and a long one; tags that no other text has;
 // - an example is not similar to itself: taken, under another address, with a part of the text; another opening of the company is;
+// - openings that only a template makes alike: kept apart by the intake, another team in the title, shared paragraphs;
 // - titles and levels in their usual writings; titles that are too broad;
 // - the examples change neither the fit nor the market map; without examples nothing is compared;
 // - the order: the band, then the final order, what is ruled out last in its band; without a profile the score;
@@ -94,12 +95,35 @@ test("an example is not similar to itself", () => {
   const page = { ...own, description: `${own.description} ${"Our benefits are many, from a bicycle to a boat on the lake near the office. ".repeat(20)}` };
   assert.equal(resultOf(again, page).same_as, "a", "the page has more text than the source");
   assert.equal(resultOf({ ...again, company: { ...again.company, name: "Acorn Harbours" } }, own).same_as, "a", "the same text under another name");
+  assert.equal(resultOf({ ...again, title: "AI Engineer, Search (m/w/d)", company: { ...again.company, name: "Birch" } }, own).same_as, "a", "published by an agency");
   const taken = rankVacancies([marked(found("Birch", { description: WEB }), "a")], null, [own]).vacancies[0]!;
   assert.deepEqual([taken.similarity, taken.same_as], [null, "a"], "the mark says it, whatever the texts are");
   assert.equal(resultOf(found("Acorn", { title: "Senior AI Engineer, Search", description: own.description }), { ...own, title: "Staff AI Engineer, Search" }).same_as, null, "another level is another opening");
   assert.equal(resultOf(found("Acorn", { title: "AI Engineer, Search" }), { ...own, description: WEB }).same_as, null, "another text");
   const generic = found("Acorn", { title: "Engineer", description: own.description });
   assert.equal(resultOf(generic, { ...own, title: "Engineer" }).same_as, "a");
+});
+
+/** Text about one team: every word with a number of its own is in no other text. */
+const about = (team: string, words: number): string => Array.from({ length: words }, (_, i) => `${team}${i}`).join(" ");
+const TEMPLATE = `${AI}\n\n${about("template", 200)}`;
+
+test("two openings that a template makes alike are two vacancies", () => {
+  const sameAs = (list: MarkedVacancy[], ...examples: ExampleVacancy[]): (string | null)[] => rankVacancies(list, null, examples).vacancies.map(({ same_as }) => same_as);
+  const opening = (id: string, title: string, team: string, own = 60): FoundVacancy => found("Acorn", { id, title, description: `${TEMPLATE}\n\n${about(team, own)}` });
+  const [payments, search] = [opening("p", "Backend Engineer", "payments"), opening("s", "Backend Engineer", "search")];
+  const example1 = example("a", { title: "Backend Engineer", company: "Acorn", description: payments.description });
+  assert.deepEqual(sameAs([marked(payments, "a"), marked(search)], example1), ["a", null], "the example has its own record");
+  assert.deepEqual(sameAs([marked({ ...payments }, "a"), marked({ ...payments, id: "p2" })], example1), ["a", null], "the intake kept them apart, whatever the texts are");
+  assert.deepEqual(sameAs([marked(search), marked(payments)], example1), [null, "a"], "without a record of its own the texts tell");
+  assert.deepEqual(sameAs([marked(search)], example1), [null], "when in doubt it is another one");
+
+  const teams = [opening("p", "Backend Engineer, Payments", "payments", 5), opening("s", "Backend Engineer, Search", "search", 5), opening("b", "Backend Engineer", "base", 5)];
+  assert.deepEqual(sameAs(teams.map((each) => marked(each)), { ...example1, title: "Backend Engineer, Payments", description: teams[0]!.description }), ["a", null, null], "another team");
+
+  // The source gives only what the company writes everywhere.
+  const cut = [found("Acorn", { id: "s", title: "Backend Engineer", description: TEMPLATE }), opening("d", "Designer", "design")];
+  assert.deepEqual(sameAs(cut.map((each) => marked(each)), example1), [null, null]);
 });
 
 test("titles and levels are read in their usual writings", () => {
@@ -112,7 +136,7 @@ test("titles and levels are read in their usual writings", () => {
   const level = (title: string, seniority: string | null, own: string): string => similarityOf({ title, seniority }, example("a", { title: own })).seniority;
   assert.deepEqual([level("Sr. AI Engineer", null, "Senior AI Engineer"), level("Lead AI Engineer", null, "Senior AI Engineer"), level("AI Engineer Intern", null, "Senior AI Engineer")], ["same", "near", "different"]);
   assert.deepEqual([level("AI Engineer", "Mid-Senior level", "Senior AI Engineer"), level("AI Engineer", "Entry level", "Senior AI Engineer"), level("AI Engineer", "Whatever", "Senior AI Engineer")], ["same", "different", "unknown"]);
-  for (const title of ["Engineer", "Senior Developer", "Manager", "Entwickler", "Lead", "AI", ""]) assert.ok(isBroadTitle(title), title);
+  for (const title of ["Engineer", "Senior Developer", "Manager", "Entwickler", "Lead", "AI", "", "Staff Engineer (m/w/d)", "Engineer m/f/x", "Consultant (all genders)", "Engineer | Remote"]) assert.ok(isBroadTitle(title), title);
   for (const title of ["AI Engineer", "Recruiter", "Softwareentwickler", "Team Lead", "Engineering Manager", "DevOps"]) assert.ok(!isBroadTitle(title), title);
 });
 

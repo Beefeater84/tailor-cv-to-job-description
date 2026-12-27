@@ -52,7 +52,7 @@ function withoutPlaces(title: string): string {
 }
 
 /** The words of a title without a mark such as "(m/w/d)" or "(all genders)", and without countries and work formats at its end. */
-function titleKey(title: string): string {
+export function titleKey(title: string): string {
   const parts = words(withoutPlaces(title));
   const kept: string[] = [];
   for (let i = 0; i < parts.length; ) {

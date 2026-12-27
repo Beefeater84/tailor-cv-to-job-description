@@ -4,6 +4,7 @@ import { titleMatcher } from "../../../vacancy-search/src/collect/index.ts";
 import { languageKey, words } from "../../../vacancy-search/src/contract/index.ts";
 import type { FilterProposal, ProposedFilters, Range, WorkFormat } from "../../../vacancy-search/src/contract/index.ts";
 import { isBroadTitle } from "../../../vacancy-search/src/rank/index.ts";
+import { employeesIn, yearsIn } from "./numbers.ts";
 import { wrongQuote } from "../steps/text.ts";
 import type { Quotable } from "../steps/text.ts";
 import { isWide, namedCountries } from "./examples.ts";
@@ -28,6 +29,7 @@ export interface GivenExample extends Quotable {
   title: string;
   places: string[];
   facts: ExampleFacts;
+  source_language: string | null;
 }
 
 const FORMAT_WORDS: [WorkFormat, RegExp][] = [
@@ -35,23 +37,13 @@ const FORMAT_WORDS: [WorkFormat, RegExp][] = [
   ["hybrid", /h[iyí]bri[dt]|\b(?:days?|tage?|d[ií]as?|jours?|times?|weeks?)\b.*\b(?:offices?|b[üu]ro|oficina|bureau|on-?site|home)\b|\b(?:offices?|b[üu]ro|oficina|bureau|on-?site)\b.*\b(?:days?|tage?|d[ií]as?|jours?|times?|weeks?)\b/i],
   ["on_site", /\bon[- ]?site\b|\bin[- ]person\b|\b(?:in|at|from) (?:the |our )?(?:\p{L}+ )?offices?\b|\boffice[- ](?:based|only|first)\b|\bvor ort\b|\bpresencial\b|\bsur site\b|\bin sede\b/iu],
 ];
-const YEARS = /\b(?:years?|yrs?|jahr(?:en?)?|a[nñ]os?|ans|ann[ée]es?|anni|anos|jaar|jaren|lat|lata)\b/i;
-const PEOPLE = /employ|\bpeople\b|\bpersons?\b|\bteam\b|\bstaff\b|colleague|mitarbeit|besch[äa]ftigt|\bpersonas\b|emplead|collabora|colabora|salari[ée]|\bmembers?\b|\bstrong\b|medewerker|pracownik|dipendent|\bheadcount\b|\bof us\b/i;
-
-const NUMBER_WORDS = "one two three four five six seven eight nine ten eleven twelve".split(" ");
-
-/** "1,000+", "10k", "3-5", "five". */
-function numbersIn(text: string): number[] {
-  const digits = [...text.matchAll(/(\d{1,3}(?:[.,' ]\d{3})+(?!\d)|\d+)(k\b)?/gi)].map(([, number = "", thousands]) => Number(number.replace(/\D/g, "")) * (thousands ? 1000 : 1));
-  return [...digits, ...words(text).flatMap((word) => (NUMBER_WORDS.includes(word) ? [NUMBER_WORDS.indexOf(word) + 1] : []))];
-}
 
 /** The values a quote names, as code reads them. For languages nothing can be read: the quote is only shown. */
 const READERS: Record<Exclude<ReadFilter, "languages">, { read(quote: string): (string | number)[]; lacks: string }> = {
   countries: { read: namedCountries, lacks: "names no country, and no city that code knows. Quote the place that does, or leave the filter open" },
   work_formats: { read: (quote) => FORMAT_WORDS.flatMap(([format, pattern]) => (pattern.test(quote) ? [format] : [])), lacks: "does not say how the work is done: quote the passage with remote, hybrid or office, or leave the filter open" },
-  company_size: { read: (quote) => (PEOPLE.test(quote) ? numbersIn(quote) : []), lacks: "names no number of employees: quote it together with its words, such as \"a team of 40 people\", or leave the filter open" },
-  years_of_experience: { read: (quote) => (YEARS.test(quote) ? numbersIn(quote) : []), lacks: 'names no number of years: quote it together with its words, such as "3+ years of experience", or leave the filter open' },
+  company_size: { read: employeesIn, lacks: "names no number of employees: quote it together with its words, such as \"a team of 40 people\", or leave the filter open" },
+  years_of_experience: { read: yearsIn, lacks: 'names no number of years: quote it together with its words, such as "3+ years of experience", or leave the filter open' },
 };
 
 /** What is known about one example. */
@@ -59,8 +51,8 @@ interface Known {
   name: string;
   countries: string[];
   work_formats: string[];
-  /** Null when neither the source nor code could tell. */
-  language: string | null;
+  /** Of the text and of the source, which can differ. Empty when neither could tell. */
+  languages: string[];
   company_size: Numbers;
   years_of_experience: Numbers;
 }
@@ -83,13 +75,13 @@ export function checkProposal({ filters, titles_not_met, read }: ProposalAnswer,
   /** The passage of each example that says that one can work from anywhere or from a large region. */
   const wideQuotes = new Map<string, string>();
   const known = new Map(
-    given.map(({ name, facts }): [string, Known] => [
+    given.map(({ name, facts, source_language }): [string, Known] => [
       name,
       {
         name,
         countries: [...(facts.countries ?? [])],
         work_formats: facts.work_format ? [facts.work_format] : [],
-        language: facts.language,
+        languages: [facts.language, source_language].filter((code) => code !== null),
         company_size: { range: facts.company_size, quoted: [] },
         years_of_experience: { range: facts.years_of_experience, quoted: [] },
       },
@@ -151,12 +143,12 @@ export function checkProposal({ filters, titles_not_met, read }: ProposalAnswer,
   if (languages) {
     const at = "/output/filters/languages/value";
     // Where code cannot tell the language of a text, a quote from it is the most there can be.
-    const isShown = all.some(({ name, language }) => language === null && read?.some((entry) => entry.filter === "languages" && entry.example === name));
+    const isShown = all.some(({ name, languages }) => languages.length === 0 && read?.some((entry) => entry.filter === "languages" && entry.example === name));
     languages.forEach((code, i) => {
-      if (!isShown && !all.some(({ language }) => language !== null && languageKey(language) === languageKey(code))) violations.push(`${at}/${i}: no example is written in "${code}". Take it out. A filter that no example answers is null`);
+      if (!isShown && !all.some((example) => example.languages.some((own) => languageKey(own) === languageKey(code)))) violations.push(`${at}/${i}: no example is written in "${code}". Take it out. A filter that no example answers is null`);
     });
-    for (const { name, language } of all) {
-      if (language !== null && !languages.some((code) => languageKey(code) === languageKey(language))) violations.push(`${at}: would drop ${name}, which is written in "${language}". Add it, or make the filter null`);
+    for (const { name, languages: own } of all) {
+      if (own.length > 0 && !languages.some((code) => own.some((each) => languageKey(code) === languageKey(each)))) violations.push(`${at}: would drop ${name}, which is written in "${own[0]}". Add it, or make the filter null`);
     }
   }
 
@@ -167,8 +159,10 @@ export function checkProposal({ filters, titles_not_met, read }: ProposalAnswer,
     const { min, max } = proposed;
     if (min === null && max === null) violations.push(`${at}: has no minimum and no maximum. Make the whole filter null instead`);
     if (min !== null && max !== null && min > max) violations.push(`${at}: the minimum ${min} is above the maximum ${max}`);
-    const numbers = [...new Set(all.flatMap((example) => endsOf(example[filter])))].sort((a, b) => a - b);
     for (const end of ["min", "max"] as const) {
+      // A filter has whole numbers only: "2.5 years" is a minimum of 2.
+      const whole = end === "min" ? Math.floor : Math.ceil;
+      const numbers = [...new Set(all.flatMap((example) => endsOf(example[filter])).map(whole))].sort((a, b) => a - b);
       const value = proposed[end];
       if (value !== null && !numbers.includes(value)) violations.push(`${at}/${end}: ${value} is no number of an example${numbers.length > 0 ? `, they have ${numbers.join(", ")}` : ""}. Use one of theirs, add an entry to \`read\` whose quote names it, or make this end null`);
     }
@@ -231,9 +225,13 @@ function checkTitles({ titles_include, titles_exclude }: ProposalAnswer["filters
   });
   const titled = given.filter(({ title }) => words(title).length > 0);
   for (const { name, title } of titled) {
-    if (!isFound(title) && !explained.has(name)) violations.push(`${at}: none of the titles is in the title of ${name}, "${title}". Add a part of it as it is written there, or say in \`titles_not_met\` why it is left out`);
+    if (isFound(title) || explained.has(name)) continue;
+    if (isBroadTitle(title)) violations.push(`${at}: the title of ${name}, "${title}", is too broad to search for. Say so in \`titles_not_met\`, and propose titles for the work that its text describes`);
+    else violations.push(`${at}: none of the titles is in the title of ${name}, "${title}". Add a part of it as it is written there, or say in \`titles_not_met\` why it is left out`);
   }
-  if (titled.length > 0 && !titled.some(({ title }) => isFound(title))) violations.push(`${at}: the search would find none of the examples. At least one title must be a part of an example's title`);
+  // Nothing can be proposed that finds "Senior Engineer" and not every other job.
+  const findable = titled.filter(({ title }) => !isBroadTitle(title));
+  if (findable.length > 0 && !titled.some(({ title }) => isFound(title))) violations.push(`${at}: the search would find none of the examples. At least one title must be a part of the title of ${findable.map(({ name }) => name).join(" or ")}`);
 
   titles_exclude.value?.forEach((term, i) => {
     const path = `/output/filters/titles_exclude/value/${i}`;

@@ -1,8 +1,8 @@
 // How similar the found vacancies are to the example vacancies of a group, by code alone, with the facts it rests on.
 // Every number that decides is in `RULES`.
-import { ALIKE, SURELY_ALIKE, isPartOf, likeness, textWords } from "../collect/index.ts";
-import type { TextWords } from "../collect/index.ts";
-import { companyKey, fold, vacancyKey, words } from "../contract/index.ts";
+import { ALIKE, SURELY_ALIKE, isPartOf, likeness, openingText, textWords } from "../collect/index.ts";
+import type { OpeningText, TextWords } from "../collect/index.ts";
+import { companyKey, fold, titleKey, words } from "../contract/index.ts";
 import type { WorkFormat } from "../contract/index.ts";
 import type { MarkedVacancy } from "../storage/index.ts";
 import { comparedTitle, titleLikeness } from "./profession.ts";
@@ -28,8 +28,10 @@ const RULES = {
   most_for_rare: 2,
   /** Texts that share this much of their skills are compared word by word, to find an example published again. */
   maybe_the_same: 0.85,
-  /** With another name of the company or the title, shorter texts are alike by chance. */
+  /** Under another name of the company, shorter texts are alike by chance. */
   enough_words: 50,
+  /** With this many words that the other text does not have, a text can be about another opening: then it counts as one. */
+  words_of_its_own: 30,
 };
 
 /** A vacancy of the group. What only a source knows is null when it was added by its address. */
@@ -185,10 +187,41 @@ export const BAND_HEIGHT: Record<SimilarityBand, number> = { little: 0, unknown:
 
 const closer = (a: Similarity, b: Similarity): number => BAND_HEIGHT[b.band] - BAND_HEIGHT[a.band] || b.score - a.score;
 
-/** Whether two texts are of one opening, as the intake of a search decides it, and also when a page gives more text than a source. */
-function isSameText(a: TextWords, b: TextWords, hasSameName: boolean): boolean {
-  if (hasSameName) return likeness(a, b) >= ALIKE || isPartOf(a, b);
-  return Math.min(a.list.length, b.list.length) >= RULES.enough_words && likeness(a, b) >= SURELY_ALIKE;
+/** A text for comparing word by word, read when it is first needed. */
+interface ReadText {
+  text: () => OpeningText;
+  /** Without the paragraphs that stand in several vacancies of the company. */
+  own: () => TextWords;
+}
+
+/** How alike the texts of one opening are; 0 when they may be of two. A wrong "same" hides the best match, so any doubt says two. */
+function sameText(a: ReadText, b: ReadText): number {
+  const [wordsA, wordsB] = [a.text().words, b.text().words];
+  const alike = likeness(wordsA, wordsB);
+  if (alike >= SURELY_ALIKE) return alike;
+  // One site gives the whole page, another only a part of it.
+  if (alike < ALIKE && !isPartOf(wordsA, wordsB)) return 0;
+  const [ownA, ownB] = [a.own(), b.own()];
+  const shorter = Math.min(ownA.list.length, ownB.list.length);
+  if (shorter === 0) return 0;
+  const own = likeness(ownA, ownB);
+  if (own < ALIKE) return isPartOf(ownA, ownB) ? Math.max(alike, own, ALIKE) : 0;
+  const common = (own * (ownA.list.length + ownB.list.length)) / 2;
+  return shorter - common < RULES.words_of_its_own ? alike : 0;
+}
+
+/** An agency publishes the text of a company as it is. */
+function sameUnderAnotherName({ words: a }: OpeningText, { words: b }: OpeningText): number {
+  if (Math.min(a.list.length, b.list.length) < RULES.enough_words) return 0;
+  const alike = likeness(a, b);
+  return alike >= SURELY_ALIKE ? alike : 0;
+}
+
+/** The paragraphs that stand in several of these texts. */
+function sharedIn(texts: OpeningText[]): Set<string> {
+  const [seen, shared] = [new Set<string>(), new Set<string>()];
+  for (const { paragraphs } of texts) for (const paragraph of new Set(paragraphs)) (seen.has(paragraph) ? shared : seen).add(paragraph);
+  return shared;
 }
 
 function once<T>(make: () => T): () => T {
@@ -208,36 +241,66 @@ export function compareWithExamples(found: MarkedVacancy[], examples: ExampleVac
   for (const asked of skills.found) for (const { skill } of asked) counts.set(skill.counted_as, (counts.get(skill.counted_as) ?? 0) + 1);
   const rarity = (skill: KnownSkill): number => 1 + Math.min(RULES.most_for_rare, Math.log((found.length + 1) / ((counts.get(skill) ?? 0) + 1)));
 
-  const known = examples.map((example, i) => ({
-    example,
-    compared: prepare(example.title, example.seniority, example.work_format, skills.examples[i]!, rarity),
-    text: once(() => textWords(example.description)),
-    company: companyKey(example.company),
-    key: vacancyKey(example.company, example.title),
-  }));
+  const sharedAt = new Map<string, Set<string>>();
+  const sharedOf = (company: string): Set<string> => {
+    const shared = sharedAt.get(company) ?? sharedIn(vacancies.filter((each) => each.company === company).map(({ text }) => text()));
+    sharedAt.set(company, shared);
+    return shared;
+  };
+  const readText = (company: string, description: string): ReadText => {
+    const text = once(() => openingText(description));
+    return { text, own: once(() => textWords(text().paragraphs.filter((paragraph) => !sharedOf(company).has(paragraph)).join("\n"))) };
+  };
+  const known = examples.map((example, i) => {
+    const company = companyKey(example.company);
+    return { example, compared: prepare(example.title, example.seniority, example.work_format, skills.examples[i]!, rarity), ...readText(company, example.description), company, title: titleKey(example.title) };
+  });
   const closestOf = (vacancy: Compared, others: typeof known): { similarity: Similarity; part: number }[] => {
     // An example with too little text says nothing about the others, unless there is no better one.
     const comparable = others.filter(({ compared }) => compared.isComparable);
     return (comparable.length > 0 ? comparable : others).map(({ example, compared }) => compare(vacancy, compared, example.id)).sort((a, b) => closer(a.similarity, b.similarity));
   };
 
+  const vacancies = found.map(({ vacancy }, i) => {
+    const company = companyKey(vacancy.company.name);
+    return {
+      compared: prepare(vacancy.title, vacancy.seniority, vacancy.work_format, skills.found[i]!, rarity),
+      ...readText(company, vacancy.description),
+      company,
+      title: once(() => titleKey(vacancy.title)),
+    };
+  });
+
+  /** The examples that are found vacancies themselves, by the place of the found one. */
+  const sameAs = new Map<number, string>();
+  for (const one of known) {
+    const { id } = one.example;
+    const own = found.flatMap(({ mark }, i) => (mark.vacancy_id === id ? [i] : []));
+    // The search kept the others apart from it, so they are other vacancies, however alike the texts are.
+    if (own.length > 0) {
+      for (const i of own) sameAs.set(i, id);
+      continue;
+    }
+    // At most one is the example, because the search kept them apart from each other.
+    const best = { i: -1, alike: 0 };
+    for (const [i, other] of vacancies.entries()) {
+      if (found[i]!.mark.vacancy_id !== null) continue;
+      const isSameCompany = other.company === one.company;
+      // Few pairs come further: reading the words of every text would take longer than all the rest.
+      if (!isSameCompany && compare(other.compared, one.compared, id).part < RULES.maybe_the_same) continue;
+      // Another team or place in the title is another opening.
+      if (other.title() !== one.title) continue;
+      const alike = isSameCompany ? sameText(one, other) : sameUnderAnotherName(one.text(), other.text());
+      if (alike > best.alike) Object.assign(best, { i, alike });
+    }
+    if (best.i >= 0) sameAs.set(best.i, id);
+  }
+
   return {
-    found: found.map(({ mark, vacancy }, i): SimilarityOfFound => {
+    found: vacancies.map(({ compared }, i): SimilarityOfFound => {
       if (known.length === 0) return { similarity: null, same_as: null };
-      if (mark.vacancy_id !== null && known.some(({ example }) => example.id === mark.vacancy_id)) return { similarity: null, same_as: mark.vacancy_id };
-      const compared = prepare(vacancy.title, vacancy.seniority, vacancy.work_format, skills.found[i]!, rarity);
-      const text = once(() => textWords(vacancy.description));
-      const company = companyKey(vacancy.company.name);
-      const key = vacancyKey(vacancy.company.name, vacancy.title);
-      const same = known.find((other) => {
-        if (other.key === key) return isSameText(text(), other.text(), true);
-        // Few pairs come further: reading the words of every text would take longer than all the rest.
-        if (titleLikeness(compared.title, other.compared.title) !== "same" || !["same", "unknown"].includes(compareLevels(compared.level, other.compared.level))) return false;
-        if (other.company !== company && compare(compared, other.compared, other.example.id).part < RULES.maybe_the_same) return false;
-        return isSameText(text(), other.text(), false);
-      });
-      if (same) return { similarity: null, same_as: same.example.id };
-      return { similarity: closestOf(compared, known)[0]!.similarity, same_as: null };
+      const same_as = sameAs.get(i) ?? null;
+      return { similarity: same_as === null ? closestOf(compared, known)[0]!.similarity : null, same_as };
     }),
     examples: known.map(({ example, compared }) => {
       const others = known.filter((other) => other.example !== example);

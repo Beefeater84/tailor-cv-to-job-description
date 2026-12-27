@@ -9,7 +9,9 @@
 // - the limit and the age of postings cannot be proposed;
 // - the proposal is outdated when a vacancy joins, leaves or changes; an outdated answer replaces no current proposal;
 // - a group without vacancies, with a broken one, and one made again; a second window;
-// - the language of a text, and numbers in quotes;
+// - titles that are all too broad; the source's language counts too;
+// - the language of a text, also of the neighbours of those that are known; numbers in quotes;
+// - an open window: its last sign of life, and closing it;
 // - the commands: prepare, accept, list; an example is not in the list.
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -27,8 +29,9 @@ import { getProposal, listRuns, openStore, saveFoundToGroup } from "../../../vac
 import type { Store } from "../../../vacancy-search/src/storage/index.ts";
 import { foundVacancy, posting } from "../../../vacancy-search/src/testing/index.ts";
 import { main } from "./commands.ts";
-import { acceptProposal, currentProposal, openProposals, prepareProposal, readExamples, similarGroup } from "./index.ts";
+import { acceptProposal, closeProposals, currentProposal, openProposals, proposalTouchedAt, prepareProposal, readExamples, similarGroup } from "./index.ts";
 import { isWide } from "./examples.ts";
+import { employeesIn, yearsIn } from "./numbers.ts";
 import { languageOf } from "./language.ts";
 
 const NOW = new Date("2026-12-26T10:00:00.000Z");
@@ -252,6 +255,69 @@ test("a title that is too broad alone is proposed combined, and its example name
   assert.match((await violationsOf(here, answerOf({ titles_include: because(["Software Engineer, AI", "Full Stack Engineer", "Fullstack Engineer"]) }))).join(), /"Fullstack Engineer" finds nothing that "Full Stack Engineer" does not find already/);
 });
 
+test("a group with nothing but broad titles can get a proposal", async (t) => {
+  const here = place(t);
+  here.add("Acorn", { title: "Staff Engineer (m/w/d)" });
+  here.add("Birch", { title: "Consultant" });
+  const titles = { titles_include: because(["RAG Engineer", "LLM Engineer"]) };
+  const notMet = (...names: string[]): Loose => ({ titles_not_met: names.map((example) => ({ example, reason: "Alone it finds every job." })) });
+  assert.deepEqual(await violationsOf(here, answerOf(titles, notMet("example-1", "example-2"))), []);
+  assert.deepEqual(await violationsOf(here, answerOf(titles, notMet("example-1"))), ['filters/titles_include/value: the title of example-2, "Consultant", is too broad to search for. Say so in `titles_not_met`, and propose titles for the work that its text describes']);
+  assert.match((await violationsOf(here, answerOf({ titles_include: because(["Staff Engineer (m/w/d)"]) }, notMet("example-2"))))[0]!, /finds nearly every vacancy/);
+  here.add("Cedar", { title: "ML Engineer" });
+  assert.match((await violationsOf(here, answerOf(titles, notMet("example-1", "example-2", "example-3")))).join("\n"), /^filters\/titles_include\/value: the search would find none of the examples\. At least one title must be a part of the title of example-3$/);
+});
+
+const CZECH = "Hledáme zkušeného vývojáře, který se připojí k našemu týmu v Praze. Budeš pracovat na systémech, které používají přístavy po celé Evropě. Nabízíme práci z domova nebo v kanceláři a pět týdnů dovolené. Je pro nás důležité, aby se u nás lidé cítili dobře, a proto se staráme o to, co je pro ně nejlepší.";
+
+test("the language of the source counts where code cannot tell better", async (t) => {
+  const languageFor = async (language: string | null, description: string, proposed: string): Promise<[string | null, string[]]> => {
+    const here = place(t);
+    addKnown(here, { language, description });
+    const { facts } = readExamples(here.store, here.root, here.group).examples[0]!;
+    return [facts.language, await violationsOf(here, answerOf({ titles_include: because(["ML Engineer"]), languages: because([proposed]) }))];
+  };
+  assert.deepEqual(await languageFor("cs", CZECH, "cs"), ["cs", []]);
+  assert.deepEqual(await languageFor("hu", TEXT, "hu"), ["hu", []], "a language that code does not know");
+  assert.deepEqual(await languageFor("de", TEXT, "en"), ["en", []], "code tells better");
+  assert.deepEqual((await languageFor("de", TEXT, "de"))[1], [], "the source may be right");
+  assert.match((await languageFor("de", TEXT, "fr"))[1].join(), /no example is written in "fr"/);
+});
+
+test("the window that is open: its last sign of life, and closing it", async (t) => {
+  const here = place(t);
+  const { store, root, group } = here;
+  here.add("Acorn");
+  assert.equal(proposalTouchedAt(root, group, NOW), null);
+  const { dir } = await prepareProposal(store, root, group, NOW);
+  assert.equal(proposalTouchedAt(root, group, NOW), NOW.toISOString());
+  const soon = new Date(NOW.getTime() + 20 * 60_000);
+  answer(dir, answerOf({ countries: because(["DE"]) }));
+  await assert.rejects(acceptProposal(store, root, dir, soon), StepRejectedError);
+  assert.deepEqual([proposalTouchedAt(root, group, soon), openProposals(root, group, soon).since], [soon.toISOString(), NOW.toISOString()]);
+  assert.deepEqual([closeProposals(store, root, group), closeProposals(store, root, group)], [1, 0]);
+  assert.deepEqual([openProposals(root, group, soon).ids, proposalTouchedAt(root, group, soon)], [[], null]);
+  answer(dir, answerOf());
+  assert.equal((await acceptProposal(store, root, dir, soon)).is_saved, true, "its answer is still taken");
+});
+
+test("only numbers that count years or employees are read", () => {
+  const check = (read: (quote: string) => number[], cases: [string, number[]][]): void => cases.forEach(([quote, expected]) => assert.deepEqual(read(quote), expected, quote));
+  check(yearsIn, [
+    ["at least 2.5 years of experience", [2.5]], ["1,5 Jahre Erfahrung", [1.5]], ["24/7 support for 10 years", [10]], ["3-5 years", [3, 5]], ["3 – 5 yrs", [3, 5]], ["5+ years", [5]], ["at least five years", [5]],
+    ["five (5) years", [5]], ["5 (five) years", [5]], ["5 or more years", [5]], ["between 3 and 5 years", [3, 5]], ["one or two years", [1, 2]], ["years of experience: 5+", [5]], ["years: 3-5", [3, 5]],
+    ["mindestens 3 Jahre", [3]], ["5-jährige Berufserfahrung", [5]], ["de 3 à 5 ans d'expérience", [3, 5]], ["más de 3 años", [3]], ["entre 3 e 5 anos", [3, 5]], ["almeno 3 anni", [3]], ["drie tot 5 jaar", [3, 5]], ["min. 3 lata", [3]],
+    ["fünf Jahre", [5]], ["five years developing applications with TypeScript", [5]],
+    ["a team of 40 people for many years", []], ["Since 2015 we have grown for years", []], ["in 2015, years ago", []], ["10 years: 40 people", [10]], ["5 days a week for years", []],
+  ]);
+  check(employeesIn, [
+    ["founded in 2015, we are a team of 40 people", [40]], ["in 2015 our team", []], ["a team of 1,200 people", [1200]], ["1,200+ employees", [1200]], ["~400 team members", [400]], ["201–500 employees", [201, 500]], ["10k employees", [10000]],
+    ["a team of forty", []], ["a team of 40", [40]], ["a 40-person company", [40]], ["200 highly skilled colleagues", [200]], ["Employees: 51-200", [51, 200]], ["Company size 51-200", [51, 200]], ["there are twelve of us", [12]], ["40 strong", [40]],
+    ["rund 1.200 Mitarbeitende", [1200]], ["1 200 collaborateurs", [1200]], ["más de 300 empleados", [300]], ["300 colaboradores", [300]], ["300 dipendenti", [300]], ["300 medewerkers", [300]], ["300 pracowników", [300]],
+    ["a team with 5 years of experience", []], ["24/7 support by our team", []], ["our team works 40 hours", []], ["10 countries and many employees", []], ["Since 2015 people trust us", []], ["a team of 10 years of history", []],
+  ]);
+});
+
 test("a region is no country, and the language of an unknown text needs a quote", async (t) => {
   const here = place(t);
   const europe = "Работа в команде. Remote in Europe. Ние строим системи за пристанища.";
@@ -309,11 +375,32 @@ test("groups that give nothing to read", async (t) => {
   assert.equal(getProposal(store, group), null);
 });
 
+/** The same kind of text in languages that share many words. */
+const NEIGHBOURS: Record<string, string> = {
+  sk: "Hľadáme skúseného vývojára, ktorý sa pripojí k nášmu tímu v Bratislave. Budeš pracovať na systémoch, ktoré používajú prístavy po celej Európe. Ponúkame prácu z domu alebo v kancelárii a päť týždňov dovolenky. Je pre nás dôležité, aby sa u nás ľudia cítili dobre.",
+  hr: "Tražimo iskusnog programera koji će se pridružiti našem timu u Zagrebu. Radit ćeš na sustavima koje koriste luke u cijeloj Europi. Nudimo rad od kuće ili u uredu i pet tjedana odmora. Za nas je važno da se ljudi kod nas osjećaju dobro i da su zadovoljni.",
+  sl: "Iščemo izkušenega razvijalca, ki se bo pridružil naši ekipi v Ljubljani. Delal boš na sistemih, ki jih uporabljajo pristanišča po vsej Evropi. Ponujamo delo od doma ali v pisarni in pet tednov dopusta. Za nas je pomembno, da se ljudje pri nas počutijo dobro.",
+  pl: "Szukamy doświadczonego programisty, który dołączy do naszego zespołu w Gdańsku. Będziesz pracować nad systemami, z których korzystają porty w całej Europie. Oferujemy pracę z domu lub w biurze oraz pięć tygodni urlopu. Jest dla nas ważne, żeby ludzie czuli się u nas dobrze.",
+  da: "Vi søger en erfaren udvikler til vores team i København. Du kommer til at arbejde på systemer, som bruges af havne i hele Europa. Vi tilbyder arbejde hjemmefra eller på kontoret og fem ugers ferie. Det er vigtigt for os, at du har det godt, og at vi lærer af hinanden.",
+  no: "Vi søker en erfaren utvikler til teamet vårt i Oslo. Du kommer til å jobbe på systemer som brukes av havner i hele Europa. Vi tilbyr arbeid hjemmefra eller på kontoret og fem ukers ferie. Det er viktig for oss at du har det bra, og at vi lærer av hverandre.",
+  sv: "Vi söker en erfaren utvecklare till vårt team i Göteborg. Du kommer att arbeta med system som används av hamnar i hela Europa. Vi erbjuder arbete hemifrån eller på kontoret och fem veckors semester. Det är viktigt för oss att du mår bra och att vi lär av varandra.",
+  it: "Cerchiamo uno sviluppatore esperto per il nostro team di Genova. Lavorerai sui sistemi che sono usati dai porti di tutta Europa. Offriamo lavoro da casa o in ufficio e cinque settimane di ferie. Per noi è importante che le persone stiano bene e che imparino con gli altri.",
+  fr: "Nous cherchons un développeur expérimenté pour notre équipe de Marseille. Vous travaillerez sur des systèmes utilisés par les ports de toute l'Europe. Nous offrons le télétravail et cinq semaines de congés. Il est important pour nous que vous soyez bien dans votre équipe.",
+  nl: "Wij zoeken een ervaren ontwikkelaar voor ons team in Rotterdam. Je werkt aan systemen die door havens in heel Europa worden gebruikt. Wij bieden werk vanuit huis of op kantoor en vijf weken vakantie. Het is voor ons belangrijk dat je het naar je zin hebt en van elkaar leert.",
+  ro: "Căutăm un programator cu experiență pentru echipa noastră din Constanța. Vei lucra la sisteme care sunt folosite de porturi din toată Europa. Oferim lucru de acasă sau de la birou și cinci săptămâni de concediu. Este important pentru noi ca oamenii să se simtă bine.",
+  ca: "Busquem una persona amb experiència per al nostre equip de Barcelona. Treballaràs amb els sistemes que fan servir els ports de tot Europa. Oferim feina des de casa o a l'oficina i cinc setmanes de vacances. Per a nosaltres és important que les persones estiguin bé amb els altres.",
+};
+
 test("the language of a text", () => {
   assert.equal(languageOf(TEXT), "en");
   assert.equal(languageOf("Wir suchen eine Person für unser Team in Berlin. Du arbeitest mit Python und baust die Systeme, die wir für unsere Kunden betreiben. Das ist ein Job mit viel Freiheit."), "de");
   assert.equal(languageOf("Buscamos una persona para el equipo de Madrid. Vas a trabajar con Python y con los sistemas que usan las empresas del puerto. La oferta es para un contrato fijo en la oficina."), "es");
   assert.equal(languageOf("Procuramos uma pessoa para a equipa do Porto. Vais trabalhar com Python e com os sistemas que as empresas do porto usam. Não é preciso viver em Portugal, mas é uma vantagem."), "pt");
+  assert.equal(languageOf(CZECH), "cs");
+  for (const [code, text] of Object.entries(NEIGHBOURS)) {
+    const seen = languageOf(text);
+    assert.ok(seen === code || (seen === null && !["fr", "it", "nl", "pl", "cs", "sk", "sv"].includes(code)), `${code} is read as ${seen}`);
+  }
   assert.equal(languageOf("Join us."), null);
   assert.equal(languageOf("Python SQL Docker ".repeat(20)), null);
 });
@@ -342,6 +429,11 @@ test("the commands", async (t) => {
   const accepted = await run("similar:accept", dir);
   assert.equal(accepted.code, 0, accepted.err);
   assert.match(accepted.out, /^AI work with Python\.\ntitles_include: "Engineer AI", "2J Engineer"\. Your examples say so\.\n[^]*countries: left open\. It stays open\.\n[^]*No filters are saved and no search is started$/);
+
+  const given = /similar:accept -- "([^"]+)" --data /.exec((await run("similar:prepare", group)).out)![1]!;
+  assert.match((await run("similar:drop", given)).out, /^It is closed/);
+  assert.match((await run("similar:drop", given)).out, /was not open/);
+  assert.equal((await run("similar:drop", "work/x")).code, 2);
 
   const list = await run("similar:list", group);
   assert.equal(list.code, 0, list.err);

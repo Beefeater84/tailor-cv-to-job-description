@@ -7,7 +7,7 @@ import type { ExampleVacancy } from "../../../vacancy-search/src/rank/index.ts";
 import { listMarks, openGroup } from "../../../vacancy-search/src/run/index.ts";
 import { getFoundVacancy } from "../../../vacancy-search/src/storage/index.ts";
 import type { Store } from "../../../vacancy-search/src/storage/index.ts";
-import { languageOf } from "./language.ts";
+import { betterLanguage } from "./language.ts";
 
 /** Filters are proposed from the newest ones only. */
 export const MOST_EXAMPLES = 5;
@@ -25,6 +25,8 @@ export interface ExampleFacts {
 export interface Example extends ExampleVacancy {
   places: string[];
   facts: ExampleFacts;
+  /** As the source says it. `facts` has the one that code reads in the text when the two differ. */
+  source_language: string | null;
 }
 
 export interface GroupExamples {
@@ -75,9 +77,9 @@ function readExample(root: string, id: string, found: FoundVacancy | null): Exam
       work_format: found?.work_format ?? null,
       company_size: found?.company.size ?? null,
       years_of_experience: found?.years_of_experience ?? null,
-      // The text counts when the source says something else.
-      language: languageOf(description) ?? found?.language ?? null,
+      language: betterLanguage(description, found?.language ?? null),
     },
+    source_language: found?.language ?? null,
   };
 }
 

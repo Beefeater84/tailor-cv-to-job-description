@@ -78,6 +78,11 @@ export function openWork(root: string, kind: StepKind, groupId: string, now = ne
   return { ids: [...new Set(open.flatMap(({ ids }) => ids))].sort(), since: open.map(({ since }) => since).sort()[0] ?? null };
 }
 
+/** The last sign of life of the windows that work on this step for a group; null when none is open. */
+export function touchedAt(root: string, kind: StepKind, groupId: string, now: Date): string | null {
+  return (readAll(root, kind, groupId)?.batches ?? []).filter((batch) => isOpen(root, batch, now)).map(({ touched_at }) => touched_at).sort().at(-1) ?? null;
+}
+
 /**
  * Makes a work folder for the vacancies that `choose` picks, and keeps them for it. `choose` gets the batches that are open
  * and must not pick theirs; no other window chooses at the same time. Null when it picks none.
@@ -120,6 +125,18 @@ export function dropBatch(store: Store, root: string, dir: string): boolean {
     });
   }
   return dropped;
+}
+
+/** Gives back all batches of a group in this step. Says how many there were, also those that are too old. */
+export function closeWork(store: Store, root: string, kind: StepKind, groupId: string): number {
+  let closed = 0;
+  if (existsSync(pathOf(root, kind, groupId))) {
+    change(store, root, kind, groupId, (batches) => {
+      closed = batches.length;
+      return [];
+    });
+  }
+  return closed;
 }
 
 /** The group a work folder was prepared for. */

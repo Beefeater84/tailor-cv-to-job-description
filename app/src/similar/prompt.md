@@ -15,7 +15,7 @@ A vacancy is found when its title contains one of `titles_include` as whole word
 - Add the usual other names of the same daily work, also in the language of the examples: "ML Engineer" and "Machine Learning Engineer".
 - For each title ask: would most vacancies found by it be like the examples? "Engineer" finds everything. A core can be too broad too: "Full-Stack Engineer" for a job that is about AI finds mostly jobs without AI. Then propose it only together with what makes the job special ("AI Full Stack Engineer", "Full Stack Engineer, AI"). The example is then not found by its own title: name it in `titles_not_met` with this reason.
 - At most 8, the closest first. No title that contains another one of the list: the shorter one finds it already.
-- An example whose work is of another kind than the rest can be left out in the same way. At least one example must be found. When the examples are of two kinds, give titles for both, and say so in `summary`.
+- An example whose work is of another kind than the rest can be left out in the same way. At least one example must be found, unless all their titles are too broad ("Senior Engineer", "Consultant"): then take titles for the work that the texts describe, and name every example in `titles_not_met`. When the examples are of two kinds, give titles for both, and say so in `summary`.
 
 `titles_exclude`: words that clearly make a found title another job, such as "Intern" when all examples ask for years of experience, or "Sales" for "AI Engineer". Usually `null` or one to three. Never a word from the title of an example.
 
@@ -29,7 +29,7 @@ When you do set one, each value must come from an example, and each filter must 
 - `work_formats`, `company_size`, `years_of_experience`: set only when more than half of the examples say it, and those that do not say it are not likely to be outside. A well-known large company that gives no size is likely outside "201 to 500".
 - `work_formats`: all that the examples have.
 - `company_size`: employees of the whole company, from the lowest to the highest number of the examples.
-- `years_of_experience`: the years asked for as a whole, not for one skill. Take the lowest minimum, and `null` as the maximum unless every example names one. Use the numbers as they stand.
+- `years_of_experience`: the years asked for as a whole, not for one skill among others: "3+ years with Python" beside "5+ years of experience" does not count. When a text has only one number and it is for the work itself, it counts as the whole, also with the technologies named: "five years developing applications with TypeScript, React and Node.js" is 5. Take the lowest minimum, and `null` as the maximum unless every example names one. Use the numbers as they stand; "2.5 years" is a minimum of 2.
 - `languages`: what the texts are written in, not what the person has to speak.
 
 **When the facts and the text of an example disagree, the text counts.** Add its quote to `read`: it takes the place of the fact.

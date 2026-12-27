@@ -8,7 +8,7 @@ import type { FilterProposal, Range } from "../../../vacancy-search/src/contract
 import { openGroup } from "../../../vacancy-search/src/run/index.ts";
 import { getProposal, saveProposal } from "../../../vacancy-search/src/storage/index.ts";
 import type { Store } from "../../../vacancy-search/src/storage/index.ts";
-import { acceptOpen, dropBatch, openBatch, openWork } from "../steps/open.ts";
+import { acceptOpen, closeWork, dropBatch, openBatch, openWork, touchedAt } from "../steps/open.ts";
 import type { GroupMeta } from "../steps/open.ts";
 import { line, textOf, vacancyFile } from "../steps/text.ts";
 import { checkProposal } from "./check.ts";
@@ -18,7 +18,7 @@ import type { Example, ExampleFacts } from "./examples.ts";
 
 interface Meta extends GroupMeta {
   /** `name` is the file without ".md". `places` can be quoted like the title and the text. */
-  examples: { name: string; id: string; sha256: string; title: string; places: string[]; facts: ExampleFacts }[];
+  examples: { name: string; id: string; sha256: string; title: string; places: string[]; facts: ExampleFacts; source_language: string | null }[];
 }
 
 interface Answer {
@@ -68,11 +68,11 @@ const OUTPUT_SCHEMA = {
 
 const STEP: AgentStep<Meta, ProposalAnswer, Answer> = {
   name: "filter-proposal",
-  version: "1.1.0",
+  version: "1.2.0",
   instructions: readFileSync(new URL("./prompt.md", import.meta.url), "utf8").replace(/\r\n/g, "\n"),
   outputSchema: OUTPUT_SCHEMA,
   verify(output, { meta, inputs, agent }) {
-    const given = meta.examples.map(({ name, title, places, facts }) => ({ name, title, places, facts, quotable: [title, ...places, textOf(inputs[`${name}.md`]!)] }));
+    const given = meta.examples.map(({ name, title, places, facts, source_language }) => ({ name, title, places, facts, source_language, quotable: [title, ...places, textOf(inputs[`${name}.md`]!)] }));
     const violations = checkProposal(output, given);
     if (violations.length > 0) throw new StepRejectedError(violations);
     return { meta, output, agent };
@@ -124,7 +124,7 @@ export async function prepareProposal(store: Store, root: string, groupId: strin
   const meta: Meta = {
     group_id: groupId,
     group_created_at: group.createdAt,
-    examples: files.map(({ name, example }) => ({ name, id: example.id, sha256: exampleHash(example), title: line(example.title), places: example.places, facts: example.facts })),
+    examples: files.map(({ name, example }) => ({ name, id: example.id, sha256: exampleHash(example), title: line(example.title), places: example.places, facts: example.facts, source_language: example.source_language })),
   };
   let given: string[] = [];
   const dir = openBatch(store, root, "proposal", groupId, now, (open) => {
@@ -204,3 +204,9 @@ export async function acceptProposal(store: Store, root: string, dir: string, no
 
 /** Which examples are being read for a proposal now, and since when; for a page. */
 export const openProposals = (root: string, groupId: string, now = new Date()): { ids: string[]; since: string | null } => openWork(root, "proposal", groupId, now);
+
+/** When the window that proposes filters for a group showed its last sign of life: it prepared the step, or an answer was refused. Null when none is open. */
+export const proposalTouchedAt = (root: string, groupId: string, now = new Date()): string | null => touchedAt(root, "proposal", groupId, now);
+
+/** The user says that the window is closed: nothing is being read for a proposal any more. An answer that comes all the same is still taken. Gives how many were open. */
+export const closeProposals = (store: Store, root: string, groupId: string): number => closeWork(store, root, "proposal", groupId);

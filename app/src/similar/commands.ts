@@ -1,4 +1,4 @@
-// The commands of the look-alike search: `similar:prepare`, `similar:accept`, `similar:list`.
+// The commands of the look-alike search: `similar:prepare`, `similar:accept`, `similar:drop`, `similar:list`.
 import { join } from "node:path";
 import { bandOf } from "../../../vacancy-search/src/rank/index.ts";
 import type { ComparedExample, RankedGroupVacancy, Similarity, SimilarityBand } from "../../../vacancy-search/src/rank/index.ts";
@@ -6,6 +6,7 @@ import { getFoundVacancy } from "../../../vacancy-search/src/storage/index.ts";
 import type { Store } from "../../../vacancy-search/src/storage/index.ts";
 import { runCommands, tokensOf, workFolder } from "../steps/command-line.ts";
 import type { Command, Output } from "../steps/command-line.ts";
+import { dropBatch } from "../steps/open.ts";
 import { MOST_EXAMPLES, acceptProposal, prepareProposal, similarGroup } from "./index.ts";
 
 const LIST = 20;
@@ -89,6 +90,15 @@ const COMMANDS: Record<string, Command> = {
       for (const { vacancy_id, reason } of proposal.titles_not_met ?? []) out(`not found by the titles: ${vacancy_id}. ${reason}`);
       if (!is_saved) out("not stored: the vacancies of the group have changed since, and a newer proposal is there");
       else out(`The proposal is on the page of the group. No filters are saved and no search is started${is_outdated ? ". It is outdated already: the vacancies of the group changed while it was made" : ""}`);
+    },
+  },
+  "similar:drop": {
+    usage: "<work-folder>",
+    summary: "close a work folder whose task will not be done to its end, so that the page does not wait for it",
+    count: [1, 1],
+    options: [],
+    run({ root, store, args: [dir = ""], out }) {
+      out(dropBatch(store, root, workFolder(dir)) ? "It is closed. No proposal was stored from it" : "This work folder was not open");
     },
   },
 };
