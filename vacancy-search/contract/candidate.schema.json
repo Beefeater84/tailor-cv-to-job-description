@@ -1,0 +1,187 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/Beefeater84/tailor-cv-to-job-description/vacancy-search/contract/candidate.schema.json",
+  "title": "Candidate summary contract",
+  "type": "object",
+  "description": "What the ranking knows about the candidate, made from the profile by the CV writer. Every key is present; null means the profile has no value, which never means that the candidate lacks it. It has no name and no contacts.",
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "description": "Contract version, \"<major>.<minor>\". A consumer checks the major version only."
+    },
+    "target_roles": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/definitions/text"
+      },
+      "description": "Job titles the candidate looks for."
+    },
+    "skills": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/skill"
+      },
+      "description": "Skills of the profile, each name once."
+    },
+    "languages": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/language"
+      },
+      "description": "Languages of the profile with their levels, each name once."
+    },
+    "places": {
+      "$ref": "#/definitions/places",
+      "description": "Where the candidate lives and wants to work, in the words of the profile. The ranking finds the countries in them; a text without a known place is unclear, not a refusal."
+    },
+    "work_formats": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "on_site",
+          "hybrid",
+          "remote"
+        ]
+      },
+      "description": "Work formats the candidate wants."
+    },
+    "years_of_experience": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "description": "Whole years in all jobs together."
+    }
+  },
+  "required": [
+    "schema_version",
+    "target_roles",
+    "skills",
+    "languages",
+    "places",
+    "work_formats",
+    "years_of_experience"
+  ],
+  "additionalProperties": false,
+  "definitions": {
+    "text": {
+      "type": "string",
+      "pattern": "\\S",
+      "description": "Plain text, not empty and not only spaces."
+    },
+    "skill": {
+      "type": "object",
+      "description": "One skill.",
+      "properties": {
+        "name": {
+          "$ref": "#/definitions/text",
+          "description": "The name in the profile."
+        },
+        "state": {
+          "enum": [
+            "backed",
+            "named"
+          ],
+          "description": "backed: a job or a project shows it, or the candidate confirmed it. named: the profile only names it."
+        }
+      },
+      "required": [
+        "name",
+        "state"
+      ],
+      "additionalProperties": false
+    },
+    "language": {
+      "type": "object",
+      "description": "One language.",
+      "properties": {
+        "name": {
+          "$ref": "#/definitions/text",
+          "description": "English name of the language."
+        },
+        "level": {
+          "enum": [
+            "A1",
+            "A2",
+            "B1",
+            "B2",
+            "C1",
+            "C2",
+            "native"
+          ],
+          "description": "CEFR level, or native."
+        }
+      },
+      "required": [
+        "name",
+        "level"
+      ],
+      "additionalProperties": false
+    },
+    "places": {
+      "type": "object",
+      "description": "Free texts about places.",
+      "properties": {
+        "apply": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/definitions/text"
+          },
+          "description": "Places the candidate applies to."
+        },
+        "current": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/text"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Where the candidate lives."
+        },
+        "relocation": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/text"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the candidate says about relocation."
+        }
+      },
+      "required": [
+        "apply",
+        "current",
+        "relocation"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

@@ -7,6 +7,8 @@ export { toVacancyContract } from "./vacancy.ts";
 export type { VacancyContract } from "./vacancy.ts";
 export {
   SEARCH_SCHEMAS,
+  validateAssessment,
+  validateCandidate,
   validateFilters,
   validateFoundMark,
   validateFoundVacancy,

@@ -8,12 +8,15 @@ import type { FilterName, RunCounts, SearchFilters } from "../../vacancy-search/
 import { getFilters, listMarks, openGroup, priceBasis, saveFilters, sourceObstacle, usd, viewOf } from "../../vacancy-search/src/run/index.ts";
 import type { Group, PlannedSource, RunView, SourceObstacle } from "../../vacancy-search/src/run/index.ts";
 import { listSources } from "../../vacancy-search/src/sources/index.ts";
-import { listRunWork } from "../../vacancy-search/src/storage/index.ts";
+import { listRunWork, rankingState } from "../../vacancy-search/src/storage/index.ts";
 import type { Store } from "../../vacancy-search/src/storage/index.ts";
 import { foundDetails, foundEntries, markFound, takeFound } from "./found.ts";
 import type { Mark } from "./found.ts";
 import { groupChange, ids } from "./groups.ts";
 import { HttpError, asset, sendJson } from "./http.ts";
+import { candidateState, openReadings } from "./rank/index.ts";
+import type { ReadingState, Readings } from "./readings.ts";
+import type { Rankings } from "./rankings.ts";
 import type { Call, Route } from "./router.ts";
 import type { SearchProgram } from "./search-program.ts";
 import type { SearchStart, SearchStarts } from "./search-starts.ts";
@@ -24,6 +27,8 @@ export interface SearchOptions {
   store: () => Store;
   program: SearchProgram;
   starts: SearchStarts;
+  rankings: Rankings;
+  readings: Readings;
 }
 
 export interface RunEntry extends Pick<RunView, "status" | "can_continue" | "is_start_uncertain" | "since" | "warnings"> {
@@ -50,8 +55,12 @@ export interface SearchView {
   /** The newest first. */
   runs: RunEntry[];
   starts: SearchStart[];
-  /** `version` changes when the found list may have changed, so that the page asks for it only then. */
-  found: Record<Mark, number> & { version: string };
+  /**
+   * `version` changes when the found list may have changed, so that the page asks for it only then. `ranking_version` does
+   * the same for its ranking, which also depends on the profile and on what the model has read.
+   */
+  found: Record<Mark, number> & { version: string; ranking_version: string };
+  reading: ReadingState;
 }
 
 export interface CostEntry {
@@ -88,14 +97,22 @@ function runEntry({ run, status, can_continue, is_start_uncertain, since, warnin
   return { id, source, status, can_continue, is_start_uncertain, since, warnings, created_at, started_at, finished_at, counts, max_cost_usd, cost_usd, error, not_applied: filter_use.not_applied };
 }
 
-function searchView({ root, store: open, starts }: SearchOptions, group: Group): SearchView {
+const digest = (value: unknown): string => createHash("sha1").update(JSON.stringify(value)).digest("hex");
+
+/** Taking a vacancy changes nothing here; hiding one changes the counts of the market map. What is being read now is not offered to be read. */
+function rankingVersion({ root, store }: SearchOptions, { id, createdAt }: Group, marks = listMarks(store(), root, id)): string {
+  return digest([createdAt, marks.map(({ found_vacancy_id, mark }) => [found_vacancy_id, mark === "hidden"]), rankingState(store(), id), candidateState(root), openReadings(root, id).ids]);
+}
+
+function searchView(options: SearchOptions, group: Group): SearchView {
+  const { root, store: open, starts } = options;
   const store = open();
   const groupId = group.id;
   const views = runViews(store, groupId);
   const marks = listMarks(store, root, groupId);
   const count = (wanted: Mark): number => marks.filter(({ mark }) => mark === wanted).length;
   // Found vacancies change only through their marks and through runs.
-  const state = JSON.stringify([marks, views.map(({ run }) => [run.id, run.state, run.counts])]);
+  const version = digest([marks, views.map(({ run }) => [run.id, run.state, run.counts])]);
   const filters = getFilters(store, root, groupId);
   const runs = views.map(({ run }) => run);
   return {
@@ -103,7 +120,8 @@ function searchView({ root, store: open, starts }: SearchOptions, group: Group):
     sources: SOURCES.map(({ name, is_paid }) => ({ name, is_paid, obstacle: sourceObstacle(views, name), basis: filters && priceBasis(filters, runs, name) })),
     runs: views.map(runEntry),
     starts: starts.list(group),
-    found: { new: count("new"), hidden: count("hidden"), taken: count("taken"), version: createHash("sha1").update(state).digest("hex") },
+    found: { new: count("new"), hidden: count("hidden"), taken: count("taken"), version, ranking_version: rankingVersion(options, group, marks) },
+    reading: options.readings.state(groupId),
   };
 }
 
@@ -188,11 +206,26 @@ export function searchRoutes(options: SearchOptions): Route[] {
   const change = (action: string, run: (group: Group, body: Call["body"]) => unknown): Route => groupChange(action, (id, body) => run(checkGroup(options, id), body));
 
   return [
-    ...(["search-panel.js", "search-view.js", "name-picker.js", "found-list.js", "found-view.js"] as const).map((name) => asset(`/assets/${name}`, name)),
+    ...(["search-panel.js", "search-view.js", "name-picker.js", "found-list.js", "found-view.js", "rank-panel.js", "rank-view.js"] as const).map((name) => asset(`/assets/${name}`, name)),
     { method: "GET", path: "/api/countries", handle: (response) => sendJson(response, 200, countries) },
     read("search", (group) => searchView(options, group)),
     read("found", ({ id }, _, query) => foundEntries(store(), root, id, markFrom(query.get("mark")))),
     read("found/:found", ({ id }, found) => foundDetails(store(), root, id, found)),
+    {
+      method: "GET",
+      path: "/api/groups/:id/ranking",
+      async handle(response, { params: { id = "" } }) {
+        const { rankings } = options;
+        const asked = rankings.get(id, rankingVersion(options, checkGroup(options, id)));
+        const version = rankings.versionOf(id);
+        try {
+          sendJson(response, 200, { version, ...(await asked).view });
+        } catch (error) {
+          throw error instanceof HttpError ? new HttpError(error.code, error.message, { version }) : error;
+        }
+      },
+    },
+    change("ranking/retry", ({ id }) => options.rankings.retry(id)),
     change("filters", ({ id }, body) => {
       try {
         return { filters: saveFilters(store(), root, id, body) };

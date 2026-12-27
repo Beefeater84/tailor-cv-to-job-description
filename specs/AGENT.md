@@ -37,6 +37,7 @@ Add a row for each module or doc area when it appears (writer, PDF creator, CV r
 | Checking or scoring a tailored CV, `report.json`, the humanizer | `decisions/43-validator-checks-and-score.md`, `decisions/59-validator-steps-and-report.md`, `tailor-cv/contract/writer.md` ("Report") |
 | `tailor-cv/`, its sources in `tailor-cv/sources/` or the CV and cover letter writing rules | `tailor-cv/README.md`, `tailor-cv/sources/README.md` |
 | `vacancy-search/`, search filters, found vacancies, search runs, the found list of a group | `vacancy-search/README.md`, `vacancy-search/contract/README.md`, `decisions/75-vacancy-search-storage-and-contracts.md` |
+| The ranking of found vacancies, the list of skills, the market map, or their reading by the connected agent (`vacancy-search/src/rank/`, `app/src/rank/`, the skill `rank-vacancies`) | `decisions/78-ranking-and-market-map.md`, `vacancy-search/README.md` ("The list of skills", "How strongly a skill is asked for"), `vacancy-search/contract/README.md` |
 | Job sources, what a search costs, duplicates, or starting and continuing runs (`vacancy-search/src/{collect,sources,run,commands}/`) | `vacancy-search/README.md`, `decisions/76-collection-sources-cost-and-duplicates.md` |
 | `data/search.sqlite` or its tables (`vacancy-search/src/storage/`) | `vacancy-search/README.md` ("Storage"), `decisions/75-vacancy-search-storage-and-contracts.md` |
 | The stack, language, runtime or module layout | `decisions/6-typescript-node-stack.md` |

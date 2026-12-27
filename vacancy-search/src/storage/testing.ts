@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { foundVacancyId } from "../contract/index.ts";
-import type { FoundVacancy, GroupSearch, Posting, SearchRun } from "../contract/index.ts";
+import type { Assessment, FoundVacancy, GroupSearch, Posting, SearchRun } from "../contract/index.ts";
 import { openStore } from "./index.ts";
 import type { Store } from "./index.ts";
 
@@ -14,6 +14,7 @@ interface TestContext {
 export function example(name: "found-vacancy"): FoundVacancy;
 export function example(name: "run"): SearchRun;
 export function example(name: "group-search"): GroupSearch;
+export function example(name: "assessment"): Assessment;
 export function example(name: string): unknown {
   return JSON.parse(readFileSync(new URL(`../../contract/examples/${name}.example.json`, import.meta.url), "utf8"));
 }

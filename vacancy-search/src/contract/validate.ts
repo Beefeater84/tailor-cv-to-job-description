@@ -1,6 +1,8 @@
 // Validators of the contracts. Each checks the schema first and, only when it passes, what a schema cannot say.
 // Each throws ContractError listing every violation of the failed step.
 import type { SchemaObject } from "ajv";
+import assessmentSchema from "../../contract/assessment.schema.json" with { type: "json" };
+import candidateSchema from "../../contract/candidate.schema.json" with { type: "json" };
 import filtersSchema from "../../contract/filters.schema.json" with { type: "json" };
 import foundVacancySchema from "../../contract/found-vacancy.schema.json" with { type: "json" };
 import groupSearchSchema from "../../contract/group-search.schema.json" with { type: "json" };
@@ -8,7 +10,7 @@ import runSchema from "../../contract/run.schema.json" with { type: "json" };
 import { ContractError } from "./error.ts";
 import { compileSchema } from "./schema.ts";
 import { siteOf } from "./site.ts";
-import type { FilterName, FoundMark, FoundVacancy, GroupSearch, Range, SearchFilters, SearchRun } from "./types.ts";
+import type { Assessment, CandidateSummary, FilterName, FoundMark, FoundVacancy, GroupSearch, Range, SearchFilters, SearchRun } from "./types.ts";
 
 /** The JSON Schemas, as stored in `contract/`. */
 export const SEARCH_SCHEMAS = {
@@ -16,6 +18,8 @@ export const SEARCH_SCHEMAS = {
   foundVacancy: foundVacancySchema,
   run: runSchema,
   groupSearch: groupSearchSchema,
+  candidate: candidateSchema,
+  assessment: assessmentSchema,
 };
 
 function validator<T>(name: string, schema: SchemaObject, referenced: SchemaObject[], rules: (value: T) => string[]): (value: unknown) => T {
@@ -173,3 +177,16 @@ export const validateGroupSearch = validator<GroupSearch>("Group search", groupS
     ...found.flatMap((mark, i) => checkMark(mark, `/found/${i}`)),
   ];
 });
+
+/** Checks the summary of the candidate, which another module makes. */
+export const validateCandidate = validator<CandidateSummary>("Candidate summary", candidateSchema, [], ({ skills, languages }) => [
+  ...duplicates((skills ?? []).map(({ name }) => name), (i) => `/skills/${i}/name`),
+  ...duplicates((languages ?? []).map(({ name }) => name), (i) => `/languages/${i}/name`),
+]);
+
+/** Checks the assessment of a found vacancy. Whether its quotes and references are right only its step can say. */
+export const validateAssessment = validator<Assessment>("Assessment", assessmentSchema, [], ({ restrictions }) =>
+  (restrictions ?? []).flatMap(({ stops, profile_refs }, i) =>
+    (stops === "unknown") === (profile_refs === null) ? [] : [`/restrictions/${i}/profile_refs: must ${stops === "unknown" ? "be null" : "name what in the profile says so"} when stops is "${stops}"`],
+  ),
+);

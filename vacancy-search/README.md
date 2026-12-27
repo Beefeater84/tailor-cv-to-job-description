@@ -164,13 +164,39 @@ The same role in several cities is one found vacancy with several postings. So i
 | `src/sources/` | The sources |
 | `src/run/` | Starting, following and continuing runs |
 | `src/commands/`, `src/cli.ts` | The commands |
+| `src/rank/` | The ranking of found vacancies by code, the market map, and the list of skills it knows |
 | `src/storage/` | The SQLite database |
+
+### The list of skills
+
+`src/rank/skills.json` holds the skills that code recognises. To add one, add a line with its `name` and its `other_names`. Singular and plural with "s" are one name. For a name that needs care, list it again in one of these:
+
+- `exact`: it counts only as it is written here, for example "AI".
+- `ordinary`: it is also an ordinary word, for example "Go". It counts only where the text around it speaks of a skill.
+- `tag_only`: it counts only as a tag or as a skill of the profile, for example "agents".
+
+`implies` names the broader skills that everyone with this one surely has: PostgreSQL gives SQL. Go only from narrow to broad, never to a neighbour. The ranking then counts SQL as covered, with less weight, and says that it follows from PostgreSQL. `implied_by_all` is for a skill that follows only from several others together.
+
+`general` marks a skill that nearly every vacancy names, such as Git. `not_skills` are words that look like a skill and are none, such as "Series C". A tag of a source with only `generic_words`, such as "Production Services", or about a language, is ignored.
+
+### How strongly a skill is asked for
+
+`src/rank/strength.ts` reads it from the text by simple signs, and what is not sure is only `mentioned`:
+
+- `must_have`: years, "strong", "proficient" or "required" next to the skill, or a heading such as "Must have". One that the profile lacks keeps the fit at `possible` at most. When at least two are missing, and more than the profile has, the fit falls one step more.
+- `required`: it stands in a list of requirements without such a sign. It weighs a little more and holds nothing back.
+- `nice_to_have`: a heading such as "Nice to have", "ideally" or "is a plus". It weighs half.
+- `alternative`: the profile lacks it, but has another one of a choice: "Python or TypeScript", "one of", "at least one", "either", "Java/Kotlin". "Python/FastAPI" is no choice, because one is part of the other.
+
+Names directly after a sign such as "backed by", "customers include" or "CEO of" are companies, not skills. A tag stays.
+
+A text can be hostile or broken: every new pattern has to pass the test with texts of 200,000 characters.
 
 ## Storage
 
 Search data is in `data/search.sqlite`, at the root of the repository. `data/` is personal data and is not committed. Set `TAILOR_CV_DATA` to use another folder.
 
-- The database keeps group sources with their filters, search runs, found vacancies and marks.
+- The database keeps group sources with their filters, search runs, found vacancies, marks and the assessments of a model.
 - The profile, the vacancies, the groups and the CVs stay files in `data/`. What is in a group is said only by its `group.json`: the mark `taken` counts only while the vacancy is there.
 - The data belongs to one group, known by its id and the `created_at` of its `group.json`. When a group is deleted and another one gets its id, the data of the first one is removed at the next use. Its runs stay without a group.
 - Only `src/storage/` uses SQL. Other code calls the functions of `src/storage/index.ts`.
@@ -181,7 +207,7 @@ Search data is in `data/search.sqlite`, at the root of the repository. `data/` i
 
 SQLite comes from `node:sqlite`, which is built into Node 24 and still experimental there.
 
-Why it is made this way: [storage and contracts](../specs/decisions/75-vacancy-search-storage-and-contracts.md); [sources, cost and duplicates](../specs/decisions/76-collection-sources-cost-and-duplicates.md).
+Why it is made this way: [storage and contracts](../specs/decisions/75-vacancy-search-storage-and-contracts.md); [sources, cost and duplicates](../specs/decisions/76-collection-sources-cost-and-duplicates.md); [ranking and market map](../specs/decisions/78-ranking-and-market-map.md).
 
 ## Checks
 

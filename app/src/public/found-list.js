@@ -1,11 +1,15 @@
 // The found list of a group: rows to take or to hide, with the text on request. A poll never moves the rows somebody
-// works with: new vacancies wait behind a button then.
+// works with: new vacancies and a new order wait behind a button then.
 import { byId, el, externalLink, keepFocus, reconcile, setText } from "./dom.js";
 import { act, ask, busy, chosen, field, keyed, messageOf, say } from "./groups-dom.js";
 import { chooseFound, factsOf, textBlocks, yearsText } from "./found-view.js";
+import { drawMarket, drawReading, fitBox, fitLine } from "./rank-panel.js";
+import { failureWords, isSameFor } from "./rank-view.js";
 import { counted, isGoing, languageName, sourceLabel } from "./search-view.js";
 
 /** @import { FoundDetails, FoundEntry, Mark, Taken } from "../found.ts" */
+/** @import { RankedView, RankingView } from "../rank/index.ts" */
+/** @import { ReadingState } from "../readings.ts" */
 /** @import { SearchView } from "../search.ts" */
 
 const PATH = `/api/groups/${chosen}`;
@@ -18,6 +22,26 @@ let version = "";
 let question = 0;
 /** Vacancies that have been shown once: only others can surprise the user. @type {Set<string>} */
 const seen = new Set();
+/** The ranking the rows show, and the newest one. They differ while somebody works in the list. @type {RankingView | null} */
+let ranking = null;
+/** @type {RankingView | null} */
+let latest = null;
+/** The vacancies of `ranking`, and their places. @type {Map<string, RankedView>} */
+let ranked = new Map();
+/** @type {Map<string, number>} */
+let places = new Map();
+let rankingVersion = "";
+let isRanking = false;
+/** It failed or takes long: new vacancies come into the list without a place. */
+let hasNoRanking = false;
+/** @type {ReadingState} */
+let reading = { started: null, now: 0 };
+/** The first ranking takes so long that the list is shown without it. */
+const PATIENCE_MS = 5000;
+/** The server stops a ranking before that. */
+const RANKING_MS = 90_000;
+/** The order the user wants. Without a profile the list is by date all the same. @type {"fit" | "date" | "company"} */
+let sort = "fit";
 /** @type {Mark} */
 let mark = "new";
 let shown = PAGE;
@@ -120,7 +144,7 @@ function drawText(row, id) {
   box.hidden = !isOpen;
   const details = texts.get(id);
   if (!isOpen) box.replaceChildren();
-  else if (details) box.replaceChildren(...detailsPart(details));
+  else if (details) box.replaceChildren(...[fitBox(ranked.get(id)), ...detailsPart(details)].filter((part) => part !== null));
   else box.replaceChildren(el("p", "note", "Loading…"));
 }
 
@@ -137,14 +161,15 @@ function createRow({ id }) {
 
 /** @param {HTMLElement} row @param {FoundEntry} entry */
 function updateRow(row, entry) {
-  const state = JSON.stringify(entry);
+  const fit = ranked.get(entry.id);
+  const state = JSON.stringify([entry, fit]);
   if (row.dataset.state === state) return;
   row.dataset.state = state;
   const [main, actions] = /** @type {HTMLElement[]} */ ([...row.children]);
   const facts = factsOf(entry, new Date());
   const link = externalLink(entry.title, entry.url);
   link.classList.add("found-title");
-  main?.replaceChildren(link, el("p", "note", el("span", "company", entry.company), ...facts.map((fact) => ` · ${fact}`)));
+  main?.replaceChildren(link, el("p", "note", el("span", "company", entry.company), ...facts.map((fact) => ` · ${fact}`)), ...[fitLine(fit)].filter((line) => line !== null));
   main?.querySelector("p")?.setAttribute("title", entry.places.join("; "));
   const read = /** @type {HTMLElement} */ (row.querySelector(".read"));
   read.setAttribute("aria-label", `Read the text: ${nameOf(entry)}`);
@@ -158,13 +183,30 @@ function updateRow(row, entry) {
     return button;
   });
   actions?.replaceChildren(read, ...buttons);
+  if (open.has(entry.id)) drawText(row, entry.id);
 }
 
+/** Vacancies come with their place in the order: until it is known, they are not offered. */
+const newestIds = () => new Set(latest?.vacancies.map(({ id }) => id));
+
 /** The new vacancies that wait for the button. */
-const waiting = () => entries.filter((entry) => entry.mark === "new" && !seen.has(entry.id));
+function waiting() {
+  const known = newestIds();
+  return entries.filter((entry) => entry.mark === "new" && !seen.has(entry.id) && (hasNoRanking || known.has(entry.id)));
+}
+
+/** The pointer or the focus is in the list. */
+const isTouched = () => list.contains(document.activeElement) || list.matches(":hover");
+
+/** Makes a change above the list. The rows somebody has under the pointer or the focus stay where they are on the screen. @param {() => void} change */
+function holdPlace(change) {
+  const before = isTouched() ? list.getBoundingClientRect().top : null;
+  change();
+  if (before !== null) window.scrollBy({ top: list.getBoundingClientRect().top - before, behavior: "instant" });
+}
 
 /** Somebody reads or chooses in the list: a row that comes in above would move the buttons away under the pointer. */
-const isInUse = () => mark === "new" && list.childElementCount > 0 && (list.contains(document.activeElement) || list.matches(":hover") || [...list.children].some((row) => open.has(/** @type {HTMLElement} */ (row).dataset.key ?? "")));
+const isInUse = () => list.childElementCount > 0 && (isTouched() || [...list.children].some((row) => open.has(/** @type {HTMLElement} */ (row).dataset.key ?? "")));
 
 function draw() {
   const focused = /** @type {HTMLElement | null} */ (document.activeElement);
@@ -173,7 +215,10 @@ function draw() {
 
   const query = field("found-query").value;
   const known = entries.filter((entry) => entry.mark !== "new" || seen.has(entry.id));
-  const chosenEntries = chooseFound(known, { mark, query, sort: field("found-sort").value === "company" ? "company" : "date" });
+  const isRanked = ranking?.profile === "ready";
+  const chosenEntries = chooseFound(known, { mark, query, sort: sort === "fit" && !isRanked ? "date" : sort, places });
+  /** @type {HTMLOptionElement} */ (byId("found-by-fit")).disabled = !isRanked;
+  field("found-sort").value = sort === "fit" && !isRanked ? "date" : sort;
   const rows = chosenEntries.slice(0, shown);
   keepFocus(() => reconcile(list, rows, ({ id }) => id, createRow, updateRow));
 
@@ -181,18 +226,18 @@ function draw() {
     tab.setAttribute("aria-pressed", String(tab.dataset.mark === mark));
     setText(/** @type {HTMLElement} */ (tab.querySelector("span")), entries.filter((entry) => entry.mark === tab.dataset.mark).length.toLocaleString("en"));
   }
-  const more = waiting().length;
-  // While somebody works in the list, the button neither comes nor goes: that would move the rows.
-  const isWanted = mark === "new" && (more > 0 || (isSearching && list.childElementCount > 0));
+  const more = mark === "new" ? waiting().length : 0;
+  const hasNewOrder = latest !== ranking;
+  const isWanted = more > 0 || hasNewOrder || (mark === "new" && isSearching && list.childElementCount > 0);
   const pending = byId("found-pending");
-  if (isWanted || pending.hidden || !isInUse()) pending.hidden = !isWanted;
-  pending.classList.toggle("empty", more === 0);
-  setText(byId("found-pending"), `Show ${counted(more, "more found vacancy", "more found vacancies")}`);
+  holdPlace(() => void (pending.hidden = !isWanted));
+  pending.classList.toggle("empty", more === 0 && !hasNewOrder);
+  setText(pending, `Show ${[more > 0 ? counted(more, "more found vacancy", "more found vacancies") : "", hasNewOrder ? "the new results and order" : ""].filter(Boolean).join(" and ")}`);
   byId("found-tools").hidden = entries.length === 0;
   byId("found-more").hidden = rows.length === chosenEntries.length;
   setText(byId("found-shown"), `${rows.length.toLocaleString("en")} of ${chosenEntries.length.toLocaleString("en")} shown`);
   const empty = {
-    new: entries.length === 0 ? (isSearching ? "The first ones come here soon." : "The search has found nothing yet.") : "No new ones. Search again on another day, or change the filters.",
+    new: isFirstRanking() ? "Comparing the found vacancies with your profile…" : entries.length === 0 ? (isSearching ? "The first ones come here soon." : "The search has found nothing yet.") : "No new ones. Search again on another day, or change the filters.",
     taken: "You have not taken any yet.",
     hidden: "You have not hidden any.",
   };
@@ -206,18 +251,81 @@ function draw() {
   (same ?? byId("found-title")).focus({ preventScroll: true });
 }
 
-/** Takes the waiting vacancies into the list. */
+/** The first ranking is on its way, and the list waits for its order. */
+const isFirstRanking = () => entries.length > 0 && !latest && !hasNoRanking;
+
+/** Takes the waiting vacancies and the newest order into the list. */
 function letIn() {
-  for (const { id } of entries) seen.add(id);
+  const known = newestIds();
+  for (const { id } of entries) if (hasNoRanking || known.has(id)) seen.add(id);
+  useLatest();
+}
+
+function useLatest() {
+  ranking = latest;
+  ranked = new Map(ranking?.vacancies.map((entry) => [entry.id, entry]));
+  places = new Map(ranking?.vacancies.map(({ id }, place) => [id, place]));
+  drawMarket(ranking?.market ?? null);
+}
+
+/** Shows what is known now, where nobody works in the list. */
+function settle() {
+  if (!isInUse()) letIn();
+  else if (latest && isSameFor(ranking, latest, seen)) useLatest();
+  holdPlace(() => drawReading(latest, reading));
+  draw();
+}
+
+/** @param {string} text */
+function sayFailure(text) {
+  holdPlace(() => {
+    say(text, "ranking-error");
+    byId("ranking-problem").hidden = text === "";
+  });
+}
+
+/** Asks for the ranking of this version. It takes a moment, so nothing waits for it. @param {string} version */
+async function followRanking(version) {
+  if (isRanking || version === rankingVersion) return;
+  isRanking = true;
+  const slow = setTimeout(() => {
+    if (latest) return;
+    hasNoRanking = true;
+    say("The vacancies are still being compared with your profile. The list is by date meanwhile.", "ranking-slow");
+    settle();
+  }, PATIENCE_MS);
+  try {
+    /** @type {RankingView & { version: string }} */
+    const answer = await ask(`${PATH}/ranking`, undefined, RANKING_MS);
+    latest = answer;
+    rankingVersion = answer.version;
+    hasNoRanking = false;
+    sayFailure("");
+  } catch (error) {
+    const { code, details } = /** @type {{ code?: number, details?: { version?: string } }} */ (error);
+    // No answer at all: asked again with the next poll. A ranking that failed waits for another version or for the user.
+    if (code !== undefined) {
+      rankingVersion = details?.version ?? version;
+      hasNoRanking = true;
+      sayFailure(failureWords(latest?.profile === "ready"));
+    }
+  }
+  clearTimeout(slow);
+  say("", "ranking-slow");
+  isRanking = false;
+  settle();
 }
 
 /** Asks for the list when it may have changed. @param {SearchView | null} search null when the search cannot be read */
 export async function showFound(search) {
   if (!search) return;
   const { found, runs } = search;
+  reading = search.reading;
   byId("found-section").hidden = runs.length === 0 && found.new + found.hidden + found.taken === 0;
   const wasSearching = isSearching;
   isSearching = runs.some(isGoing);
+  void followRanking(found.ranking_version);
+  holdPlace(() => drawReading(latest, reading));
   if (found.version === version) return void (wasSearching !== isSearching && draw());
   const own = ++question;
   try {
@@ -252,7 +360,11 @@ for (const tab of tabs) {
   });
 }
 byId("found-query").addEventListener("input", restart);
-byId("found-sort").addEventListener("change", restart);
+byId("found-sort").addEventListener("change", () => {
+  sort = /** @type {typeof sort} */ (field("found-sort").value);
+  letIn();
+  restart();
+});
 byId("found-next").addEventListener("click", () => {
   shown += PAGE;
   draw();
@@ -262,6 +374,14 @@ byId("found-pending").addEventListener("click", () => {
   letIn();
   draw();
   byId("found-title").focus({ preventScroll: true });
+});
+byId("ranking-retry").addEventListener("click", ({ currentTarget }) => {
+  void busy([/** @type {HTMLButtonElement} */ (currentTarget)], async () => {
+    await ask(`${PATH}/ranking/retry`, {});
+    rankingVersion = "";
+    sayFailure("");
+    byId("found-title").focus({ preventScroll: true });
+  });
 });
 byId("undo-button").addEventListener("click", () => {
   const last = undo;

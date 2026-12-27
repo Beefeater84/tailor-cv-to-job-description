@@ -136,3 +136,49 @@ export interface GroupSearch {
   sources: GroupSource[] | null;
   found: FoundMark[] | null;
 }
+
+/** What the ranking knows about the candidate. `null`: the profile does not say, which is not a "no". */
+export interface CandidateSummary {
+  schema_version: typeof SEARCH_VERSION;
+  target_roles: string[] | null;
+  skills: CandidateSkill[] | null;
+  languages: { name: string; level: "A1" | "A2" | "B1" | "B2" | "C1" | "C2" | "native" }[] | null;
+  /** Free texts of the profile. */
+  places: { apply: string[] | null; current: string | null; relocation: string | null };
+  work_formats: WorkFormat[] | null;
+  years_of_experience: number | null;
+}
+
+export interface CandidateSkill {
+  name: string;
+  /** backed: work or a decision of the candidate stands behind it. named: the profile only names it. */
+  state: "backed" | "named";
+}
+
+export type FitBand = "good" | "possible" | "poor";
+
+/** What a model said about a found vacancy of a group. */
+export interface Assessment {
+  schema_version: typeof SEARCH_VERSION;
+  found_vacancy_id: string;
+  fit: FitBand;
+  reason: string;
+  covered: { requirement: string; quote: string; profile_refs: string[] }[] | null;
+  missing: { requirement: string; quote: string }[] | null;
+  restrictions: AssessedRestriction[] | null;
+  vacancy_sha256: string;
+  candidate_sha256: string;
+  assessed_at: string;
+  model: string | null;
+  input_tokens: number | null;
+  output_tokens: number | null;
+}
+
+export interface AssessedRestriction {
+  kind: "country" | "right_to_work" | "language" | "relocation" | "other";
+  text: string;
+  quote: string;
+  stops: "yes" | "no" | "unknown";
+  /** What in the profile says so; null exactly when `stops` is unknown. */
+  profile_refs: string[] | null;
+}

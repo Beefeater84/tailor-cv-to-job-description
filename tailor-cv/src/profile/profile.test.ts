@@ -6,12 +6,16 @@
 // - a source CV read again: the answers win, what no longer fits is named, nothing is lost silently;
 // - a corrected number that stands in another unit too is named;
 // - computed facts: years, gaps, the order of the jobs;
+// - the summary for the ranking: backed and named skills, the texts of the places, no contacts and no name, null for what is missing;
+// - the brief for a model: every reference is a unit, long texts are cut, no contacts, no name;
+//   jobs and projects have their dates and the skills they show, and what the profile does not say is null;
 // - the questions for missing facts come from the blocks of profile-data.md and from the match, once.
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { cvRead } from "../commands/cv-read.ts";
+import { profileUnits } from "../contract/index.ts";
 import type { CandidateProfile, GroupMatch, GroupRequirements } from "../contract/index.ts";
 import {
   answersIn,
@@ -30,6 +34,7 @@ import { GROUP, emptyRoot, exampleRoot, violationsOf } from "../storage/testing.
 import { candidateAnswers, changeProfile, oldNumbersLeft, replayChanges } from "./changes.ts";
 import type { ProfileChange } from "./changes.ts";
 import { computeFacts } from "./computed.ts";
+import { briefRefs, candidateBrief, candidateSummary } from "./index.ts";
 import { missingFacts } from "./missing.ts";
 
 const NOW = new Date("2026-12-01T10:00:00.000Z");
@@ -385,4 +390,57 @@ test("missing facts are found by block and by the match, and not again once aske
   const record = { ...question, decision: "skipped" as const, answer: null, date: "2026-11-01" } as Parameters<typeof missingFacts>[1]["asked"][number];
   assert.ok(!find({}, [record]).some(({ requirement_id }) => requirement_id === gap.requirement_id));
   assert.ok(candidateAnswers(profile).length > 0);
+});
+
+test("the summary for the ranking says what the profile says and nothing personal", () => {
+  const profile = JSON.parse(readFileSync(new URL("../../contract/examples/profile.example.json", import.meta.url), "utf8")) as CandidateProfile;
+  assert.deepEqual(candidateSummary(profile, NOW), {
+    schema_version: "1.0",
+    target_roles: ["Senior Frontend Engineer", "Frontend Tech Lead"],
+    skills: ["TypeScript", "Playwright", "A/B testing", "GraphQL"].map((name) => ({ name, state: "backed" })),
+    languages: [{ name: "English", level: "C1" }, { name: "German", level: "A2" }],
+    places: { apply: ["Germany", "Netherlands"], current: "Lisbon, Portugal", relocation: "Ready to move to Berlin or Amsterdam in 2027." },
+    work_formats: ["hybrid", "remote"],
+    years_of_experience: computeFacts(profile, { now: NOW, gapMonths: 0 }).total_years,
+  });
+
+  const { search } = profile;
+  const [typescript] = profile.skills!;
+  const unbacked = { ...profile, decisions: null, skills: [...profile.skills!, { ...typescript!, id: "skill-typescript-2", evidence: null }] };
+  assert.deepEqual(candidateSummary(unbacked, NOW).skills?.map(({ state }) => state), ["backed", "backed", "backed", "named"], "one entry for a name, with the better state");
+  assert.deepEqual(candidateSummary({ ...profile, search: { ...search, apply_locations: null } }, NOW).places.apply, ["EU"]);
+  const empty = candidateSummary(
+    { ...profile, skills: null, languages: null, jobs: null, search: { ...search, target_roles: null, apply_locations: null, relocation: null, region: null, work_formats: null, current_city: null } },
+    NOW,
+  );
+  assert.deepEqual(empty, {
+    schema_version: "1.0", target_roles: null, skills: null, languages: null, places: { apply: null, current: null, relocation: null }, work_formats: null, years_of_experience: null,
+  });
+});
+
+test("the brief for a model is short, names units and nothing personal", () => {
+  const profile = JSON.parse(readFileSync(new URL("../../contract/examples/profile.example.json", import.meta.url), "utf8")) as CandidateProfile;
+  const brief = candidateBrief(profile, NOW);
+  const said = JSON.stringify(brief);
+  for (const personal of ["Alex", "alex@example.com", "+351", "linkedin", "Trail running"]) assert.ok(!said.includes(personal), personal);
+  const known = new Set(profileUnits(profile).map(({ ref }) => ref));
+  const refs = briefRefs(brief);
+  assert.deepEqual([...refs].filter((ref) => !known.has(ref)), []);
+  assert.deepEqual([...known].filter((ref) => !refs.has(ref)), ["contacts", "note-2020-break", "hobbies/0"]);
+  assert.equal(brief.jobs?.[0]?.projects?.[0]?.achievements?.[0]?.result, "Raised checkout conversion after a redesign of the payment step. (12%)");
+  assert.equal(brief.jobs?.[0]?.roles[0]?.period, "2023-04 to present");
+  assert.deepEqual(brief.jobs?.map(({ period, skills, projects }) => [period, skills, projects?.map((project) => project.skills)]), [
+    ["2021-02 to present", "TypeScript", ["TypeScript, A/B testing", undefined]],
+    ["2018 to 2020-06", undefined, [undefined]],
+  ]);
+  assert.equal(brief.projects_outside_jobs?.[0]?.skills, "TypeScript, Playwright");
+
+  assert.deepEqual(candidateBrief({ ...profile, decisions: null }, NOW).skills_only_named, { "skill-graphql": "GraphQL" });
+  const long = structuredClone(profile);
+  long.jobs![0]!.projects[0]!.context = "word ".repeat(200);
+  const context = candidateBrief(long, NOW).jobs![0]!.projects![0]!.context!;
+  assert.ok(context.length <= 301 && context.endsWith("word…"), context);
+  const empty = candidateBrief({ ...profile, skills: null, achievements: null, jobs: null, projects: null, languages: null, education: { qualifications: null, certifications: null } }, NOW);
+  assert.deepEqual(empty, { person: empty.person, search: empty.search, total_years: null, jobs: null, projects_outside_jobs: null, skills: null, skills_only_named: null, languages: null, qualifications: null, certifications: null });
+  assert.deepEqual([...briefRefs(empty)], ["person", "search"]);
 });

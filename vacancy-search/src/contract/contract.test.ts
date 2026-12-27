@@ -11,6 +11,7 @@
 // - a run: the state must agree with the times, the counts, the cost, the error and the id of the run at the
 //   source; every set filter is in one list; the counts must fit; a cost above the maximum is kept;
 // - a group search: `taken` needs a vacancy id and other marks have none; examples only for a source by examples; no repeated ids;
+// - a candidate summary names each skill and language once; an assessment has quotes, references, hashes and known answers;
 // - the id is stable, safe as a folder name, ignores case and spaces, and tells different names and openings apart.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -20,6 +21,8 @@ import {
   SEARCH_SCHEMAS,
   SEARCH_VERSION,
   foundVacancyId,
+  validateAssessment,
+  validateCandidate,
   validateFilters,
   validateFoundMark,
   validateFoundVacancy,
@@ -60,6 +63,8 @@ test("the examples are valid", () => {
     ["found-vacancy", validateFoundVacancy],
     ["run", validateRun],
     ["group-search", validateGroupSearch],
+    ["candidate", validateCandidate],
+    ["assessment", validateAssessment],
   ];
   for (const [name, validate] of examples) {
     const value = example(name);
@@ -281,4 +286,25 @@ test("the id of a found vacancy is stable and safe as a folder name", () => {
     assert.deepEqual(found((v) => (v.id = foundVacancyId(name, role))), []);
     assert.doesNotMatch(foundVacancyId(name, role), /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/);
   }
+});
+
+test("a candidate summary and an assessment are checked", () => {
+  const candidate = (change: (value: Loose) => void): string[] => violations(validateCandidate, "candidate", change);
+  assert.deepEqual(candidate((c) => c.skills.push({ name: "GraphQL", state: "backed" })), ['/skills/2/name: duplicate "GraphQL"']);
+  assert.deepEqual(candidate((c) => (c.skills[0].state = "known")), ['/skills/0/state: must be one of ["backed","named"]']);
+  assert.deepEqual(candidate((c) => (c.name = "A. Person")), ['/: unknown key "name"']);
+  assert.deepEqual(
+    candidate((c) => {
+      for (const key of ["target_roles", "skills", "languages", "work_formats", "years_of_experience"]) c[key] = null;
+      c.places = { apply: null, current: null, relocation: null };
+    }),
+    [],
+  );
+
+  const assessment = (change: (value: Loose) => void): string[] => violations(validateAssessment, "assessment", change);
+  assert.deepEqual(assessment((a) => (a.fit = "great")), ['/fit: must be one of ["good","possible","poor"]']);
+  assert.deepEqual(assessment((a) => (a.covered[0].profile_refs = [])), ["/covered/0/profile_refs: must NOT have fewer than 1 items"]);
+  assert.deepEqual(assessment((a) => (a.restrictions[0].stops = null)), ['/restrictions/0/stops: must be one of ["yes","no","unknown"]']);
+  assert.deepEqual(assessment((a) => (a.vacancy_sha256 = "abc")), ['/vacancy_sha256: must match pattern "^[0-9a-f]{64}$"']);
+  assert.deepEqual(assessment((a) => (a.covered = a.missing = a.restrictions = null)), []);
 });

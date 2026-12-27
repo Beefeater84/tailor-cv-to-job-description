@@ -5,12 +5,13 @@
 // - done when: create a group, add a vacancy, the CV turns stale, Claude Code is started;
 // - refused: another Host, another Origin, a form, a long body, unknown paths and ids, other methods;
 // - the task for Claude Code: addresses go through a file, the command line has safe characters only, no paid key;
+// - the task of reading the found vacancies: fixed words and the group, only with a profile;
 // - broken files are shown and break nothing else; an address of a vacancy that is no web address is no link.
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { prepareLaunch, terminalStart, vacancyUrls } from "../../tailor-cv/src/groups/index.ts";
+import { prepareLaunch, rankingLaunch, terminalStart, vacancyUrls } from "../../tailor-cv/src/groups/index.ts";
 import { listGroups, readGroup } from "../../tailor-cv/src/storage/index.ts";
 import { GROUP, KESTREL, NIMBUS, check } from "../../tailor-cv/src/testing/index.ts";
 import type { Loose } from "../../tailor-cv/src/testing/index.ts";
@@ -119,6 +120,22 @@ test("the task for Claude Code", (t) => {
   assert.equal(terminalStart(root, launch, "linux", env), null);
   assert.match(prepareLaunch(root, GROUP, []).command, /^env .*-u APIFY_TOKEN /);
   assert.ok(prepareLaunch(root, GROUP, []).command.includes(` TAILOR_CV_DATA='${root}' claude "/tailor-cv `));
+});
+
+test("Claude Code is started to read the found vacancies", async (t) => {
+  const root = exampleRoot(t);
+  const { post, launches } = await openPage(t, root);
+  const assess = `api/groups/${GROUP}/assess`;
+  const started = await post(assess, { urls: ["https://jobs.example.com/1"], total: "9 & calc.exe" });
+  assert.deepEqual([started.code, started.body.opened], [200, true]);
+  assert.deepEqual(launches.map(({ prompt }) => prompt), [`/rank-vacancies From the groups page. Group ${GROUP}: read its best found vacancies`], "nothing of the request is in it");
+  assert.match(rankingLaunch(root, GROUP).command, /^env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u APIFY_TOKEN TAILOR_CV_DATA=/);
+  assert.equal((await post(assess, {}, { Origin: "http://evil.example" })).code, 403);
+  assert.equal((await post("api/groups/no-such-group/assess", {})).code, 404);
+  assert.equal((await post("api/groups/con/assess", {})).code, 400);
+  rmSync(join(root, "profile"), { recursive: true });
+  assert.equal((await post(assess, {})).code, 409, "without a profile there is nothing to compare with");
+  assert.equal(launches.length, 1);
 });
 
 test("broken files are shown and break nothing else", async (t) => {

@@ -1,7 +1,7 @@
 // The part of collection that all job sources share: their interface, and the intake that filters and stores postings.
 export { COUNTRY_CODES } from "./country-data.ts";
 export { countriesIn, placesIn } from "./countries.ts";
-export { postingFilter, titleMatcher } from "./filters.ts";
+export { locationCountries, postingFilter, titleMatcher } from "./filters.ts";
 export { openIntake } from "./intake.ts";
 export type { CrowdingCompany, Intake, IntakeOptions, IntakeResult, PreparedPage, SkippedPosting } from "./intake.ts";
 export { toMarkdown } from "./markdown.ts";

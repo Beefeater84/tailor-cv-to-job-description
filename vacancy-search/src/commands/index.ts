@@ -12,6 +12,7 @@ import { searchRun } from "./search-run.ts";
 import { searchRuns } from "./search-runs.ts";
 
 export type { Host } from "./command.ts";
+export { plain } from "./print.ts";
 
 export const COMMANDS: Command[] = [searchFilters, searchCost, searchRun, searchContinue, searchRuns, searchFound, searchMark, searchExport];
 

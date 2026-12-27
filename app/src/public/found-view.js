@@ -4,7 +4,7 @@ import { counted, formatWord } from "./search-view.js";
 
 /** @import { FoundEntry, Mark } from "../found.ts" */
 
-/** @typedef {{ mark: Mark, query: string, sort: "date" | "company" }} Choice */
+/** @typedef {{ mark: Mark, query: string, sort: "fit" | "date" | "company", places?: Map<string, number> }} Choice `places`: of the vacancies by their fit; one without a place comes last. */
 
 /** @param {string} text */
 const fold = (text) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
@@ -15,9 +15,10 @@ const dayOf = ({ published_on, first_seen_at }) => published_on ?? first_seen_at
 const compare = new Intl.Collator("en", { sensitivity: "base", numeric: true }).compare;
 
 /** The vacancies to show, in their order. Every word of the query must be in the title, the company or a place. @param {FoundEntry[]} entries @param {Choice} choice */
-export function chooseFound(entries, { mark, query, sort }) {
+export function chooseFound(entries, { mark, query, sort, places = new Map() }) {
   const words = fold(query).split(/\s+/).filter(Boolean);
   const byDate = (/** @type {FoundEntry} */ a, /** @type {FoundEntry} */ b) => (dayOf(a) < dayOf(b) ? 1 : dayOf(a) > dayOf(b) ? -1 : 0);
+  const placeOf = (/** @type {FoundEntry} */ { id }) => places.get(id) ?? places.size;
   return entries
     .filter((entry) => {
       if (entry.mark !== mark) return false;
@@ -25,7 +26,7 @@ export function chooseFound(entries, { mark, query, sort }) {
       const text = fold([entry.title, entry.company, ...entry.places, entry.work_format && formatWord(entry.work_format)].join(" "));
       return words.every((word) => text.includes(word));
     })
-    .sort((a, b) => (sort === "company" ? compare(a.company, b.company) || byDate(a, b) : byDate(a, b)));
+    .sort((a, b) => (sort === "company" ? compare(a.company, b.company) : sort === "fit" ? placeOf(a) - placeOf(b) : 0) || byDate(a, b));
 }
 
 /** @param {string} day `YYYY-MM-DD` @param {Date} now */
