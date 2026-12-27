@@ -1,0 +1,129 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/Beefeater84/tailor-cv-to-job-description/vacancy-search/contract/group-search.schema.json",
+  "title": "Group search contract",
+  "description": "Where the found vacancies of a group come from and what the candidate decided about each. The vacancies of the group itself are only in its group.json.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "description": "Contract version, \"<major>.<minor>\". A consumer checks the major version only."
+    },
+    "group_id": {
+      "$ref": "#/definitions/folder_id",
+      "description": "The group, a folder in data/groups/."
+    },
+    "sources": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/source"
+      },
+      "description": "The sources of the group, each id once; null when it has none."
+    },
+    "found": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/found_mark"
+      },
+      "description": "The found vacancies of the group with their marks, each vacancy once; null when there are none."
+    }
+  },
+  "required": [
+    "schema_version",
+    "group_id",
+    "sources",
+    "found"
+  ],
+  "additionalProperties": false,
+  "definitions": {
+    "folder_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "maxLength": 80,
+      "description": "Id that is safe as a folder name."
+    },
+    "source": {
+      "type": "object",
+      "description": "One source of found vacancies.",
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/folder_id",
+          "description": "Id of the source, unique in the group."
+        },
+        "kind": {
+          "enum": [
+            "filters",
+            "examples"
+          ],
+          "description": "filters: the candidate set the filters. examples: the filters were derived from example vacancies."
+        },
+        "filters": {
+          "$ref": "filters.schema.json",
+          "description": "The filters to search with."
+        },
+        "example_vacancy_ids": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/definitions/folder_id"
+          },
+          "description": "The example vacancies, folders in data/vacancies/; set only when the kind is examples."
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "filters",
+        "example_vacancy_ids"
+      ],
+      "additionalProperties": false
+    },
+    "found_mark": {
+      "type": "object",
+      "description": "The mark of one found vacancy in the group.",
+      "properties": {
+        "found_vacancy_id": {
+          "$ref": "#/definitions/folder_id",
+          "description": "Id of the found vacancy."
+        },
+        "mark": {
+          "enum": [
+            "new",
+            "hidden",
+            "taken"
+          ],
+          "description": "new: not decided yet. hidden: the candidate does not want it. taken: it was added to the group."
+        },
+        "vacancy_id": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/folder_id"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The id the vacancy got in data/vacancies/; set only when the mark is taken."
+        }
+      },
+      "required": [
+        "found_vacancy_id",
+        "mark",
+        "vacancy_id"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

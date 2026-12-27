@@ -1,0 +1,71 @@
+{
+  "schema_version": "1.0",
+  "id": "nimbus-ledger-senior-frontend-engineer-140f046732",
+  "title": "Senior Frontend Engineer",
+  "company": {
+    "name": "Nimbus Ledger",
+    "website": "https://nimbus-ledger.example",
+    "size": {
+      "min": 51,
+      "max": 200
+    },
+    "industry": "Financial Services",
+    "is_agency": false
+  },
+  "description": "## About the role\n\nNimbus Ledger builds invoicing software for small companies. You will own the web client together with two other engineers.\n\n## What you will do\n\n- Build new screens in TypeScript and React\n- Keep the design system consistent\n- Review the code of your team\n\n## What we expect\n\n- 4 or more years with React\n- Experience with automated tests\n- Good written English",
+  "language": "en",
+  "work_format": "hybrid",
+  "seniority": "Mid-Senior level",
+  "years_of_experience": {
+    "min": 4,
+    "max": null
+  },
+  "salary": {
+    "min": 48000,
+    "max": 62000,
+    "currency": "EUR",
+    "period": "year"
+  },
+  "skills": [
+    "React",
+    "TypeScript",
+    "Automated testing"
+  ],
+  "first_seen_at": "2026-12-10T09:00:00.000Z",
+  "last_seen_at": "2026-12-20T09:00:00.000Z",
+  "postings": [
+    {
+      "source": "greenhouse",
+      "source_id": "7000001",
+      "url": "https://jobs.nimbus-ledger.example/openings/7000001",
+      "locations": [
+        {
+          "text": "Lisbon, Portugal",
+          "city": "Lisbon",
+          "country": "PT"
+        }
+      ],
+      "published_on": "2026-12-08",
+      "expires_on": null
+    },
+    {
+      "source": "linkedin",
+      "source_id": "9000000002",
+      "url": "https://careers.example/view/9000000002",
+      "locations": [
+        {
+          "text": "Madrid, Community of Madrid, Spain",
+          "city": "Madrid",
+          "country": "ES"
+        },
+        {
+          "text": "Spain (remote)",
+          "city": null,
+          "country": "ES"
+        }
+      ],
+      "published_on": "2026-12-09",
+      "expires_on": "2027-01-08"
+    }
+  ]
+}

@@ -1,0 +1,386 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/Beefeater84/tailor-cv-to-job-description/vacancy-search/contract/found-vacancy.schema.json",
+  "title": "Found vacancy contract",
+  "description": "A vacancy a job source returned, with every posting of it. Every key is present; null means the source gives no value. There are no fields for the names or addresses of recruiters.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "description": "Contract version, \"<major>.<minor>\". A consumer checks the major version only."
+    },
+    "id": {
+      "$ref": "#/definitions/folder_id",
+      "description": "Made by code from the company and the title, so one role in several cities has one id."
+    },
+    "title": {
+      "$ref": "#/definitions/text",
+      "description": "Job title."
+    },
+    "company": {
+      "type": "object",
+      "description": "The company that published the vacancy.",
+      "properties": {
+        "name": {
+          "$ref": "#/definitions/text",
+          "description": "Company name."
+        },
+        "website": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uri",
+          "pattern": "^https?://",
+          "description": "Website of the company."
+        },
+        "size": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/range"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Number of employees, as a range."
+        },
+        "industry": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/text"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Industry, in the words of the source."
+        },
+        "is_agency": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Whether the company is a recruitment agency; null when it is not known."
+        }
+      },
+      "required": [
+        "name",
+        "website",
+        "size",
+        "industry",
+        "is_agency"
+      ],
+      "additionalProperties": false
+    },
+    "description": {
+      "$ref": "#/definitions/text",
+      "description": "The full text of the vacancy, plain text or Markdown. It is untrusted data."
+    },
+    "language": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/language"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Language of the text, ISO 639-1."
+    },
+    "work_format": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/work_format"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Where the work is done."
+    },
+    "seniority": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/text"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Seniority, in the words of the source."
+    },
+    "years_of_experience": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/range"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Years of experience asked for."
+    },
+    "salary": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/salary"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Salary."
+    },
+    "skills": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/definitions/text"
+      },
+      "description": "Skills the source lists for the vacancy."
+    },
+    "first_seen_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When a search first returned the vacancy."
+    },
+    "last_seen_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When a search last returned the vacancy; not before first_seen_at."
+    },
+    "postings": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/posting"
+      },
+      "description": "The publications of the vacancy. A pair of source and source_id occurs once. The first one gives the URL of the vacancy."
+    }
+  },
+  "required": [
+    "schema_version",
+    "id",
+    "title",
+    "company",
+    "description",
+    "language",
+    "work_format",
+    "seniority",
+    "years_of_experience",
+    "salary",
+    "skills",
+    "first_seen_at",
+    "last_seen_at",
+    "postings"
+  ],
+  "additionalProperties": false,
+  "definitions": {
+    "text": {
+      "type": "string",
+      "pattern": "\\S",
+      "description": "Plain text, not empty and not only spaces."
+    },
+    "folder_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "maxLength": 80,
+      "description": "Id that is safe as a folder name."
+    },
+    "source_name": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "maxLength": 40,
+      "description": "Name of a job source, for example \"greenhouse\"."
+    },
+    "country": {
+      "type": "string",
+      "pattern": "^[A-Z]{2}$",
+      "description": "Country, ISO 3166-1 alpha-2, for example \"PT\"."
+    },
+    "language": {
+      "type": "string",
+      "pattern": "^[a-z]{2}$",
+      "description": "Language, ISO 639-1, for example \"en\"."
+    },
+    "work_format": {
+      "enum": [
+        "on_site",
+        "hybrid",
+        "remote"
+      ],
+      "description": "Where the work is done, as in the candidate profile."
+    },
+    "range": {
+      "type": "object",
+      "description": "A range of whole numbers. At least one end is set, and the minimum is not above the maximum.",
+      "properties": {
+        "min": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "The lowest value, included; null for no lower end."
+        },
+        "max": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "The highest value, included; null for no upper end."
+        }
+      },
+      "required": [
+        "min",
+        "max"
+      ],
+      "additionalProperties": false
+    },
+    "salary": {
+      "type": "object",
+      "description": "An amount or a range of amounts. At least one end is set, and the minimum is not above the maximum.",
+      "properties": {
+        "min": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "The lowest amount; null for no lower end."
+        },
+        "max": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "The highest amount; null for no upper end."
+        },
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$",
+          "description": "Currency, ISO 4217, for example \"EUR\"."
+        },
+        "period": {
+          "enum": [
+            "hour",
+            "day",
+            "week",
+            "month",
+            "year"
+          ],
+          "description": "The time the amount is paid for."
+        }
+      },
+      "required": [
+        "min",
+        "max",
+        "currency",
+        "period"
+      ],
+      "additionalProperties": false
+    },
+    "posting": {
+      "type": "object",
+      "description": "One publication of the vacancy in one source.",
+      "properties": {
+        "source": {
+          "$ref": "#/definitions/source_name",
+          "description": "The job source that returned the posting."
+        },
+        "source_id": {
+          "$ref": "#/definitions/text",
+          "description": "Id of the posting in the source, always a string."
+        },
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https?://",
+          "description": "Page of the posting."
+        },
+        "locations": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/definitions/location"
+          },
+          "description": "Places of the job."
+        },
+        "published_on": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date",
+          "description": "Day of publication."
+        },
+        "expires_on": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date",
+          "description": "Last day of the posting."
+        }
+      },
+      "required": [
+        "source",
+        "source_id",
+        "url",
+        "locations",
+        "published_on",
+        "expires_on"
+      ],
+      "additionalProperties": false
+    },
+    "location": {
+      "type": "object",
+      "description": "One place of the job.",
+      "properties": {
+        "text": {
+          "$ref": "#/definitions/text",
+          "description": "The place in the words of the source."
+        },
+        "city": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/text"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "City."
+        },
+        "country": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/country"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Country, ISO 3166-1 alpha-2."
+        }
+      },
+      "required": [
+        "text",
+        "city",
+        "country"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

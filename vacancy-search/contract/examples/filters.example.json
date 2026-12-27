@@ -1,0 +1,36 @@
+{
+  "schema_version": "1.0",
+  "titles_include": [
+    "Frontend Engineer",
+    "React Developer"
+  ],
+  "titles_exclude": [
+    "Intern",
+    "Manager"
+  ],
+  "countries": [
+    "PT",
+    "ES"
+  ],
+  "work_formats": [
+    "hybrid",
+    "remote"
+  ],
+  "company_size": {
+    "min": 11,
+    "max": 1000
+  },
+  "years_of_experience": {
+    "min": null,
+    "max": 5
+  },
+  "languages": [
+    "en"
+  ],
+  "posted_within_days": 14,
+  "companies_exclude": [
+    "Oldharbour Staffing"
+  ],
+  "exclude_agencies": true,
+  "limit": 100
+}

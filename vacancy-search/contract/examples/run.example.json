@@ -1,0 +1,73 @@
+{
+  "schema_version": "1.0",
+  "id": "run-20261220-090000-4f1c",
+  "source": "linkedin",
+  "filters": {
+    "schema_version": "1.0",
+    "titles_include": [
+      "Frontend Engineer",
+      "React Developer"
+    ],
+    "titles_exclude": [
+      "Intern",
+      "Manager"
+    ],
+    "countries": [
+      "PT",
+      "ES"
+    ],
+    "work_formats": [
+      "hybrid",
+      "remote"
+    ],
+    "company_size": {
+      "min": 11,
+      "max": 1000
+    },
+    "years_of_experience": {
+      "min": null,
+      "max": 5
+    },
+    "languages": [
+      "en"
+    ],
+    "posted_within_days": 14,
+    "companies_exclude": [
+      "Oldharbour Staffing"
+    ],
+    "exclude_agencies": true,
+    "limit": 100
+  },
+  "filter_use": {
+    "by_source": [
+      "titles_include",
+      "titles_exclude",
+      "countries",
+      "work_formats",
+      "languages",
+      "exclude_agencies",
+      "limit"
+    ],
+    "by_code": [
+      "company_size",
+      "posted_within_days",
+      "companies_exclude"
+    ],
+    "not_applied": [
+      "years_of_experience"
+    ]
+  },
+  "state": "succeeded",
+  "created_at": "2026-12-20T09:00:00.000Z",
+  "started_at": "2026-12-20T09:00:01.000Z",
+  "finished_at": "2026-12-20T09:01:12.000Z",
+  "counts": {
+    "received": 42,
+    "new": 25,
+    "known": 6,
+    "dropped": 8
+  },
+  "max_cost_usd": 1,
+  "cost_usd": 0.21,
+  "error": null
+}
