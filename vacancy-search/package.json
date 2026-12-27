@@ -2,23 +2,33 @@
   "name": "vacancy-search",
   "version": "0.1.0",
   "private": true,
-  "description": "Contracts for searching vacancies: filters, found vacancies, search runs and the sources of a group.",
+  "description": "Searches job sources for vacancies by the filters of a group: contracts, storage, sources and commands.",
   "type": "module",
   "engines": {
     "node": ">=24"
   },
   "scripts": {
+    "search:filters": "node --import tsx src/cli.ts search:filters",
+    "search:cost": "node --import tsx src/cli.ts search:cost",
+    "search:run": "node --import tsx src/cli.ts search:run",
+    "search:continue": "node --import tsx src/cli.ts search:continue",
+    "search:runs": "node --import tsx src/cli.ts search:runs",
+    "search:found": "node --import tsx src/cli.ts search:found",
+    "search:mark": "node --import tsx src/cli.ts search:mark",
+    "search:export": "node --import tsx src/cli.ts search:export",
     "test": "tsx --test \"src/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "lint": "eslint ."
   },
   "dependencies": {
     "ajv": "8.20.0",
-    "ajv-formats": "3.0.1"
+    "ajv-formats": "3.0.1",
+    "turndown": "7.2.4"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@types/node": "24.19.2",
+    "@types/turndown": "5.0.6",
     "eslint": "10.17.0",
     "tsx": "4.23.15",
     "typescript": "6.0.3",

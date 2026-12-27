@@ -12,7 +12,7 @@ The problem it solves: a generic CV hides the experience that matters for a give
 ## Target Audience
 
 - Primary user: the candidate (the repository owner), applying for jobs.
-- Interaction: the user passes vacancy URLs (collecting vacancies by search is in scope, not available yet), groups them and receives a PDF CV per group. The interface is Claude Code for now, with a local page for the groups planned (ADR `decisions/34-vacancy-groups-and-writer-pipeline.md`).
+- Interaction: the user passes vacancy URLs or collects vacancies by filters from the command line, groups them and receives a PDF CV per group. The interface is Claude Code for now, with a local page for the groups planned (ADR `decisions/34-vacancy-groups-and-writer-pipeline.md`).
 - Indirect readers of the output: recruiters, hiring managers and ATS systems that read the produced CV and cover letter.
 
 ## Terms
@@ -22,7 +22,7 @@ The problem it solves: a generic CV hides the experience that matters for a give
 - **Tailored CV**: the CV the agent writes for one vacancy or for a group of vacancies of one role.
 - **Vacancy group**: one or more vacancies with common requirements, collected by the candidate under a name. A group has one current tailored CV.
 - **Vacancy reader**: the module `vacancy-reader/`, epic "Vacancy reader" (#3). It reads a vacancy from a URL.
-- **Vacancy search**: the module `vacancy-search/`, epic of vacancy search (#74). It collects vacancies from job sources by the filters of a group. Its contracts and storage exist; collection is not available yet.
+- **Vacancy search**: the module `vacancy-search/`, epic of vacancy search (#74). It collects vacancies from job sources by the filters of a group. It works from the command line.
 - **Found list**: the vacancies a search collected for a group, each marked `new`, `hidden` or `taken`. They are not in the group until the candidate takes them.
 - **CV reader**: reads the source CV into the candidate profile.
 
@@ -67,6 +67,7 @@ Rules for the content:
 - The candidate's answers win over the source CV; every change of the profile is logged and can be undone — see `decisions/48-profile-change-log-and-history.md`.
 - The writing prompt is built from the rule cards when it runs, and the writer sees the part of the profile the match names — see `decisions/58-writer-prompts-selection-and-revision.md`.
 - Vacancy search: a found list before the group, which the candidate forms; SQLite for what is numerous and searched, files for the rest — see `decisions/75-vacancy-search-storage-and-contracts.md`.
+- Vacancy search: free job boards and paid LinkedIn results, a paid run only with an accepted maximum cost, missing data never drops a vacancy — see `decisions/76-collection-sources-cost-and-duplicates.md`.
 - Vacancy reader is one module, `vacancy-reader/`. Its examples (URL, expected text, HTML snapshot) are stored in `vacancy-reader/examples/` with one `index.yaml` — see `decisions/6-vacancy-reader-module.md`.
 
 ## Scope

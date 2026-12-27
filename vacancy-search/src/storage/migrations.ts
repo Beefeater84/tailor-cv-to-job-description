@@ -52,6 +52,25 @@ export const MIGRATIONS: readonly string[] = [
   ) STRICT;
   CREATE INDEX group_found_vacancy ON group_found (found_vacancy_id);
   `,
+  `
+  -- The company and the title of the posting as \`vacancyKey\` compares them: postings of one vacancy can have different
+  -- titles. A row of version 1 gets it when it is saved again.
+  ALTER TABLE posting ADD COLUMN name_key TEXT NOT NULL DEFAULT '';
+  CREATE INDEX posting_name ON posting (name_key);
+  `,
+  `
+  -- The search run that added the vacancy to the group; NULL when it was not a run, or was one of version 2 or older.
+  ALTER TABLE group_found ADD COLUMN added_by_run TEXT;
+  `,
+  `
+  -- The process that carries out the run and when it last showed that it is alive; NULL when nobody does.
+  ALTER TABLE run ADD COLUMN worker TEXT;
+  ALTER TABLE run ADD COLUMN worker_seen_at TEXT;
+  -- The time from which the source was asked for postings; NULL for all.
+  ALTER TABLE run ADD COLUMN since TEXT;
+  -- A JSON list of texts.
+  ALTER TABLE run ADD COLUMN warnings TEXT NOT NULL DEFAULT '[]';
+  `,
 ];
 
 /** The version of the database, after checking that this code knows it. */

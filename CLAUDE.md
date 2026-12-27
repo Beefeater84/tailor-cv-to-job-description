@@ -19,7 +19,7 @@ Use the `gh` CLI to read and update tasks, for example `gh issue view <n>` and `
 
 ## Environment variables
 
-- All keys, tokens and other settings of the project live only in a `.env` file of the module that uses them, for example `vacancy-reader/.env` (`ANTHROPIC_API_KEY`, `APIFY_TOKEN`). Never set them in the shell, in the shell profile or in the Windows user or system environment, and never ask the user to do so.
+- All keys, tokens and other settings of the project live only in a `.env` file of the module that uses them, for example `vacancy-reader/.env` (`ANTHROPIC_API_KEY`) and `vacancy-search/.env` (`APIFY_TOKEN`). Never set them in the shell, in the shell profile or in the Windows user or system environment, and never ask the user to do so.
 - `.env` is gitignored: never commit it. Add every new variable, without its value, to `.env.example` of the same module.
 - Never print a value from `.env`, and never put it into the chat, a log, a command line or a URL. To check a variable, check only that it is set.
 

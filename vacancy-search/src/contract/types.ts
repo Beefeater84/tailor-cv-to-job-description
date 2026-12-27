@@ -95,7 +95,10 @@ export interface RunCounts {
   received: number;
   new: number;
   known: number;
+  added: number;
   dropped: number;
+  over_limit: number;
+  skipped: number;
 }
 
 /** One request to one source. */
@@ -103,8 +106,10 @@ export interface SearchRun {
   schema_version: typeof SEARCH_VERSION;
   id: string;
   source: string;
+  source_run_id: string | null;
   filters: SearchFilters;
   filter_use: FilterUse;
+  max_results: number | null;
   state: RunState;
   created_at: string;
   started_at: string | null;

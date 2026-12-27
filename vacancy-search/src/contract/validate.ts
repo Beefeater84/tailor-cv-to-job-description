@@ -97,11 +97,11 @@ function checkFilterUse({ filters, filter_use }: SearchRun): string[] {
   return violations;
 }
 
-type StateField = "started_at" | "finished_at" | "counts" | "cost_usd" | "error";
+type StateField = "source_run_id" | "started_at" | "finished_at" | "counts" | "cost_usd" | "error";
 
 /** Whether a field has a value in a state; a field that is not listed may have one. */
 const STATE_FIELDS: Record<SearchRun["state"], Partial<Record<StateField, "set" | "null">>> = {
-  queued: { started_at: "null", finished_at: "null", counts: "null", cost_usd: "null", error: "null" },
+  queued: { source_run_id: "null", started_at: "null", finished_at: "null", counts: "null", cost_usd: "null", error: "null" },
   running: { started_at: "set", finished_at: "null", error: "null" },
   succeeded: { started_at: "set", finished_at: "set", counts: "set", cost_usd: "set", error: "null" },
   failed: { finished_at: "set", error: "set" },
@@ -113,9 +113,9 @@ function checkState(run: SearchRun): string[] {
     if ((run[field] === null) === (expected === "null")) continue;
     violations.push(`/${field}: must ${expected === "null" ? "be null" : "not be null"} when the state is "${run.state}"`);
   }
-  // A run can fail before it starts; then nothing was received or paid.
+  // A run can fail before it starts; then there is no run at the source and nothing was received or paid.
   if (run.state === "failed" && run.started_at === null) {
-    for (const field of ["counts", "cost_usd"] as const) {
+    for (const field of ["source_run_id", "counts", "cost_usd"] as const) {
       if (run[field] !== null) violations.push(`/${field}: must be null when the run did not start`);
     }
   }
@@ -130,11 +130,13 @@ function checkState(run: SearchRun): string[] {
 export const validateRun = validator<SearchRun>("Search run", runSchema, [filtersSchema], (run) => {
   const violations = [...checkFilters(run.filters, "/filters"), ...checkFilterUse(run), ...checkState(run)];
   if (run.counts) {
-    const { received, new: added, known, dropped } = run.counts;
+    const { received, new: fresh, known, added, dropped, over_limit, skipped } = run.counts;
+    const sum = fresh + known + dropped + over_limit + skipped;
     // Several postings can be one vacancy, so the sum may be less than what was received.
-    if (added + known + dropped > received) {
-      violations.push(`/counts: new, known and dropped give ${added + known + dropped}, more than the ${received} received`);
+    if (sum > received) {
+      violations.push(`/counts: new, known, dropped, over_limit and skipped give ${sum}, more than the ${received} received`);
     }
+    if (added > fresh + known) violations.push(`/counts/added: is ${added}, more than the ${fresh + known} new and known vacancies`);
   }
   return violations;
 });

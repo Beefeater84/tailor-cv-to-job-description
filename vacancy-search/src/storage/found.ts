@@ -1,5 +1,5 @@
 // Found vacancies and their postings.
-import { validateFoundVacancy } from "../contract/index.ts";
+import { companyKey, validateFoundVacancy, vacancyKey } from "../contract/index.ts";
 import type { FoundVacancy } from "../contract/index.ts";
 import { StorageError } from "./error.ts";
 import { mergeFoundVacancies } from "./merge.ts";
@@ -30,6 +30,31 @@ export function findPostingOwner(store: Store, source: string, sourceId: string)
 }
 
 /**
+ * The ids of the found vacancies with a posting of this company and title, the first seen first. Spelling, a legal form
+ * and a mark such as "(m/w/d)" make no difference. Several openings can share the name: their texts tell them apart.
+ */
+export function findSameName(store: Store, company: string, title: string): string[] {
+  return store.db
+    .prepare(
+      `SELECT id FROM found_vacancy
+       WHERE id IN (SELECT found_vacancy_id FROM posting WHERE name_key = ?)
+       ORDER BY first_seen_at, id`,
+    )
+    .all(vacancyKey(company, title))
+    .map(({ id }) => String(id));
+}
+
+/** The found vacancies with a posting of this company, whatever their titles. */
+export function listCompanyVacancies(store: Store, company: string): FoundVacancy[] {
+  // The key is a JSON list that starts with the company.
+  const start = `${JSON.stringify([companyKey(company)]).slice(0, -1)},`;
+  return store.db
+    .prepare("SELECT id, record FROM found_vacancy WHERE id IN (SELECT found_vacancy_id FROM posting WHERE name_key >= ? AND name_key < ?)")
+    .all(start, `${start}\u{10ffff}`)
+    .map(({ id, record }) => parseFoundVacancy(String(id), record));
+}
+
+/**
  * Stores a found vacancy, or merges it into the stored one with its id. When one of its postings belongs to another
  * found vacancy (the source changed the title, for example), nothing is stored and the error has the code
  * `posting_taken`: whether the two are one vacancy is for the caller to decide. `findPostingOwner` tells it before.
@@ -56,7 +81,11 @@ export function writeFoundVacancy(store: Store, incoming: FoundVacancy): SavedFo
     `INSERT INTO found_vacancy (id, first_seen_at, record) VALUES (?, ?, ?)
      ON CONFLICT (id) DO UPDATE SET first_seen_at = excluded.first_seen_at, record = excluded.record`,
   ).run(id, sortableTime(vacancy.first_seen_at), JSON.stringify(vacancy));
-  const addPosting = db.prepare("INSERT INTO posting (source, source_id, found_vacancy_id) VALUES (?, ?, ?) ON CONFLICT DO NOTHING");
-  for (const { source, source_id } of incoming.postings) addPosting.run(source, source_id, id);
+  const nameKey = vacancyKey(incoming.company.name, incoming.title);
+  const savePosting = db.prepare(
+    `INSERT INTO posting (source, source_id, found_vacancy_id, name_key) VALUES (?, ?, ?, ?)
+     ON CONFLICT (source, source_id) DO UPDATE SET name_key = excluded.name_key`,
+  );
+  for (const { source, source_id } of incoming.postings) savePosting.run(source, source_id, id, nameKey);
   return { status: stored ? "known" : "new", vacancy };
 }
