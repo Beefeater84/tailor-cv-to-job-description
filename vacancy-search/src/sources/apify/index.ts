@@ -1,0 +1,123 @@
+// LinkedIn as a job source, through a paid actor of Apify. A run is started once; its results can be read again for free.
+import type { CollectRequest, SourcePage, VacancySource } from "../../collect/index.ts";
+import { openApify } from "./api.ts";
+import type { ApifyApi, ApifyOptions, ApifyRun } from "./api.ts";
+import { actorInput } from "./input.ts";
+import { FIELDS, postingOf } from "./posting.ts";
+import { RESULT_EVENT, actorPrice, maxCost } from "./price.ts";
+
+const PAGE_SIZE = 100;
+
+/** The states of a run that goes on. Any other one is an end. */
+const GOING_ON = new Set(["READY", "RUNNING", "TIMING-OUT", "ABORTING"]);
+
+/** How often the cost is asked for again until it is final. */
+const COST_CHECKS = 10;
+
+export interface ApifySourceOptions extends ApifyOptions {
+  /** Only for tests: the time now. */
+  now?: () => Date;
+}
+
+/** Throws when the run could cost more than is left. Nobody else checks: Apify would start it and stop it in the middle. */
+async function checkBudget(api: ApifyApi, maxCostUsd: number): Promise<void> {
+  const { limitUsd, usedUsd } = await api.budget();
+  const left = Math.max(0, limitUsd - usedUsd);
+  if (maxCostUsd <= left) return;
+  throw new Error(
+    `The run can cost up to ${maxCostUsd.toFixed(2)} USD, and only ${left.toFixed(2)} USD of the monthly budget at Apify is left ` +
+      `(${usedUsd.toFixed(2)} of ${limitUsd.toFixed(2)} USD is used). Nothing was started. A lower limit of results makes the run cheaper.`,
+  );
+}
+
+/** Stops the run at Apify, so that it costs nothing more. A failure is only told: there is an error to throw already. */
+async function stop(api: ApifyApi, id: string, warn: (warning: string) => void): Promise<void> {
+  try {
+    await api.abort(id);
+  } catch (error) {
+    warn(`The run ${id} could not be aborted and may go on: ${(error as Error).message}`);
+  }
+}
+
+async function waitForEnd(api: ApifyApi, started: ApifyRun, { report, signal }: CollectRequest): Promise<ApifyRun> {
+  let run = started;
+  try {
+    while (GOING_ON.has(run.status)) {
+      signal.throwIfAborted();
+      run = await api.run(run.id, { wait: true, signal });
+      if (GOING_ON.has(run.status)) await api.pause(signal);
+    }
+    return run;
+  } catch (error) {
+    if (signal.aborted) {
+      await stop(api, run.id, (warning) => report({ warning }));
+      throw signal.reason;
+    }
+    throw new Error(`${(error as Error).message}. The run ${run.id} may go on at Apify; continue it to get its results.`, { cause: error });
+  }
+}
+
+/** Tells the cost of an ended run. Apify counts it some seconds longer: right after the end it shows only the start. */
+async function reportCost(api: ApifyApi, ended: ApifyRun, results: number, { report, signal }: CollectRequest): Promise<void> {
+  let run = ended;
+  for (let check = 0; check < COST_CHECKS; check++) {
+    await api.pause(signal);
+    const next = await api.run(run.id, { wait: false, signal });
+    const isCounted = next.charged === null || Number(next.charged[RESULT_EVENT] ?? 0) >= results;
+    const isFinal = isCounted && next.costUsd !== null && next.costUsd === run.costUsd;
+    run = next;
+    if (isFinal) return report({ cost_usd: next.costUsd! });
+  }
+  report({ ...(run.costUsd !== null && { cost_usd: run.costUsd }), warning: `Apify has not given the final cost of the run ${run.id} yet; it can be higher.` });
+}
+
+export function createApifySource({ now = () => new Date(), ...options }: ApifySourceOptions): VacancySource {
+  return {
+    name: "linkedin",
+
+    async plan(request) {
+      const { results, filterUse } = actorInput(request, now());
+      const api = openApify(options);
+      const [actor, tier] = await Promise.all([api.actor(), api.tier()]);
+      const max_cost_usd = maxCost(actorPrice(actor, tier, now()), results);
+      await checkBudget(api, max_cost_usd);
+      return { filter_use: filterUse, max_cost_usd };
+    },
+
+    async *collect(request): AsyncGenerator<SourcePage> {
+      const { plan, source_run_id, report, signal } = request;
+      const api = openApify(options);
+      let run: ApifyRun;
+      if (source_run_id === null) {
+        // Again, because another run may have used the budget since the plan.
+        await checkBudget(api, plan.max_cost_usd);
+        signal.throwIfAborted();
+        run = await api.start(actorInput(request, now()).input, plan.max_cost_usd);
+        try {
+          report({ source_run_id: run.id });
+        } catch (error) {
+          // Nobody could continue it.
+          await stop(api, run.id, () => {});
+          throw error;
+        }
+      } else {
+        run = await api.run(source_run_id, { wait: false, signal });
+      }
+      run = await waitForEnd(api, run, request);
+
+      // A run that failed or was aborted has what it found before, and that is paid for.
+      let received = 0;
+      for (let isLast = run.datasetId === null; !isLast; ) {
+        const records = await api.items(run.datasetId!, { offset: received, limit: PAGE_SIZE, fields: FIELDS, signal });
+        received += records.length;
+        isLast = records.length < PAGE_SIZE;
+        const postings = records.flatMap((record) => postingOf(record) ?? []);
+        if (records.length > 0) yield { postings, skipped: records.length - postings.length };
+      }
+      await reportCost(api, run, received, request);
+      if (run.status !== "SUCCEEDED") {
+        throw new Error(`The run ${run.id} at Apify ended as ${run.status}${run.message ? `: ${run.message}` : ""}. The ${received} results it had were read.`);
+      }
+    },
+  };
+}

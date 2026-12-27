@@ -2,9 +2,12 @@
 import { companyKey, words } from "../contract/index.ts";
 import type { FilterName, PostingLocation, Range, SearchFilters } from "../contract/index.ts";
 import { countriesIn } from "./countries.ts";
+import { COUNTRY_CODES } from "./country-data.ts";
 import type { CollectedPosting } from "./source.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+const CODES = new Set(COUNTRY_CODES);
 
 /** Whether the title has all words of the term next to each other. A term without words is in no title. */
 function hasTerm(title: string[], term: string[]): boolean {
@@ -26,6 +29,8 @@ function overlaps(a: Range, b: Range): boolean {
 
 /** The countries a location may be in, or null when that is not known. */
 export function locationCountries({ text, country }: PostingLocation): ReadonlySet<string> | null {
+  // In a text "DE" is also Delaware; as the country of a location it is not.
+  if (country !== null && CODES.has(country)) return new Set([country]);
   return (country === null ? null : countriesIn(country)) ?? countriesIn(text);
 }
 

@@ -54,6 +54,8 @@ test("one wanted or unknown place is enough", () => {
     ]),
     [true, true, true, true, true, true, true, false, false, false, false],
   );
+  // The code of Germany is also the one of Delaware.
+  assert.deepEqual(passes("countries", ["US"], [{ locations: [at("Office 4", "DE")] }, { locations: [at("Dover, DE")] }]), [false, true]);
 });
 
 test("a known value outside a filter is dropped and a missing one passes", () => {
