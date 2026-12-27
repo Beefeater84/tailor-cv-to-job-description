@@ -58,7 +58,9 @@ With a profile, **Found vacancies** starts with the best fit. You can also order
 
 While you work in the list, its rows stay where they are. New results wait behind a button above the list.
 
-The same with commands, from `app/`: `npm run rank:list -- <group-id>` and `npm run rank:map -- <group-id>`.
+The same with commands, from `app/`: `npm run rank:list -- <group-id>` and `npm run rank:map -- <group-id>`. With `--read`, `rank:list` shows only what Claude has read.
+
+Vacancies that Claude Code is reading are kept for its window for up to an hour, and nobody else gets them. If you have closed that window, `npm run rank:drop -- "<work-folder>"` gives them back at once. Give the full path of the folder. It is in `data/work/`, and its name starts with `assessment-<group-id>-`.
 
 ## Paid search
 
