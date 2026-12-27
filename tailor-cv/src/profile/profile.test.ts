@@ -6,6 +6,7 @@
 // - a source CV read again: the answers win, what no longer fits is named, nothing is lost silently;
 // - a corrected number that stands in another unit too is named;
 // - computed facts: years, gaps, the order of the jobs;
+// - the summary for the ranking: backed and named skills, the texts of the places, no contacts and no name, null for what is missing;
 // - the questions for missing facts come from the blocks of profile-data.md and from the match, once.
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -30,6 +31,7 @@ import { GROUP, emptyRoot, exampleRoot, violationsOf } from "../storage/testing.
 import { candidateAnswers, changeProfile, oldNumbersLeft, replayChanges } from "./changes.ts";
 import type { ProfileChange } from "./changes.ts";
 import { computeFacts } from "./computed.ts";
+import { candidateSummary } from "./index.ts";
 import { missingFacts } from "./missing.ts";
 
 const NOW = new Date("2026-12-01T10:00:00.000Z");
@@ -385,4 +387,30 @@ test("missing facts are found by block and by the match, and not again once aske
   const record = { ...question, decision: "skipped" as const, answer: null, date: "2026-11-01" } as Parameters<typeof missingFacts>[1]["asked"][number];
   assert.ok(!find({}, [record]).some(({ requirement_id }) => requirement_id === gap.requirement_id));
   assert.ok(candidateAnswers(profile).length > 0);
+});
+
+test("the summary for the ranking says what the profile says and nothing personal", () => {
+  const profile = JSON.parse(readFileSync(new URL("../../contract/examples/profile.example.json", import.meta.url), "utf8")) as CandidateProfile;
+  assert.deepEqual(candidateSummary(profile, NOW), {
+    schema_version: "1.0",
+    target_roles: ["Senior Frontend Engineer", "Frontend Tech Lead"],
+    skills: ["TypeScript", "Playwright", "A/B testing", "GraphQL"].map((name) => ({ name, state: "backed" })),
+    languages: [{ name: "English", level: "C1" }, { name: "German", level: "A2" }],
+    places: { apply: ["Germany", "Netherlands"], current: "Lisbon, Portugal", relocation: "Ready to move to Berlin or Amsterdam in 2027." },
+    work_formats: ["hybrid", "remote"],
+    years_of_experience: computeFacts(profile, { now: NOW, gapMonths: 0 }).total_years,
+  });
+
+  const { search } = profile;
+  const [typescript] = profile.skills!;
+  const unbacked = { ...profile, decisions: null, skills: [...profile.skills!, { ...typescript!, id: "skill-typescript-2", evidence: null }] };
+  assert.deepEqual(candidateSummary(unbacked, NOW).skills?.map(({ state }) => state), ["backed", "backed", "backed", "named"], "one entry for a name, with the better state");
+  assert.deepEqual(candidateSummary({ ...profile, search: { ...search, apply_locations: null } }, NOW).places.apply, ["EU"]);
+  const empty = candidateSummary(
+    { ...profile, skills: null, languages: null, jobs: null, search: { ...search, target_roles: null, apply_locations: null, relocation: null, region: null, work_formats: null, current_city: null } },
+    NOW,
+  );
+  assert.deepEqual(empty, {
+    schema_version: "1.0", target_roles: null, skills: null, languages: null, places: { apply: null, current: null, relocation: null }, work_formats: null, years_of_experience: null,
+  });
 });

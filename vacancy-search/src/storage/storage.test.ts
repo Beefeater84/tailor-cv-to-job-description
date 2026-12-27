@@ -16,6 +16,8 @@
 // - marks: new results never change a mark; a mark can be changed; listing by mark; an unknown vacancy or group id is refused;
 // - results of a search are saved and added to a group in one step, all or none, with the run that added them;
 // - removing a group removes its sources, marks and own vacancies; those of other groups stay, and its runs stay without a group;
+// - assessments: kept per group and vacancy, replaced, checked, only for a vacancy of the group, removed with the group;
+// - a database of version 5 gets the table for them and keeps its data;
 // - two connections see each other's writes; a reader works during a write; a writer that waits too long gets a clear error;
 // - several processes open a new database at once and write to it; only the warning about SQLite is hidden.
 import assert from "node:assert/strict";
@@ -33,16 +35,19 @@ import {
   countAddedByRun,
   findPostingOwner,
   findSameName,
+  getAssessment,
   getFoundVacancy,
   getGroupInstance,
   getGroupSearch,
   getRun,
   isInGroup,
+  listAssessments,
   listGroupFound,
   listRuns,
   openStore,
   removeGroup,
   removeGroupSource,
+  saveAssessments,
   saveFoundToGroup,
   saveFoundVacancy,
   saveGroupSource,
@@ -409,6 +414,51 @@ test("removing a group keeps what other groups use", (t) => {
   assert.equal(listGroupFound(store, "group-b").length, 1);
   assert.ok(getFoundVacancy(store, ungrouped), "a vacancy that was in no group is not of this group");
   removeGroup(store, "group-a");
+});
+
+test("assessments belong to a vacancy of a group and go with the group", (t) => {
+  const store = emptyStore(t);
+  const [acorn, birch] = [foundVacancy("Acorn"), foundVacancy("Birch")];
+  saveFoundToGroup(store, "group-a", [acorn, birch]);
+  saveFoundToGroup(store, "group-b", [acorn]);
+  const made = { ...example("assessment"), found_vacancy_id: acorn.id };
+  saveAssessments(store, "group-a", [{ ...made, fit: "poor" }, { ...made, found_vacancy_id: birch.id }]);
+  saveAssessments(store, "group-a", [made]);
+  saveAssessments(store, "group-b", [made]);
+  assert.deepEqual(getAssessment(store, "group-a", acorn.id), made);
+  assert.equal(listAssessments(store, "group-a").length, 2);
+  assert.deepEqual(listAssessments(store, "group-c"), []);
+
+  assertCode("not_found", () => saveAssessments(store, "group-b", [{ ...made, fit: "poor" }, { ...made, found_vacancy_id: birch.id }]), /no found vacancy/);
+  assert.throws(() => saveAssessments(store, "group-b", [{ ...made, fit: "poor" }, { ...made, reason: " " }]), ContractError);
+  assert.deepEqual(listAssessments(store, "group-b"), [made], "nothing of a refused list is saved");
+  saveFoundVacancy(store, { ...acorn, description: "New text.", last_seen_at: "2026-12-20T09:00:00Z" });
+  assert.deepEqual(getAssessment(store, "group-a", acorn.id), made, "it is outdated, and still there");
+
+  removeGroup(store, "group-a");
+  assert.deepEqual(listAssessments(store, "group-a"), []);
+  assert.deepEqual(listAssessments(store, "group-b"), [made]);
+  saveFoundToGroup(store, "group-a", [acorn]);
+  assert.equal(getAssessment(store, "group-a", acorn.id), null, "a later group with the id starts anew");
+});
+
+test("a database of version 5 is migrated and keeps its data", (t) => {
+  const { root, open } = emptyRoot(t);
+  const db = new DatabaseSync(join(root, "search.sqlite"));
+  migrate(db, MIGRATIONS.slice(0, 5));
+  assert.equal(version({ db }), 5);
+  const vacancy = foundVacancy("Acorn");
+  db.prepare("INSERT INTO found_vacancy (id, first_seen_at, record) VALUES (?, ?, ?)").run(vacancy.id, vacancy.first_seen_at, JSON.stringify(vacancy));
+  db.prepare("INSERT INTO group_found (group_id, found_vacancy_id, mark) VALUES ('group-a', ?, 'hidden')").run(vacancy.id);
+  db.prepare("INSERT INTO group_instance (group_id, created_at) VALUES ('group-a', '2026-12-01T09:00:00.000Z')").run();
+  db.close();
+  const store = open();
+  assert.equal(version(store), MIGRATIONS.length);
+  assert.deepEqual(listGroupFound(store, "group-a"), [{ mark: { found_vacancy_id: vacancy.id, mark: "hidden", vacancy_id: null }, vacancy }]);
+  assert.equal(getGroupInstance(store, "group-a"), "2026-12-01T09:00:00.000Z");
+  assert.deepEqual(listAssessments(store, "group-a"), []);
+  saveAssessments(store, "group-a", [{ ...example("assessment"), found_vacancy_id: vacancy.id }]);
+  assert.equal(listAssessments(store, "group-a").length, 1);
 });
 
 test("two connections work at once", (t) => {

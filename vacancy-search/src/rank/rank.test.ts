@@ -1,0 +1,381 @@
+// The ranking of found vacancies and the market map.
+// Cases:
+// - the vocabulary: every name belongs to one skill, and the marks are of its own names;
+// - names that are ordinary words count where a skill is meant, and nowhere else; the longest name wins;
+// - a skill that is not asked for, an address and the name of the company itself are no skills;
+// - tags and skills of the profile: known names, several in one, new ones that join; generic tags do not;
+// - each vacancy counts once per skill; hidden ones do not count; the state in the profile;
+// - the fit: bands, facts, missing data, a long list of tags, few skills, a title of another profession or without its skill;
+// - countries from free texts, languages, work formats and years;
+// - the fit of a vacancy does not depend on the others; the order;
+// - a summary of another shape is refused;
+// - an assessment is outdated when the text or the candidate changes, and not when only dates and addresses do;
+// - the ranking of a group with its assessments; 1000 vacancies in under a second.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { ContractError } from "../contract/index.ts";
+import type { Assessment, CandidateSummary, FoundVacancy } from "../contract/index.ts";
+import { rootWithGroup } from "../run/testing.ts";
+import { saveAssessments, saveFoundToGroup, setMark } from "../storage/index.ts";
+import type { MarkedVacancy } from "../storage/index.ts";
+import { foundVacancy, posting } from "../storage/testing.ts";
+import { candidateHash, changesSince, rankGroup, rankVacancies, vacancyHash } from "./index.ts";
+import type { QuickFit } from "./index.ts";
+import { titleMatcherFor } from "./profession.ts";
+import { SKILL_ENTRIES, tokensOf } from "./vocabulary.ts";
+
+const marked = (vacancy: FoundVacancy, mark: "new" | "hidden" = "new"): MarkedVacancy => ({ mark: { found_vacancy_id: vacancy.id, mark, vacancy_id: null }, vacancy });
+
+/** The skills of one vacancy, by name. */
+function skillsOf(description: string, change: Partial<FoundVacancy> = {}): string[] {
+  const { market } = rankVacancies([marked(foundVacancy("Acorn", { description, ...change }))], null);
+  return (market.skills ?? []).map(({ name }) => name).sort();
+}
+
+const CANDIDATE: CandidateSummary = {
+  schema_version: "1.0",
+  target_roles: ["AI Engineer"],
+  skills: ["Python", "TypeScript", "LLM", "RAG", "PostgreSQL"].map((name) => ({ name, state: "backed" })),
+  languages: [{ name: "English", level: "C1" }, { name: "German", level: "A2" }],
+  places: { apply: ["Spain", "Germany"], current: "Lisbon, Portugal", relocation: null },
+  work_formats: ["remote", "hybrid"],
+  years_of_experience: 6,
+};
+const STACK = "You know Python, LLM, RAG and PostgreSQL.";
+
+function fitOf(vacancy: Partial<FoundVacancy>, candidate: Partial<CandidateSummary> = {}): QuickFit {
+  return rankVacancies([marked(foundVacancy("Acorn", { title: "AI Engineer", description: STACK, ...vacancy }))], { ...CANDIDATE, ...candidate }).vacancies[0]!.fit!;
+}
+const at = (text: string, country: string | null = null): Partial<FoundVacancy> => ({ postings: [posting("1", { locations: [{ text, city: null, country }] })] });
+
+test("every name of the vocabulary belongs to one skill", () => {
+  assert.ok(SKILL_ENTRIES.length >= 200);
+  const owners = new Map<string, string>();
+  for (const { name, other_names = [], exact = [], ordinary = [], tag_only = [] } of SKILL_ENTRIES) {
+    const names = [name, ...other_names];
+    for (const each of names) {
+      const key = tokensOf(each).map(({ key }) => key).join(" ");
+      assert.ok(key, name);
+      assert.ok([undefined, name].includes(owners.get(key)), `"${each}" is of ${owners.get(key)} and of ${name}`);
+      owners.set(key, name);
+    }
+    for (const each of [...exact, ...ordinary, ...tag_only]) assert.ok(names.includes(each), `${name}: "${each}" is marked and not a name`);
+  }
+});
+
+test("a name that is an ordinary word counts only where a skill is meant", () => {
+  const cases: [string, string[]][] = [
+    ["We write services in Go and Python.", ["Go", "Python"]],
+    ["Go, Rust, or C++", ["C++", "Go", "Rust"]],
+    ["- Go\n- Kubernetes", ["Go", "Kubernetes"]],
+    ["- 3+ years of experience with **Go**", ["Go"]],
+    ["You will go live with us. Go for it! Our Go-To-Market team and go-to-market plans. Ready, set, go.", []],
+    ["We use Docker, go to meetups and rest.", ["Docker"]],
+    ["python, go, sql", ["Go", "Python", "SQL"]],
+    ["Golang developers", ["Go"]],
+    ["We build the frontend with React and Next.js.", ["Next.js", "React"]],
+    ["- React quickly to incidents\n- React to feedback\n- Excel in a fast team", []],
+    ["- Python\n- Excel in a fast team\n- React quickly\n- SQL", ["Python", "SQL"]],
+    ["React Native apps", ["React Native"]],
+    ["React 18+ & TypeScript 5. Go 1.22. React 5 days a week.", ["Go", "React", "TypeScript"]],
+    ["React/Redux, React.js or ReactJS", ["React", "Redux"]],
+    ["Next, you talk to the team. The next step is a call.", []],
+    ["Experience with Swift or Kotlin", ["Kotlin", "Swift"]],
+    ["A swift answer. Swift decisions. SWIFT payments. Taylor Swift.", []],
+    ["Java and Spring Boot, Spring Cloud", ["Java", "Spring", "Spring Boot"]],
+    ["We start in Spring. Join us in Spring 2027, or for Spring or summer.", []],
+    ["Our Series C, C-level people, Vitamin C and plan C. Copyright (C) 2026", []],
+    ["C, C++ and C#", ["C", "C#", "C++"]],
+    ["C/C++20, F# and .NET 8, ASP.NET Core", [".NET", "ASP.NET Core", "C", "C++", "F#"]],
+    ["C\\+\\+ and C\\#", ["C#", "C++"]],
+    ["Our R&D in Python, R & D budget", ["Python"]],
+    ["Statistics in R or Python", ["Python", "R", "Statistics"]],
+    ["Express your ideas. American Express. Node.js with Express", ["Express", "Node.js"]],
+    ["Trust and rust. Rust never sleeps. A Rust engineer", ["Rust"]],
+    ["J'ai un chat, ai-je raison. The rest of the team.", []],
+    ["AI is our work", ["Artificial intelligence"]],
+    ["Knowledge of k8s, Postgres, NodeJS and vector stores", ["Kubernetes", "Node.js", "PostgreSQL", "Vector databases"]],
+    ["retrieval-augmented\ngeneration, LLMs, evals, multi-agent systems, Model Context Protocol, prompt-engineering, ML Ops", ["AI agents", "LLM", "LLM evaluation", "MCP", "MLOps", "Prompt engineering", "RAG"]],
+    ["JavaScript, not only for scripts", ["JavaScript"]],
+    ["CI / CD, A/B tests, scikit-learn, Pub/Sub", ["A/B testing", "CI/CD", "Pub/Sub", "scikit-learn"]],
+    ["Python für KI, Erfahrung mit Go", ["Go", "Python"]],
+  ];
+  for (const [text, expected] of cases) assert.deepEqual(skillsOf(text), expected, text);
+});
+
+test("a title names its skills between separators", () => {
+  const titled = (title: string): string[] => skillsOf("We are a team.", { title });
+  assert.deepEqual(titled("Senior Go Engineer"), ["Go"]);
+  assert.deepEqual(titled("Software Engineer (Rust)"), ["Rust"]);
+  assert.deepEqual(titled("Software Engineer, Go - Payments"), ["Go"]);
+  assert.deepEqual(titled("Go-to-Market Engineer"), []);
+  assert.deepEqual(titled("Marketing Intern, Spring 2027"), []);
+  assert.deepEqual(titled("R&D Engineer"), []);
+});
+
+test("what is not asked for is no skill", () => {
+  const cases: [string, string[]][] = [
+    ["Python, not Java. No PHP or Perl.", ["Python"]],
+    ["You need no prior experience with Kubernetes, Docker or Terraform. We use Python.", ["Python"]],
+    ["We don't use Java. Python is a must.", ["Python"]],
+    ["Java experience is not required.", []],
+    ["Java or Kotlin are not required", []],
+    ["Java is not required, but a plus.", ["Java"]],
+    ["Not only Python but also Java", ["Java", "Python"]],
+    ["No PHP. Later we may use PHP for the shop.", ["PHP"]],
+    ["Keine Java-Kenntnisse, Python erforderlich", ["Python"]],
+    ["Write to jobs@python.example, see https://react.dev/learn, [our page](https://github.com/acorn) or acorn.ai", []],
+  ];
+  for (const [text, expected] of cases) assert.deepEqual(skillsOf(text), expected, text);
+  assert.deepEqual(skillsOf("No Java needed.", { skills: ["Java"] }), [], "the text knows better than the tag");
+
+  const own = { company: { ...foundVacancy("Snowflake Inc.").company } };
+  assert.deepEqual(skillsOf("At Snowflake we use Python.", own), ["Python"]);
+  assert.deepEqual(skillsOf("At Snowflake we use Python.", { ...own, skills: ["Snowflake"] }), ["Python", "Snowflake"]);
+});
+
+test("tags and skills of the profile join the vocabulary", () => {
+  assert.deepEqual(skillsOf("We are a team.", { skills: ["go", "Node", "Python (FastAPI)", "Communication", "Harbour logistics", "harbour  Logistics", "Agents"] }), [
+    "AI agents", "FastAPI", "Go", "Harbour logistics", "Node.js", "Python",
+  ]);
+  const tagged = foundVacancy("Acorn", { description: "Ships.", skills: ["Harbour logistics", "Weavium", "Payments"] });
+  const texts = foundVacancy("Birch", { description: "- Harbour logistics\n- Experience with Weavium\n- Payments on time are what we offer" });
+  const { market } = rankVacancies([marked(tagged), marked(texts)], { ...CANDIDATE, skills: [{ name: "Tide tables", state: "named" }, { name: "Weavium", state: "backed" }] });
+  assert.deepEqual(market.skills?.map(({ name, vacancies, state }) => [name, vacancies, state]), [
+    ["Harbour logistics", 2, "not_in_profile"],
+    ["Weavium", 2, "backed"],
+    ["Payments", 1, "not_in_profile"],
+  ]);
+  const fit = fitOf({ description: "Tide tables, Python and Rust" }, { skills: [{ name: "Tide tables", state: "named" }, { name: "Python/SQL", state: "backed" }] });
+  assert.deepEqual(fit.covered, [
+    { name: "Tide tables", state: "named", named_in: "text", is_general: false },
+    { name: "Python", state: "backed", named_in: "text", is_general: false },
+  ]);
+  assert.deepEqual(fit.missing?.map(({ name }) => name), ["Rust", "Artificial intelligence"]);
+});
+
+test("the market map counts each vacancy once and leaves out hidden ones", () => {
+  const { market } = rankVacancies(
+    [
+      marked(foundVacancy("Acorn", { title: "Python Engineer", description: "Python, Python and Python3. Git.", skills: ["Python"] })),
+      marked(foundVacancy("Birch", { description: "Python and SQL" })),
+      marked(foundVacancy("Cedar", { description: "SQL, Java" }), "hidden"),
+      marked(foundVacancy("Dune", { description: "We are kind." })),
+    ],
+    { ...CANDIDATE, skills: [{ name: "Python", state: "named" }, { name: "Python 3", state: "backed" }, { name: "SQL", state: "named" }] },
+  );
+  assert.deepEqual(market, {
+    vacancies: 3,
+    without_skills: 1,
+    skills: [
+      { name: "Python", vacancies: 2, state: "backed", is_general: false },
+      { name: "Git", vacancies: 1, state: "not_in_profile", is_general: true },
+      { name: "SQL", vacancies: 1, state: "named", is_general: false },
+    ],
+  });
+  assert.deepEqual(rankVacancies([], null).market, { vacancies: 0, without_skills: 0, skills: null });
+  assert.equal(rankVacancies([marked(foundVacancy("Acorn"))], { ...CANDIDATE, skills: null }).market.skills?.[0]?.state, null);
+});
+
+test("the fit names its facts", () => {
+  assert.deepEqual(fitOf({ ...at("Berlin", "DE"), description: `${STACK} Also Rust and Git.`, work_format: "remote", language: "en", years_of_experience: { min: 5, max: null } }), {
+    band: "good",
+    score: fitOf({ description: `${STACK} Also Rust and Git.` }).score,
+    is_uncertain: false,
+    skill_share: 0.8,
+    covered: ["Python", "LLM", "RAG", "PostgreSQL"].map((name) => ({ name, state: "backed", named_in: "text", is_general: false })),
+    missing: [
+      { name: "Rust", state: "not_in_profile", named_in: "text", is_general: false },
+      { name: "Artificial intelligence", state: "not_in_profile", named_in: "title", is_general: true },
+      { name: "Git", state: "not_in_profile", named_in: "text", is_general: true },
+    ],
+    title: { match: "wanted", asked: "AI Engineer", profile: ["AI Engineer"] },
+    country: { suits: "yes", asked: ["DE"], profile: ["DE", "ES"] },
+    work_format: { suits: "yes", asked: "remote", profile: ["remote", "hybrid"] },
+    language: { suits: "yes", asked: "en", profile: "C1" },
+    years: { suits: "yes", asked: { min: 5, max: null }, profile: 6 },
+    lowered_by: null,
+  });
+  assert.equal(fitOf({ description: "Python, Java, Kotlin and PHP" }).band, "possible");
+  assert.equal(fitOf({ description: "Python, Java, Kotlin, PHP, Scala and Perl" }).band, "poor");
+});
+
+test("missing data lowers nothing", () => {
+  const fit = fitOf({}, { target_roles: null, languages: null, places: { apply: null, current: null, relocation: null }, work_formats: null, years_of_experience: null });
+  assert.equal(fit.band, "good");
+  assert.deepEqual([fit.title.match, fit.country.suits, fit.work_format.suits, fit.language.suits, fit.years.suits, fit.lowered_by], ["unknown", "unknown", "unknown", "unknown", "unknown", null]);
+  const known = fitOf({});
+  assert.deepEqual([known.country.suits, known.work_format.suits, known.language.suits, known.years.suits, known.lowered_by], ["unknown", "unknown", "unknown", "unknown", null]);
+
+  const without = fitOf({}, { skills: null });
+  assert.deepEqual([without.band, without.is_uncertain, without.skill_share, without.covered], ["possible", true, null, null]);
+});
+
+test("few skills make the fit uncertain, not poor", () => {
+  for (const description of ["We are kind.", "Rust and Kotlin", "Python and Git, Jira, Scrum"]) {
+    const { band, is_uncertain } = fitOf({ description });
+    assert.deepEqual([band, is_uncertain], ["possible", true], description);
+  }
+  assert.ok(fitOf({ description: "Python" }).score < fitOf({}).score);
+  assert.ok(fitOf({ description: "Rust and Kotlin" }).score < fitOf({ description: "We are kind." }).score);
+});
+
+test("a long list of tags does not outweigh the text", () => {
+  const skills = ["Java", "Kotlin", "PHP", "Scala", "Perl", "Terraform", "Ansible", "Jenkins", "Kafka", "Hadoop", "MongoDB", "Redis", "Angular", "Tableau"];
+  const fit = fitOf({ skills });
+  assert.deepEqual([fit.band, fit.skill_share, fit.missing?.length], ["good", 0.667, skills.length + 1]);
+  assert.equal(fitOf({ description: skills.join(", ") }).band, "poor", "the same list in the text does");
+});
+
+test("a title of another profession is a poor fit whatever the skills are", () => {
+  const match = titleMatcherFor(["Senior AI Engineer", "Full-Stack Developer"]);
+  const cases: [string, string][] = [
+    ["AI Engineer", "wanted"],
+    ["Staff Software Engineer, AI", "wanted"],
+    ["Fullstack Engineer (m/w/d)", "wanted"],
+    ["Generative AI Developer", "wanted"],
+    ["Backend Engineer", "same_field"],
+    ["Softwareentwickler", "same_field"],
+    ["Software Engineer, Sales Tools", "same_field"],
+    ["Data Scientist", "close"],
+    ["Engineering Manager, AI", "close"],
+    ["Head of Engineering", "close"],
+    ["Technical Recruiter, AI", "other"],
+    ["Sales Engineer, AI", "other"],
+    ["Account Executive - AI", "other"],
+    ["Product Manager, AI", "other"],
+    ["Mechanical Engineer", "other"],
+    ["Business Developer", "other"],
+    ["AI Enthusiast", "unknown"],
+    ["Consultant", "unknown"],
+  ];
+  for (const [title, expected] of cases) assert.equal(match(title), expected, title);
+  assert.equal(titleMatcherFor(["Engineering Manager"])("Engineering Manager, Payments"), "wanted");
+  assert.equal(titleMatcherFor(["Team Lead"])("Team Assistant"), "unknown");
+
+  const recruiter = fitOf({ title: "Technical Recruiter" });
+  assert.deepEqual([recruiter.band, recruiter.lowered_by, recruiter.skill_share], ["poor", ["title"], 1]);
+  assert.equal(fitOf({ title: "Technical Recruiter", description: "We are kind." }).band, "poor");
+  assert.equal(fitOf({ title: "Data Scientist" }).band, "possible");
+});
+
+test("a title with a skill the profile does not name is at most possible", () => {
+  const java = fitOf({ title: "Java Engineer" });
+  assert.deepEqual([java.band, java.lowered_by, java.missing?.[0]], ["possible", ["title_skill"], { name: "Java", state: "not_in_profile", named_in: "title", is_general: false }]);
+  assert.deepEqual(fitOf({ title: "Python Engineer" }).lowered_by, null);
+});
+
+test("countries come from free texts, and an unclear one is not a refusal", () => {
+  const suits = (vacancy: Partial<FoundVacancy>, places: Partial<CandidateSummary["places"]> = {}): string =>
+    fitOf(vacancy, { places: { ...CANDIDATE.places, ...places } }).country.suits;
+  assert.equal(suits(at("Madrid")), "yes");
+  assert.equal(suits(at("Remote - EMEA")), "yes");
+  assert.equal(suits(at("Austin, TX")), "no");
+  assert.equal(suits(at("Somewhere")), "unknown");
+  assert.equal(suits(at("Porto, Portugal")), "unknown", "the profile lists other places, and the candidate lives here");
+  assert.equal(suits(at("Porto, Portugal"), { apply: null }), "yes");
+  assert.equal(suits(at("Austin, TX"), { apply: null }), "unknown");
+  assert.equal(suits(at("Austin, TX"), { apply: ["Spain", "where the sea is"] }), "unknown");
+  assert.equal(suits(at("Austin, TX"), { relocation: "Open to offers" }), "unknown");
+  assert.equal(suits(at("Paris"), { relocation: "Ready to move to France" }), "yes");
+  assert.equal(suits(at("Austin, TX"), { relocation: "Ready to move to France" }), "no");
+  assert.equal(suits(at("Berlin"), { apply: ["EU"] }), "yes");
+  const two = [posting("1", { locations: [{ text: "Austin, TX", city: null, country: "US" }] }), posting("2")];
+  assert.equal(suits({ postings: two }), "unknown", "the place of one posting is not known");
+  assert.deepEqual([fitOf(at("Austin, TX")).band, fitOf(at("Austin, TX")).lowered_by], ["possible", ["country"]]);
+});
+
+test("languages, work formats and years lower the fit only when they are known", () => {
+  const language = (code: string): QuickFit["language"] => fitOf({ language: code }).language;
+  assert.deepEqual(language("de"), { suits: "no", asked: "de", profile: "A2" });
+  assert.deepEqual(language("fr"), { suits: "no", asked: "fr", profile: null });
+  assert.equal(fitOf({ language: "en" }, { languages: [{ name: "Spanish", level: "native" }] }).language.suits, "unknown");
+  assert.equal(fitOf({ language: "fr" }, { languages: [{ name: "Sea speech", level: "native" }] }).language.suits, "unknown");
+  assert.equal(fitOf({ language: "nb" }, { languages: [{ name: "Norwegian", level: "B2" }] }).language.suits, "yes");
+
+  assert.deepEqual(fitOf({ work_format: "on_site" }).lowered_by, ["work_format"]);
+  assert.deepEqual(fitOf({ work_format: "on_site", language: "fr" }).band, "poor");
+  const years = (min: number | null, max: number | null = null): unknown[] => {
+    const fit = fitOf({ years_of_experience: { min, max } });
+    return [fit.years.suits, fit.lowered_by];
+  };
+  assert.deepEqual(years(8), ["no", ["years"]]);
+  assert.deepEqual(years(7), ["no", null], "one year less is no obstacle");
+  assert.deepEqual(years(null, 3), ["yes", null]);
+});
+
+test("the better fit comes first, and other vacancies do not change it", () => {
+  const good = foundVacancy("Acorn", { title: "AI Engineer", description: STACK });
+  const field = foundVacancy("Birch", { title: "Backend Engineer", description: STACK });
+  const kind = foundVacancy("Cedar", { title: "Consultant", description: "We are kind." });
+  const twin = foundVacancy("Dune", { title: "Consultant", description: "We are kind." });
+  const sales = foundVacancy("Elm", { title: "Sales Engineer", description: STACK });
+  const names = (found: FoundVacancy[], candidate: CandidateSummary | null): string[] => rankVacancies(found.map((vacancy) => marked(vacancy)), candidate).vacancies.map(({ found_vacancy_id }) => found_vacancy_id);
+  const mixed = [sales, kind, field, twin, good];
+  assert.deepEqual(names(mixed, CANDIDATE), [good, field, kind, twin, sales].map(({ id }) => id));
+  assert.deepEqual(names(mixed, null), mixed.map(({ id }) => id));
+
+  const plain = foundVacancy("Fir", { title: "AI Engineer", description: `${STACK} Payments platform and Harbour logistics.` });
+  const tagged = foundVacancy("Gum", { skills: ["Harbour logistics", "Payments platform"] });
+  const alone = rankVacancies([marked(plain)], CANDIDATE).vacancies[0]!.fit;
+  const together = rankVacancies([marked(tagged), marked(plain)], CANDIDATE);
+  assert.deepEqual(together.vacancies.find(({ found_vacancy_id }) => found_vacancy_id === plain.id)?.fit, alone);
+  assert.equal(together.market.skills?.find(({ name }) => name === "Harbour logistics")?.vacancies, 2);
+});
+
+test("a summary of another shape is refused", () => {
+  const example = JSON.parse(readFileSync(new URL("../../contract/examples/candidate.example.json", import.meta.url), "utf8")) as CandidateSummary;
+  assert.equal(rankVacancies([], example).vacancies.length, 0);
+  assert.throws(() => rankVacancies([], { ...example, email: "a@example.com" } as never), /unknown key "email"/);
+  assert.throws(() => rankVacancies([], { ...example, skills: [] }), ContractError);
+  assert.throws(() => rankVacancies([], { ...example, skills: [...example.skills!, { name: "GraphQL", state: "backed" }] }), /duplicate "GraphQL"/);
+});
+
+function assessment(vacancy: FoundVacancy, change: Partial<Assessment> = {}): Assessment {
+  const example = JSON.parse(readFileSync(new URL("../../contract/examples/assessment.example.json", import.meta.url), "utf8")) as Assessment;
+  return { ...example, found_vacancy_id: vacancy.id, vacancy_sha256: vacancyHash(vacancy), candidate_sha256: candidateHash(CANDIDATE), ...change };
+}
+
+test("an assessment is outdated when what it was made from changes", () => {
+  const vacancy = foundVacancy("Acorn");
+  const made = assessment(vacancy);
+  assert.equal(changesSince(made, vacancy, CANDIDATE), null);
+  assert.equal(changesSince(made, { ...vacancy, last_seen_at: "2026-12-20T09:00:00Z", postings: [...vacancy.postings, posting("other")] }, CANDIDATE), null);
+  assert.equal(changesSince(made, vacancy, Object.fromEntries(Object.entries(CANDIDATE).reverse()) as never), null, "the order of the keys says nothing");
+  assert.deepEqual(changesSince(made, { ...vacancy, description: "Other text." }, CANDIDATE), { vacancy: true, candidate: false });
+  assert.deepEqual(changesSince(made, { ...vacancy, ...at("Austin, TX") }, CANDIDATE), { vacancy: true, candidate: false });
+  assert.deepEqual(changesSince(made, vacancy, { ...CANDIDATE, years_of_experience: 7 }), { vacancy: false, candidate: true });
+  assert.deepEqual(changesSince(made, vacancy, null), { vacancy: false, candidate: true });
+});
+
+test("a group is ranked together with what a model said", (t) => {
+  const { root, open } = rootWithGroup(t);
+  const store = open();
+  const [acorn, birch, cedar] = [foundVacancy("Acorn"), foundVacancy("Birch", { description: STACK }), foundVacancy("Cedar")];
+  saveFoundToGroup(store, "group-a", [acorn, birch, cedar]);
+  setMark(store, "group-a", { found_vacancy_id: cedar.id, mark: "hidden", vacancy_id: null });
+  saveAssessments(store, "group-a", [assessment(acorn), assessment(birch, { vacancy_sha256: "0".repeat(64) })]);
+  const { vacancies, market } = rankGroup(store, root, "group-a", CANDIDATE);
+  assert.equal(vacancies[0]?.found_vacancy_id, birch.id);
+  assert.equal(market.vacancies, 2);
+  const state = new Map(vacancies.map(({ found_vacancy_id, mark, assessment: made, outdated }) => [found_vacancy_id, [mark, made?.fit ?? null, outdated]]));
+  assert.deepEqual(state.get(acorn.id), ["new", "good", null]);
+  assert.deepEqual(state.get(birch.id), ["new", "good", { vacancy: true, candidate: false }]);
+  assert.deepEqual(state.get(cedar.id), ["hidden", null, null]);
+  assert.equal(rankGroup(store, root, "group-a", null).vacancies[0]?.fit, null);
+});
+
+test("1000 vacancies are ranked in under a second", () => {
+  const filler = "We build software for small harbours, and you will work with a team that shares what it learns. ".repeat(45);
+  const found = Array.from({ length: 1000 }, (_, i) =>
+    marked(foundVacancy(`Company ${i}`, { title: "AI Engineer", description: `${filler}\n\n- ${STACK}\n- Go, Rust or C++\n- No PHP\n\nPlace ${i}`, skills: ["Python", `Topic number ${i}`], ...at("Berlin, Germany") })),
+  );
+  // The best of three: other tests run at the same time.
+  const times = [1, 2, 3].map(() => {
+    const start = performance.now();
+    rankVacancies(found, CANDIDATE);
+    return performance.now() - start;
+  });
+  assert.ok(Math.min(...times) < 1000, `took ${times.map(Math.round).join(", ")} ms`);
+});

@@ -164,13 +164,24 @@ The same role in several cities is one found vacancy with several postings. So i
 | `src/sources/` | The sources |
 | `src/run/` | Starting, following and continuing runs |
 | `src/commands/`, `src/cli.ts` | The commands |
+| `src/rank/` | The ranking of found vacancies by code, the market map, and the list of skills it knows |
 | `src/storage/` | The SQLite database |
+
+### The list of skills
+
+`src/rank/skills.json` holds the skills that code recognises. To add one, add a line with its `name` and its `other_names`. A plural with "s" is found by itself. For a name that needs care, list it again in one of these:
+
+- `exact`: it counts only as it is written here, for example "AI".
+- `ordinary`: it is also an ordinary word, for example "Go". It counts only where the text around it speaks of a skill.
+- `tag_only`: it counts only as a tag or as a skill of the profile, for example "agents".
+
+`general` marks a skill that nearly every vacancy names, such as Git. `not_skills` are words that look like a skill and are none, such as "Series C".
 
 ## Storage
 
 Search data is in `data/search.sqlite`, at the root of the repository. `data/` is personal data and is not committed. Set `TAILOR_CV_DATA` to use another folder.
 
-- The database keeps group sources with their filters, search runs, found vacancies and marks.
+- The database keeps group sources with their filters, search runs, found vacancies, marks and the assessments of a model.
 - The profile, the vacancies, the groups and the CVs stay files in `data/`. What is in a group is said only by its `group.json`: the mark `taken` counts only while the vacancy is there.
 - The data belongs to one group, known by its id and the `created_at` of its `group.json`. When a group is deleted and another one gets its id, the data of the first one is removed at the next use. Its runs stay without a group.
 - Only `src/storage/` uses SQL. Other code calls the functions of `src/storage/index.ts`.

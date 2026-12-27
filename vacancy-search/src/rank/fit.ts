@@ -1,0 +1,198 @@
+// The quick fit: how well a vacancy suits the candidate, by code alone, with the facts it rests on.
+import { locationCountries, placesIn } from "../collect/index.ts";
+import { languageKey } from "../contract/index.ts";
+import type { CandidateSkill, CandidateSummary, FitBand, FoundVacancy, Range, WorkFormat } from "../contract/index.ts";
+// Not from `sources/index.ts`: only the names of languages are needed, not the sources.
+import { languageCode } from "../sources/apify/names.ts";
+import { titleMatcherFor } from "./profession.ts";
+import type { TitleMatch } from "./profession.ts";
+import type { AskedSkill, NamedIn } from "./skills.ts";
+import type { KnownSkill } from "./vocabulary.ts";
+
+export interface FitSkill {
+  name: string;
+  /** not_in_profile: the profile does not name it. The candidate may still have it. */
+  state: CandidateSkill["state"] | "not_in_profile";
+  named_in: NamedIn;
+  /** Asked for nearly everywhere, such as Git. When the profile does not name it, that lowers nothing. */
+  is_general: boolean;
+}
+
+/** unknown: the vacancy or the profile does not say, or not clearly. It never lowers the fit. */
+export type Suits = "yes" | "no" | "unknown";
+
+/** `asked` is of the vacancy, `profile` of the candidate; null when there is no value. */
+export interface QuickFit {
+  band: FitBand;
+  /** From 0 to 1, for the order only: the band decides first. */
+  score: number;
+  /** Too few skills are recognised, or the profile has none: the band is a guess in the middle. */
+  is_uncertain: boolean;
+  /** The part of the asked skills that the profile has, from 0 to 1; null when either has none. */
+  skill_share: number | null;
+  /** The most telling first. */
+  covered: FitSkill[] | null;
+  missing: FitSkill[] | null;
+  title: { match: TitleMatch; asked: string; profile: string[] | null };
+  /** `asked`: codes of the countries, only when the places name at most a few. */
+  country: { suits: Suits; asked: string[] | null; profile: string[] | null };
+  work_format: { suits: Suits; asked: WorkFormat | null; profile: WorkFormat[] | null };
+  /** The language of the text. `profile` is the level; null with "no" means that the profile does not name the language. */
+  language: { suits: Suits; asked: string | null; profile: string | null };
+  years: { suits: Suits; asked: Range | null; profile: number | null };
+  /** What made the band lower than the skills alone. */
+  lowered_by: Lowering[] | null;
+}
+
+export type Lowering = "title" | "title_skill" | "country" | "work_format" | "language" | "years";
+
+const BANDS: readonly FitBand[] = ["poor", "possible", "good"];
+
+/** What part of the asked skills makes a band. A vacancy lists more than one person has. */
+const GOOD_SHARE = 0.5;
+const POSSIBLE_SHARE = 0.25;
+/** With fewer recognised skills the share says nothing. */
+const ENOUGH_SKILLS = 3;
+
+const PLACE_WEIGHT: Record<NamedIn, number> = { title: 3, text: 1, tags: 0.5 };
+const GENERAL_WEIGHT = 0.3;
+const TAGS_LIMIT = 0.5;
+const STATE_WEIGHT: Record<FitSkill["state"], number> = { backed: 1, named: 0.75, not_in_profile: 0 };
+
+/** One year less is no obstacle, and the years of the profile are rounded down. */
+const YEARS_SHORT = 2;
+
+/** The share is pulled to the middle as if these were asked too: one skill of one is not better than nine of ten. */
+const PRIOR = { covered: 1, asked: 2.5 };
+
+const orNull = <T>(values: T[]): T[] | null => (values.length > 0 ? values : null);
+const rounded = (value: number): number => Math.round(value * 1000) / 1000;
+
+function weigh(asked: AskedSkill[], states: Map<KnownSkill, CandidateSkill["state"]>): { skills: FitSkill[]; share: number; weight: number } {
+  const weighed = asked.map(({ skill, named_in }) => {
+    const state = states.get(skill) ?? "not_in_profile";
+    return {
+      fit: { name: skill.name, state, named_in, is_general: skill.general } satisfies FitSkill,
+      weight: !skill.general ? PLACE_WEIGHT[named_in] : state === "not_in_profile" ? 0 : GENERAL_WEIGHT,
+    };
+  });
+  const sum = (entries: typeof weighed): number => entries.reduce((total, { weight }) => total + weight, 0);
+  const own = sum(weighed.filter(({ fit }) => fit.named_in !== "tags"));
+  const tags = sum(weighed.filter(({ fit }) => fit.named_in === "tags"));
+  // Some sources add thirty tags to a text with three skills. All tags together weigh at most half of the text.
+  const factor = own > 0 && tags > own * TAGS_LIMIT ? (own * TAGS_LIMIT) / tags : 1;
+  for (const entry of weighed) if (entry.fit.named_in === "tags") entry.weight *= factor;
+  const weight = sum(weighed);
+  const covered = weighed.reduce((total, entry) => total + entry.weight * STATE_WEIGHT[entry.fit.state], 0);
+  return { skills: weighed.sort((a, b) => b.weight - a.weight).map(({ fit }) => fit), share: weight > 0 ? covered / weight : 0, weight };
+}
+
+interface WantedPlaces {
+  countries: ReadonlySet<string>;
+  /** Of these the profile does not say whether the candidate wants to work there. */
+  home: ReadonlySet<string>;
+  /** Whether a country that is not named is surely not wanted. */
+  isComplete: boolean;
+}
+
+const NOWHERE: ReadonlySet<string> = new Set();
+
+/** The texts are free: one that names no known place leaves every other country open. */
+function wantedPlaces({ apply, current, relocation }: CandidateSummary["places"]): WantedPlaces {
+  const home = (current === null ? null : placesIn(current)?.countries) ?? NOWHERE;
+  const named = (apply ?? []).map((text) => placesIn(text)?.countries ?? null);
+  const move = relocation === null ? NOWHERE : (placesIn(relocation)?.countries ?? null);
+  return {
+    countries: new Set([...named, move, apply === null ? home : null].flatMap((countries) => [...(countries ?? [])])),
+    home,
+    isComplete: apply !== null && move !== null && named.every((countries) => countries !== null),
+  };
+}
+
+/** More codes than this are a region, and naming them all explains nothing. */
+const FEW_COUNTRIES = 5;
+const fewCodes = (codes: Iterable<string>): string[] | null => {
+  const all = [...codes].sort();
+  return all.length > FEW_COUNTRIES ? null : orNull(all);
+};
+
+function fitCountry({ postings }: FoundVacancy, wanted: WantedPlaces): QuickFit["country"] {
+  const places = postings.flatMap(({ locations }) => (locations?.length ? locations.map(locationCountries) : [null]));
+  const asked = new Set(places.flatMap((countries) => [...(countries ?? [])]));
+  const has = (countries: ReadonlySet<string>): boolean => [...asked].some((code) => countries.has(code));
+  // One place that suits is enough, and one that is not known can suit.
+  const suits = has(wanted.countries) ? "yes" : !wanted.isComplete || places.includes(null) || has(wanted.home) ? "unknown" : "no";
+  return { suits, asked: fewCodes(asked), profile: fewCodes(wanted.countries) };
+}
+
+function fitLanguage({ language }: FoundVacancy, levels: Map<string, string>, isReadable: boolean): QuickFit["language"] {
+  if (language === null) return { suits: "unknown", asked: null, profile: null };
+  const level = levels.get(languageKey(language)) ?? null;
+  if (level !== null) return { suits: level === "A1" || level === "A2" ? "no" : "yes", asked: language, profile: level };
+  // Most vacancies are in English: a profile that names other languages only has most likely left it out.
+  return { suits: levels.size === 0 || !isReadable || language === "en" ? "unknown" : "no", asked: language, profile: null };
+}
+
+/** Reads the candidate once; the function it gives is then quick for each vacancy. `states`: the skills of the profile. */
+export function fitTo(candidate: CandidateSummary, states: Map<KnownSkill, CandidateSkill["state"]>): (vacancy: FoundVacancy, asked: AskedSkill[]) => QuickFit {
+  const matchTitle = titleMatcherFor(candidate.target_roles);
+  const places = wantedPlaces(candidate.places);
+  const languages = (candidate.languages ?? []).map(({ name, level }) => ({ code: languageCode(name) ?? languageCode(name.split(/[(,/]/)[0]!), level }));
+  const levels = new Map(languages.flatMap(({ code, level }) => (code === null ? [] : [[languageKey(code), level] as const])));
+  const formats = candidate.work_formats;
+  const own = candidate.years_of_experience;
+
+  return (vacancy, asked) => {
+    const { skills, share, weight } = weigh(asked, states);
+    const isUncertain = asked.filter(({ skill }) => !skill.general).length < ENOUGH_SKILLS || states.size === 0;
+    const covered = skills.filter(({ state }) => state !== "not_in_profile");
+    const missing = skills.filter(({ state }) => state === "not_in_profile");
+
+    const title = { match: matchTitle(vacancy.title), asked: vacancy.title, profile: candidate.target_roles };
+    const country = fitCountry(vacancy, places);
+    const format = vacancy.work_format;
+    const work_format = { suits: format === null || formats === null ? "unknown" : formats.includes(format) ? "yes" : "no", asked: format, profile: formats } as const;
+    const language = fitLanguage(vacancy, levels, languages.every(({ code }) => code !== null));
+    const min = vacancy.years_of_experience?.min ?? null;
+    const years = { suits: vacancy.years_of_experience === null || own === null ? "unknown" : min === null || min <= own ? "yes" : "no", asked: vacancy.years_of_experience, profile: own } as const;
+
+    // "Java Developer" with a text about Docker, AWS and SQL is still about Java.
+    const inTitle = asked.filter(({ skill, named_in }) => named_in === "title" && !skill.general);
+    const lacksTitleSkill = states.size > 0 && inTitle.length > 0 && !inTitle.some(({ skill }) => states.has(skill));
+
+    const lowered: Lowering[] = [
+      ...(title.match === "other" || title.match === "close" ? ["title" as const] : []),
+      ...(country.suits === "no" ? ["country" as const] : []),
+      ...(work_format.suits === "no" ? ["work_format" as const] : []),
+      ...(language.suits === "no" ? ["language" as const] : []),
+      ...(own !== null && min !== null && min - own >= YEARS_SHORT ? ["years" as const] : []),
+    ];
+    let level = isUncertain ? 1 : share >= GOOD_SHARE ? 2 : share >= POSSIBLE_SHARE ? 1 : 0;
+    level -= lowered.length;
+    if (lacksTitleSkill && level === 2) {
+      level = 1;
+      lowered.push("title_skill");
+    }
+    if (title.match === "other") level = 0;
+
+    const pulled = states.size === 0 ? PRIOR.covered / PRIOR.asked : (share * weight + PRIOR.covered) / (weight + PRIOR.asked);
+    const score = pulled + (title.match === "wanted" ? 0.15 : 0) - (title.match === "other" ? 0.4 : 0) - 0.1 * lowered.length - (lacksTitleSkill && !lowered.includes("title_skill") ? 0.1 : 0);
+    return {
+      band: BANDS[Math.max(0, level)]!,
+      score: rounded(Math.min(1, Math.max(0, score))),
+      is_uncertain: isUncertain,
+      skill_share: states.size === 0 || weight === 0 ? null : rounded(share),
+      covered: orNull(covered),
+      missing: orNull(missing),
+      title,
+      country,
+      work_format,
+      language,
+      years,
+      lowered_by: orNull(lowered),
+    };
+  };
+}
+
+/** Sorts the better fit first. */
+export const byFit = (a: QuickFit, b: QuickFit): number => BANDS.indexOf(b.band) - BANDS.indexOf(a.band) || b.score - a.score;

@@ -79,6 +79,16 @@ export const MIGRATIONS: readonly string[] = [
     created_at TEXT NOT NULL
   ) STRICT;
   `,
+  `
+  -- What a model said about a found vacancy of a group. It goes when the vacancy leaves the found list.
+  CREATE TABLE assessment (
+    group_id TEXT NOT NULL,
+    found_vacancy_id TEXT NOT NULL,
+    record TEXT NOT NULL,
+    PRIMARY KEY (group_id, found_vacancy_id),
+    FOREIGN KEY (group_id, found_vacancy_id) REFERENCES group_found (group_id, found_vacancy_id) ON DELETE CASCADE
+  ) STRICT;
+  `,
 ];
 
 /** The version of the database, after checking that this code knows it. */

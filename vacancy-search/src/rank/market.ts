@@ -1,0 +1,38 @@
+// The market map of a group: how many of its vacancies ask for each skill, and what the profile says about it.
+import type { CandidateSkill } from "../contract/index.ts";
+import type { AskedSkill } from "./skills.ts";
+import type { KnownSkill } from "./vocabulary.ts";
+
+export interface MarketSkill {
+  name: string;
+  /** Vacancies that ask for it, each counted once. */
+  vacancies: number;
+  /** not_in_profile: the profile does not name it. The candidate may still have it. Null without a profile or its skills. */
+  state: CandidateSkill["state"] | "not_in_profile" | null;
+  /** Asked for nearly everywhere, such as Git: it says little about a role. */
+  is_general: boolean;
+}
+
+export interface MarketMap {
+  /** The vacancies counted: all but the hidden ones. */
+  vacancies: number;
+  /** Of these, those in which no skill was recognised. */
+  without_skills: number;
+  /** The most asked first; null when there are none. */
+  skills: MarketSkill[] | null;
+}
+
+/** `asked`: the skills of each vacancy that is not hidden. */
+export function marketMap(asked: AskedSkill[][], states: Map<KnownSkill, CandidateSkill["state"]>): MarketMap {
+  const counts = new Map<KnownSkill, number>();
+  for (const skills of asked) for (const { skill } of skills) counts.set(skill, (counts.get(skill) ?? 0) + 1);
+  const skills = [...counts]
+    .map(([skill, vacancies]): MarketSkill => ({
+      name: skill.name,
+      vacancies,
+      state: states.size === 0 ? null : (states.get(skill) ?? "not_in_profile"),
+      is_general: skill.general,
+    }))
+    .sort((a, b) => b.vacancies - a.vacancies || (a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1));
+  return { vacancies: asked.length, without_skills: asked.filter((each) => each.length === 0).length, skills: skills.length > 0 ? skills : null };
+}

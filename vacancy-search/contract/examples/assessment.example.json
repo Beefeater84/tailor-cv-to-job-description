@@ -1,0 +1,36 @@
+{
+  "schema_version": "1.0",
+  "found_vacancy_id": "nimbus-ledger-senior-frontend-engineer-140f046732",
+  "fit": "good",
+  "reason": "The work with TypeScript screens is what the candidate does now.",
+  "covered": [
+    {
+      "requirement": "TypeScript",
+      "quote": "Build new screens in TypeScript and React",
+      "profile_refs": [
+        "skill-typescript",
+        "prj-checkout"
+      ]
+    }
+  ],
+  "missing": [
+    {
+      "requirement": "Automated tests",
+      "quote": "Experience with automated tests"
+    }
+  ],
+  "restrictions": [
+    {
+      "kind": "language",
+      "text": "Written English",
+      "quote": "Good written English",
+      "stops": "no"
+    }
+  ],
+  "vacancy_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "candidate_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "assessed_at": "2026-12-21T10:00:00.000Z",
+  "model": null,
+  "input_tokens": null,
+  "output_tokens": null
+}

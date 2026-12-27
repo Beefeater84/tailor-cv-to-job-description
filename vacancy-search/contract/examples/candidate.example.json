@@ -1,0 +1,35 @@
+{
+  "schema_version": "1.0",
+  "target_roles": [
+    "Senior Frontend Engineer"
+  ],
+  "skills": [
+    {
+      "name": "TypeScript",
+      "state": "backed"
+    },
+    {
+      "name": "GraphQL",
+      "state": "named"
+    }
+  ],
+  "languages": [
+    {
+      "name": "English",
+      "level": "C1"
+    }
+  ],
+  "places": {
+    "apply": [
+      "Germany",
+      "Netherlands"
+    ],
+    "current": "Lisbon, Portugal",
+    "relocation": "Ready to move to Berlin or Amsterdam in 2027."
+  },
+  "work_formats": [
+    "hybrid",
+    "remote"
+  ],
+  "years_of_experience": 7
+}

@@ -8,6 +8,8 @@ The data formats of the search. The JSON Schema of each one describes every fiel
 | Found vacancy | A vacancy a job source returned, with its postings | [`found-vacancy.schema.json`](found-vacancy.schema.json) | [`examples/found-vacancy.example.json`](examples/found-vacancy.example.json) |
 | Run | One request to one source: filters, state, counts, cost | [`run.schema.json`](run.schema.json) | [`examples/run.example.json`](examples/run.example.json) |
 | Group search | The sources of a group and the marks of its found vacancies | [`group-search.schema.json`](group-search.schema.json) | [`examples/group-search.example.json`](examples/group-search.example.json) |
+| Candidate summary | What the ranking knows about the candidate | [`candidate.schema.json`](candidate.schema.json) | [`examples/candidate.example.json`](examples/candidate.example.json) |
+| Assessment | What a model said about a found vacancy of a group | [`assessment.schema.json`](assessment.schema.json) | [`examples/assessment.example.json`](examples/assessment.example.json) |
 
 ## Common rules
 
@@ -50,6 +52,19 @@ The validators are in `../src/contract/`. They check the schema first, then what
 - A source of kind `examples` names its example vacancies; a source of kind `filters` does not.
 - The marks are `new`, `hidden` and `taken`. Only `taken` has a `vacancy_id`, the id in `data/vacancies/`.
 - A mark does not say what is in a group. Only `group.json` does. The commands and the page show a vacancy as `taken` also when the group has it by the address of one of its postings.
+
+**Candidate summary**
+
+- The CV writer makes it from the profile. It has no name and no contacts.
+- `null` means that the profile does not say. The candidate may still have it.
+- A skill is `backed` when a job, a project or a decision of the candidate stands behind it, and `named` when the profile only names it.
+- `places` holds the words of the profile. The ranking finds the countries in them.
+
+**Assessment**
+
+- One per found vacancy and group. A new one replaces the old one.
+- It records the hashes of the vacancy and of the candidate summary. When one of them has changed, the assessment is outdated; it is not deleted.
+- It is removed together with the search data of the group.
 
 ## From a found vacancy to `vacancy.json`
 

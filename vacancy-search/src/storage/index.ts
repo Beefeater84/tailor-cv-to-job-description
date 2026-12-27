@@ -1,4 +1,5 @@
 // The storage of the search: `data/search.sqlite`. No SQL and no SQLite object is needed outside this folder.
+export { getAssessment, listAssessments, saveAssessments } from "./assessments.ts";
 export { StorageError } from "./error.ts";
 export type { StorageErrorCode } from "./error.ts";
 export { findPostingOwner, findSameName, getFoundVacancy, listCompanyVacancies, saveFoundVacancy } from "./found.ts";
