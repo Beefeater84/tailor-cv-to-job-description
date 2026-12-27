@@ -1,6 +1,6 @@
 // The three systems of job boards: where a board is, and how a job of it becomes a posting. None of them needs a key.
 import type { FilterName, PostingLocation, Salary, WorkFormat } from "../../contract/index.ts";
-import { countriesIn } from "../../collect/index.ts";
+import { countriesIn, placesIn } from "../../collect/index.ts";
 import type { CollectedPosting, RawText } from "../../collect/index.ts";
 import { dayOf, idOf, isObject, listOf, numberOf, objectOf, textOf, textsOf } from "../json.ts";
 import type { JsonObject } from "../json.ts";
@@ -57,9 +57,17 @@ function plain(value: unknown): RawText | null {
   return text ? { format: "text", value: text } : null;
 }
 
-/** The country next to a place is of the office. "Remote, EMEA" with an office in Germany is not only in Germany. */
+/**
+ * The country next to a place is of the office. "Remote, EMEA" with an office in Germany is not only in Germany. When
+ * the text seems to name another country than the office, either can be meant: a name can be of two places.
+ */
 function place(text: string, city: unknown, country: unknown): PostingLocation {
-  return { text, city: textOf(city), country: countriesIn(text) === null ? textOf(country) : null };
+  const named = placesIn(text);
+  const office = textOf(country);
+  if (!named || office === null) return { text, city: textOf(city), country: office };
+  const officeCountries = countriesIn(office);
+  const isOther = !named.hasRegion && officeCountries !== null && ![...officeCountries].some((code) => named.countries.has(code));
+  return { text: isOther ? `${text}, ${office}` : text, city: textOf(city), country: null };
 }
 
 const orNull = <T>(list: T[]): T[] | null => (list.length > 0 ? list : null);

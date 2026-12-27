@@ -130,11 +130,13 @@ function checkState(run: SearchRun): string[] {
 export const validateRun = validator<SearchRun>("Search run", runSchema, [filtersSchema], (run) => {
   const violations = [...checkFilters(run.filters, "/filters"), ...checkFilterUse(run), ...checkState(run)];
   if (run.counts) {
-    const { received, new: added, known, dropped } = run.counts;
+    const { received, new: fresh, known, added, dropped, over_limit, skipped } = run.counts;
+    const sum = fresh + known + dropped + over_limit + skipped;
     // Several postings can be one vacancy, so the sum may be less than what was received.
-    if (added + known + dropped > received) {
-      violations.push(`/counts: new, known and dropped give ${added + known + dropped}, more than the ${received} received`);
+    if (sum > received) {
+      violations.push(`/counts: new, known, dropped, over_limit and skipped give ${sum}, more than the ${received} received`);
     }
+    if (added > fresh + known) violations.push(`/counts/added: is ${added}, more than the ${fresh + known} new and known vacancies`);
   }
   return violations;
 });

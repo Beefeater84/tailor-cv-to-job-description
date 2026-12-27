@@ -1,5 +1,5 @@
 // The filters of a search as the input of the actor `fantastic-jobs/advanced-linkedin-job-search-api`.
-import { words } from "../../contract/index.ts";
+import { languageKey, words } from "../../contract/index.ts";
 import type { FilterName, FilterUse, Range, SearchFilters, WorkFormat } from "../../contract/index.ts";
 import type { SearchRequest } from "../../collect/index.ts";
 import type { JsonObject } from "../json.ts";
@@ -76,7 +76,7 @@ export function actorInput({ filters, since }: SearchRequest, now: Date): ActorI
     organizationEmployeesLte: company_size?.max,
     aiExperienceLevelFilter: years_of_experience && experienceLevels(years_of_experience),
     aiLanguageFilter: allNames(languages, (code) => {
-      const name = languageName(code);
+      const name = languageName(languageKey(code));
       return name === null ? null : [name];
     }),
     organizationExclusionSearch: companies_exclude,

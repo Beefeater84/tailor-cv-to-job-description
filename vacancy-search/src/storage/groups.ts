@@ -106,6 +106,11 @@ export function countAddedByRun(store: Store, groupId: string, runId: string): n
   return Number(store.db.prepare("SELECT count(*) AS n FROM group_found WHERE group_id = ? AND added_by_run = ?").get(groupId, runId)?.n);
 }
 
+/** Whether this run added the vacancy to the found list of the group. */
+export function isAddedByRun(store: Store, groupId: string, foundVacancyId: string, runId: string): boolean {
+  return store.db.prepare("SELECT 1 FROM group_found WHERE group_id = ? AND found_vacancy_id = ? AND added_by_run = ?").get(groupId, foundVacancyId, runId) !== undefined;
+}
+
 /** Changes the mark of a found vacancy that is in the group. */
 export function setMark(store: Store, groupId: string, value: FoundMark): void {
   const { found_vacancy_id, mark, vacancy_id } = validateFoundMark(value);

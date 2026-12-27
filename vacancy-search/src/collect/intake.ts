@@ -1,13 +1,13 @@
 // Takes the pages a source gives, applies the filters left to code, and stores each posting in the vacancy it belongs to.
-import { ContractError, SEARCH_VERSION, foundVacancyId, siteOf, validateFoundVacancy } from "../contract/index.ts";
+import { ContractError, SEARCH_VERSION, companyKey, foundVacancyId, languageKey, siteOf, vacancyKey, validateFoundVacancy } from "../contract/index.ts";
 import type { FilterUse, FoundVacancy, Posting, PostingLocation, Range, RunCounts, SearchFilters } from "../contract/index.ts";
-import { countAddedByRun, findPostingOwner, findSameName, getFoundVacancy, isInGroup, saveFoundToGroup, storeTogether } from "../storage/index.ts";
+import { countAddedByRun, findPostingOwner, findSameName, getFoundVacancy, isAddedByRun, isInGroup, listCompanyVacancies, saveFoundToGroup, storeTogether } from "../storage/index.ts";
 import type { Store } from "../storage/index.ts";
 import { locationCountries, postingFilter } from "./filters.ts";
-import { ALIKE, likeness, textWords } from "./likeness.ts";
-import type { TextWords } from "./likeness.ts";
+import { openingText, paragraphsOf, sameOpening } from "./likeness.ts";
+import type { OpeningText } from "./likeness.ts";
 import { toMarkdown } from "./markdown.ts";
-import type { CollectedPosting, SourcePage } from "./source.ts";
+import type { CollectedPosting, RawText, SourcePage } from "./source.ts";
 
 /** A longer text is not a vacancy. It is not cut, because a cut text would look complete. */
 const MAX_TEXT_LENGTH = 200_000;
@@ -34,17 +34,46 @@ export interface SkippedPosting {
 export interface IntakeResult {
   /** The counts of the run up to now, ready for the run record. */
   counts: RunCounts;
-  /** Those of this page. They are in `received` and in no other count. */
+  /** Those of this page. They are in the count `skipped`, together with the records the source could not read. */
   skipped: SkippedPosting[];
 }
 
-export interface Intake {
-  /**
-   * Stores a page, all of it or nothing. When it returns, a crash does not lose the page. After an error the counts are
-   * not reliable: continue the run with a new intake.
-   */
-  add(page: SourcePage, options?: { now?: Date }): IntakeResult;
+/** A page that is filtered and converted, and not stored yet. */
+export interface PreparedPage {
+  accepted: { found: FoundVacancy; text: OpeningText }[];
+  received: number;
+  dropped: number;
+  /** Records the source could not read. */
+  unreadable: number;
+  skipped: SkippedPosting[];
 }
+
+/** A company that gives many postings of a run under different titles. */
+export interface CrowdingCompany {
+  name: string;
+  /** Its postings and all postings that the run received. */
+  postings: number;
+  of: number;
+}
+
+export interface Intake {
+  /** Filters and converts a page. This takes most of the time, so it is done before the database is locked. */
+  prepare(page: SourcePage, options?: { now?: Date }): PreparedPage;
+  /**
+   * Stores a prepared page, all of it or nothing, together with what `alongside` stores: it gets the counts of the run.
+   * When it returns, a crash does not lose the page. After an error the intake is as it was, and the page can be stored
+   * again.
+   */
+  store(page: PreparedPage, alongside?: (counts: RunCounts) => void): IntakeResult;
+  /** `prepare` and `store` together. */
+  add(page: SourcePage, options?: { now?: Date }): IntakeResult;
+  /** The company that takes the most room in what the run received up to now, when it takes much. */
+  crowdingCompany(): CrowdingCompany | null;
+}
+
+/** A company crowds a search with at least this many titles and this share of the postings. */
+const CROWDING_TITLES = 4;
+const CROWDING_SHARE = 0.25;
 
 function oneLine(text: string | null): string | null {
   return text?.toWellFormed().replace(/\s+/g, " ").trim() || null;
@@ -67,6 +96,22 @@ function cleanDay(day: string | null): string | null {
   return day && /^\d{4}-\d{2}-\d{2}$/.test(day) && new Date(`${day}T00:00:00Z`).toJSON()?.startsWith(day) ? day : null;
 }
 
+/** The URL with the characters encoded that `URL` lets pass and the contract does not: "|", "[", "]", "^" and a lone "%". */
+function encodeUrl(url: string): string {
+  const { href, pathname, search, hash } = new URL(url);
+  const start = href.slice(0, href.length - pathname.length - search.length - hash.length);
+  const rest = href.slice(start.length);
+  return start + rest.replace(/%(?![\da-f]{2})/gi, "%25").replace(/[^\w\-.~:/?#@!$&'()*+,;=%]/g, encodeURIComponent).replace(/(?<=#.*)#/g, "%23");
+}
+
+/** Null for a website the contract does not take. It is only extra information, so it is not repaired. */
+function cleanWebsite(website: string | null): string | null {
+  const text = website?.trim() ?? "";
+  if (!/^https?:/i.test(text) || siteOf(text) === null) return null;
+  const { href } = new URL(text);
+  return encodeUrl(href) === href ? href : null;
+}
+
 /** A list without blank and repeated items; null when nothing is left. */
 function cleanList<T>(items: T[] | null, clean: (item: T) => T | null): T[] | null {
   const unique = new Map((items ?? []).flatMap((item) => {
@@ -85,21 +130,20 @@ function cleanLocation(location: PostingLocation): PostingLocation | null {
 
 /** The posting with its optional values brought to the form of the contract, before the filters look at them. */
 function cleanPosting(posting: CollectedPosting): CollectedPosting {
-  const website = posting.company.website?.trim() ?? "";
   return {
     ...posting,
     source_id: posting.source_id.trim(),
-    url: URL.canParse(posting.url) ? new URL(posting.url).href : posting.url,
+    url: URL.canParse(posting.url) ? encodeUrl(posting.url) : posting.url,
     title: oneLine(posting.title) ?? "",
     company: {
       name: oneLine(posting.company.name) ?? "",
-      website: /^https?:/i.test(website) && siteOf(website) !== null ? new URL(website).href : null,
+      website: cleanWebsite(posting.company.website),
       size: cleanSizes(posting.company.size),
       industry: oneLine(posting.company.industry),
       is_agency: posting.company.is_agency,
     },
     locations: cleanList(posting.locations, cleanLocation),
-    language: posting.language && /^[a-z]{2}$/.test(posting.language) ? posting.language : null,
+    language: posting.language && /^[a-z]{2}$/.test(posting.language) ? languageKey(posting.language) : null,
     seniority: oneLine(posting.seniority),
     years_of_experience: cleanSizes(posting.years_of_experience),
     salary: posting.salary && /^[A-Z]{3}$/.test(posting.salary.currency) ? cleanRange(posting.salary) : null,
@@ -135,28 +179,93 @@ function toFoundVacancy(source: string, posting: CollectedPosting, seenAt: strin
 }
 
 /**
+ * Which paragraphs a company puts into texts with different titles. Its texts are those of the source, also the ones that
+ * no filter lets pass, and the stored ones. They are read only for a company with two postings of one name.
+ */
+class CompanyTexts {
+  /** The postings of the source by company, how many have each name, and how many are read. */
+  private seen = new Map<string, { postings: CollectedPosting[]; names: Map<string, number>; read: number }>();
+  /** For each paragraph of a company the name of its vacancy, or null when several have it. */
+  private paragraphs = new Map<string, Map<string, string | null>>();
+  private siblings: CollectedPosting[] | undefined;
+
+  constructor(private readonly store: Store) {}
+
+  /** Takes the postings of a page, or all of its companies when the source has them. */
+  see({ postings, siblings }: SourcePage): void {
+    if (siblings) {
+      if (siblings === this.siblings) return;
+      // The companies before do not come again, and their texts can take a hundred megabytes.
+      this.seen.clear();
+      this.paragraphs.clear();
+    }
+    this.siblings = siblings;
+    for (const posting of siblings ?? postings) {
+      const key = companyKey(posting.company.name);
+      const known = this.seen.get(key) ?? { postings: [], names: new Map<string, number>(), read: 0 };
+      const name = vacancyKey(posting.company.name, posting.title);
+      known.postings.push(posting);
+      known.names.set(name, (known.names.get(name) ?? 0) + 1);
+      this.seen.set(key, known);
+    }
+  }
+
+  /** Reads what is known about the company, when another posting may have this name. It takes up to a second. */
+  learn({ company, title }: FoundVacancy): void {
+    const key = companyKey(company.name);
+    const name = vacancyKey(company.name, title);
+    const seen = this.seen.get(key);
+    if ((seen?.names.get(name) ?? 0) < 2 && findSameName(this.store, company.name, title).length === 0) return;
+    let paragraphs = this.paragraphs.get(key);
+    const add = (vacancy: string, text: RawText): void => {
+      for (const paragraph of paragraphsOf(text)) {
+        const known = paragraphs!.get(paragraph);
+        if (known === undefined) paragraphs!.set(paragraph, vacancy);
+        else if (known !== vacancy) paragraphs!.set(paragraph, null);
+      }
+    };
+    if (!paragraphs) {
+      this.paragraphs.set(key, (paragraphs = new Map()));
+      for (const stored of listCompanyVacancies(this.store, company.name)) add(vacancyKey(stored.company.name, stored.title), { format: "text", value: stored.description });
+    }
+    for (; seen && seen.read < seen.postings.length; seen.read++) {
+      const posting = seen.postings[seen.read]!;
+      if (posting.text.value.length <= MAX_TEXT_LENGTH) add(vacancyKey(posting.company.name, posting.title), posting.text);
+    }
+  }
+
+  isShared(company: string): (paragraph: string) => boolean {
+    const paragraphs = this.paragraphs.get(companyKey(company));
+    return (paragraph) => paragraphs?.get(paragraph) === null;
+  }
+}
+
+/**
  * Opens the intake of one run. It keeps the counts of the run in memory. To continue a run, open a new one with the
  * same options and give it all pages again: what is stored already is only updated, and the counts come out the same.
  */
 export function openIntake(store: Store, options: IntakeOptions): Intake {
   const { source, groupId, runId, filters, filterUse, startedAt } = options;
   const dropReason = postingFilter(filters, filterUse.by_code ?? [], new Date(startedAt));
-  const counts: RunCounts = { received: 0, new: 0, known: 0, dropped: 0 };
+  const companyTexts = new CompanyTexts(store);
+  const companies = new Map<string, { name: string; postings: number; titles: Set<string> }>();
+  let counts: RunCounts = { received: 0, new: 0, known: 0, added: 0, dropped: 0, over_limit: 0, skipped: 0 };
   /** The vacancies this run has counted: several postings of one are counted once. */
   const counted = new Set<string>();
 
   // Vacancies the group has already do not count: otherwise a second run over the same postings would never reach new ones.
   let room = filterUse.by_code?.includes("limit") ? filters.limit - countAddedByRun(store, groupId, runId) : Infinity;
 
-  /** `texts` holds the words of stored vacancies while a page is stored, so that each text is read once. */
-  function findId(found: FoundVacancy, incoming: TextWords, texts: Map<string, TextWords>): string {
+  /** `texts` holds the texts of stored vacancies while a page is stored, so that each one is read once. */
+  function findId(found: FoundVacancy, incoming: OpeningText, texts: Map<string, OpeningText>): string {
     const { source_id } = found.postings[0]!;
     // A stored posting stays where it is, also when its title or text has changed.
     const owner = findPostingOwner(store, source, source_id);
     if (owner !== null) return owner;
     // The vacancy with this id is looked at too: its postings can all have another title now.
     const candidates = new Set([...findSameName(store, found.company.name, found.title), found.id]);
-    let best: { id: string; likeness: number } | null = null;
+    const isShared = companyTexts.isShared(found.company.name);
+    let best: { id: string; alike: number } | null = null;
     let idIsFree = false;
     for (const id of candidates) {
       let stored = texts.get(id);
@@ -166,65 +275,93 @@ export function openIntake(store: Store, options: IntakeOptions): Intake {
           idIsFree = true;
           continue;
         }
-        texts.set(id, (stored = textWords(vacancy.description)));
+        texts.set(id, (stored = openingText(vacancy.description)));
       }
-      const value = likeness(incoming, stored);
-      if (value >= ALIKE && value > (best?.likeness ?? 0)) best = { id, likeness: value };
+      const alike = sameOpening(incoming, stored, isShared);
+      if (alike > (best?.alike ?? 0)) best = { id, alike };
     }
     if (best) return best.id;
     return idIsFree ? found.id : foundVacancyId(found.company.name, found.title, JSON.stringify([source, source_id]));
   }
 
-  /** Stores the posting in its vacancy. False when the vacancy would be a new one of the group above the limit. */
-  function save(found: FoundVacancy, texts: Map<string, TextWords>): boolean {
-    const incoming = textWords(found.description);
-    const id = findId(found, incoming, texts);
-    if (room <= 0 && !isInGroup(store, groupId, id)) return false;
+  /** Stores one posting. `step` is what the page changes; it becomes the state of the intake when the page is stored. */
+  function save({ found, text }: PreparedPage["accepted"][number], texts: Map<string, OpeningText>, step: { counts: RunCounts; room: number; counted: Set<string> }): void {
+    const id = findId(found, text, texts);
+    if (step.room <= 0 && !isInGroup(store, groupId, id)) {
+      step.counts.over_limit++;
+      return;
+    }
     const { saved, added } = saveFoundToGroup(store, groupId, [{ ...found, id }], runId);
-    room -= added.length;
+    step.room -= added.length;
     const { status, vacancy } = saved[0]!;
     texts.delete(id);
-    if (vacancy.description === found.description) texts.set(id, incoming);
-    if (counted.has(id)) return true;
-    counted.add(id);
+    if (vacancy.description === found.description) texts.set(id, text);
+    if (counted.has(id) || step.counted.has(id)) return;
+    step.counted.add(id);
     // A continued run finds what it stored before it was interrupted: that is still new, when this source stored it.
     const isNew = status === "new" || (Date.parse(vacancy.first_seen_at) >= Date.parse(startedAt) && vacancy.postings[0]!.source === source);
-    counts[isNew ? "new" : "known"]++;
-    return true;
+    step.counts[isNew ? "new" : "known"]++;
+    if (isAddedByRun(store, groupId, id, runId)) step.counts.added++;
   }
 
-  return {
-    add({ postings, skipped: unreadable }, { now = new Date() } = {}) {
-      const skipped: SkippedPosting[] = [];
-      const accepted: FoundVacancy[] = [];
-      let dropped = 0;
-      for (const raw of postings) {
+  function countCompany({ company, title }: CollectedPosting): void {
+    const key = companyKey(company.name);
+    const known = companies.get(key) ?? { name: company.name, postings: 0, titles: new Set() };
+    known.postings++;
+    known.titles.add(vacancyKey(company.name, title));
+    companies.set(key, known);
+  }
+
+  const intake: Intake = {
+    prepare(page, { now = new Date() } = {}) {
+      const prepared: PreparedPage = { accepted: [], received: page.postings.length + page.skipped, dropped: 0, unreadable: page.skipped, skipped: [] };
+      companyTexts.see(page);
+      for (const raw of page.postings) {
         const posting = cleanPosting(raw);
         // Before the filters: a posting without a title would count as one with the wrong title.
         const missing = (["source_id", "title"] as const).filter((key) => !posting[key]);
         if (missing.length > 0) {
-          skipped.push({ source_id: posting.source_id, reason: `has no ${missing.join(" and no ")}` });
+          prepared.skipped.push({ source_id: posting.source_id, reason: `has no ${missing.join(" and no ")}` });
           continue;
         }
+        countCompany(posting);
         if (dropReason(posting) !== null) {
-          dropped++;
+          prepared.dropped++;
           continue;
         }
         try {
-          accepted.push(toFoundVacancy(source, posting, now.toISOString()));
+          const found = toFoundVacancy(source, posting, now.toISOString());
+          if (findPostingOwner(store, source, posting.source_id) === null) companyTexts.learn(found);
+          prepared.accepted.push({ found, text: openingText(found.description) });
         } catch (error) {
           if (!(error instanceof ContractError)) throw error;
-          skipped.push({ source_id: posting.source_id, reason: error.violations.join("; ").slice(0, 500) });
+          prepared.skipped.push({ source_id: posting.source_id, reason: error.violations.join("; ").slice(0, 500) });
         }
       }
+      return prepared;
+    },
+
+    store({ accepted, received, dropped, unreadable, skipped }, alongside = () => {}) {
+      const next = { ...counts, received: counts.received + received, dropped: counts.dropped + dropped, skipped: counts.skipped + unreadable + skipped.length };
+      const step = { counts: next, room, counted: new Set<string>() };
       // Finding the vacancy of a posting and storing it is one step: another run may store the same vacancy meanwhile.
       storeTogether(store, () => {
-        const texts = new Map<string, TextWords>();
-        for (const found of accepted) if (!save(found, texts)) dropped++;
+        const texts = new Map<string, OpeningText>();
+        for (const posting of accepted) save(posting, texts, step);
+        alongside(next);
       });
-      counts.received += postings.length + unreadable;
-      counts.dropped += dropped;
+      ({ counts, room } = step);
+      for (const id of step.counted) counted.add(id);
       return { counts: { ...counts }, skipped };
     },
+
+    add: (page, options) => intake.store(intake.prepare(page, options)),
+
+    crowdingCompany() {
+      const largest = [...companies.values()].filter(({ titles }) => titles.size >= CROWDING_TITLES).sort((a, b) => b.postings - a.postings)[0];
+      if (!largest || largest.postings < counts.received * CROWDING_SHARE) return null;
+      return { name: largest.name, postings: largest.postings, of: counts.received };
+    },
   };
+  return intake;
 }

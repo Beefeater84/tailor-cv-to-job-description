@@ -1,5 +1,5 @@
 // Found vacancies and their postings.
-import { validateFoundVacancy, vacancyKey } from "../contract/index.ts";
+import { companyKey, validateFoundVacancy, vacancyKey } from "../contract/index.ts";
 import type { FoundVacancy } from "../contract/index.ts";
 import { StorageError } from "./error.ts";
 import { mergeFoundVacancies } from "./merge.ts";
@@ -42,6 +42,16 @@ export function findSameName(store: Store, company: string, title: string): stri
     )
     .all(vacancyKey(company, title))
     .map(({ id }) => String(id));
+}
+
+/** The found vacancies with a posting of this company, whatever their titles. */
+export function listCompanyVacancies(store: Store, company: string): FoundVacancy[] {
+  // The key is a JSON list that starts with the company.
+  const start = `${JSON.stringify([companyKey(company)]).slice(0, -1)},`;
+  return store.db
+    .prepare("SELECT id, record FROM found_vacancy WHERE id IN (SELECT found_vacancy_id FROM posting WHERE name_key >= ? AND name_key < ?)")
+    .all(start, `${start}\u{10ffff}`)
+    .map(({ id, record }) => parseFoundVacancy(String(id), record));
 }
 
 /**

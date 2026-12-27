@@ -18,6 +18,9 @@ const FILTERS_ID = "filters";
 /** Asked for again on a repeat: a posting can reach a source some hours after its publication. */
 const OVERLAP_MS = 24 * 60 * 60 * 1000;
 
+/** A run that lost a larger share of its records than this is not one to build on. */
+const MAY_BE_LOST = 0.1;
+
 /** Several signs of life fit into the silence after which a process counts as dead. */
 const SIGN_OF_LIFE_MS = WORKER_SILENT_MS / 6;
 
@@ -61,12 +64,15 @@ function requireFilters(store: Store, root: string, groupId: string): SearchFilt
 
 /**
  * The time from which a paid source has to be asked: its last succeeded run has the older postings. Null, which asks for
- * all, when that run had other filters or may have been cut by its limit, and for a free source.
+ * all, when that run had other filters, may have been cut by its limit or lost many records, and for a free source.
  */
 function sinceLastRun(store: Store, groupId: string, source: VacancySource, filters: SearchFilters): string | null {
   if (!source.isPaid) return null;
   const last = listRunWork(store, groupId).find(({ run }) => run.source === source.name && run.state === "succeeded")?.run;
-  if (!last || last.counts!.received >= filters.limit || !isDeepStrictEqual(last.filters, filters)) return null;
+  if (!last || !isDeepStrictEqual(last.filters, filters)) return null;
+  const { received, over_limit, skipped } = last.counts!;
+  const isCut = over_limit > 0 || (last.max_results !== null && received >= last.max_results);
+  if (isCut || skipped > received * MAY_BE_LOST) return null;
   return new Date(Date.parse(last.started_at!) - OVERLAP_MS).toISOString();
 }
 
@@ -109,7 +115,7 @@ function obstacle({ store, now = () => new Date() }: SearchContext, groupId: str
   if (last?.can_continue) {
     return `The run ${last.run.id} is paid for, and its results are not read. Continue it, that costs nothing more: npm run search:continue -- ${last.run.id}. To start a new paid run anyway, add --leave-unfinished`;
   }
-  if (last?.status === "interrupted") {
+  if (last?.is_start_uncertain) {
     return `The run ${last.run.id} broke off while it was being started, so it may have started at the source and cost money. Look at the runs in the account of the source, then add --leave-unfinished to start a new one`;
   }
   return null;
@@ -142,6 +148,7 @@ function openRun(context: SearchContext, groupId: string, source: VacancySource,
       source_run_id: null,
       filters,
       filter_use: plan.filter_use,
+      max_results: plan.max_results,
       state: "running",
       created_at: at,
       started_at: at,
@@ -266,14 +273,14 @@ export function continueSearch(context: SearchContext, runId: string): Promise<S
     const source = storeTogether(store, () => {
       const work = getRunWork(store, runId);
       if (!work) throw new Error(`There is no search run "${runId}"`);
-      const { status, can_continue, run } = viewOf(work, now());
+      const { status, can_continue, is_start_uncertain, run } = viewOf(work, now());
       if (status === "queued" || status === "running") throw new Error(`The run ${runId} is still going on in another process`);
       if (status === "succeeded") throw new Error(`The run ${runId} has succeeded, there is nothing to continue`);
       if (work.group_id === null) throw new Error(`The group of the run ${runId} was removed`);
       requireGroup(root, work.group_id);
       if (!can_continue) {
         throw new Error(
-          status === "failed"
+          status === "failed" && !is_start_uncertain
             ? `The run ${runId} has ended with an error, there is nothing to continue: ${run.error}`
             : `The run ${runId} broke off while it was being started, and its id at the source is not known. Look at the runs in the account of the source`,
         );

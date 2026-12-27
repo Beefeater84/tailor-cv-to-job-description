@@ -32,6 +32,11 @@ export interface CollectedPosting {
 /** A part of the answer of a source, stored as a whole. */
 export interface SourcePage {
   postings: CollectedPosting[];
+  /**
+   * All postings of the companies of this page, when the source has them already; the same list on every page of a
+   * company. They only show which paragraphs a company puts into many texts. Without it, the pages up to now show that.
+   */
+  siblings?: CollectedPosting[];
   /** Records of the answer the source could not read as a posting. */
   skipped: number;
 }
@@ -48,6 +53,13 @@ export interface SourcePlan {
   filter_use: FilterUse;
   /** The most the run can cost, in USD; 0 for a free source. */
   max_cost_usd: number;
+  /** The most postings the source is asked for; null when it gives all it has. */
+  max_results: number | null;
+}
+
+/** Thrown by a paid source when nothing was started and nothing is paid. After any other error a start is possible. */
+export class NotStartedError extends Error {
+  override name = "NotStartedError";
 }
 
 /** What a source tells about a run while it works; each field when it becomes known. */
@@ -64,8 +76,8 @@ export interface CollectRequest extends SearchRequest {
   plan: SourcePlan;
   /** The run at the source to continue, without starting or paying for a new one; null starts one. */
   source_run_id: string | null;
-  /** Returns after the update is stored. */
-  report(update: SourceUpdate): void;
+  /** Must be awaited: it ends after the update is stored, which can take minutes when the database is busy. */
+  report(update: SourceUpdate): void | Promise<void>;
   signal: AbortSignal;
 }
 

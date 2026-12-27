@@ -26,7 +26,7 @@ export function fakeSource(name: string, cost: number, collect: (request: Collec
     name,
     isPaid: cost > 0,
     asked,
-    plan: () => Promise.resolve({ filter_use: { by_source: null, by_code: ["titles_include", "limit"], not_applied: null }, max_cost_usd: cost }),
+    plan: () => Promise.resolve({ filter_use: { by_source: null, by_code: ["titles_include", "limit"], not_applied: null }, max_cost_usd: cost, max_results: cost > 0 ? 10 : null }),
     collect(request) {
       asked.push(request);
       return collect(request);
@@ -37,7 +37,7 @@ export function fakeSource(name: string, cost: number, collect: (request: Collec
 /** A free source that gives these pages. */
 export function freeSource(name: string, ...pages: SourcePage[]): FakeSource {
   return fakeSource(name, 0, async function* ({ report }) {
-    report({ cost_usd: 0 });
+    await report({ cost_usd: 0 });
     yield* pages;
   });
 }
@@ -45,8 +45,8 @@ export function freeSource(name: string, ...pages: SourcePage[]): FakeSource {
 /** A paid source that gives these pages and tells its id and cost. */
 export function paidSource(name: string, cost: number, ...pages: SourcePage[]): FakeSource {
   return fakeSource(name, cost, async function* ({ source_run_id, report }) {
-    if (source_run_id === null) report({ source_run_id: `remote-${name}` });
+    if (source_run_id === null) await report({ source_run_id: `remote-${name}` });
     yield* pages;
-    report({ cost_usd: cost / 2 });
+    await report({ cost_usd: cost / 2 });
   });
 }

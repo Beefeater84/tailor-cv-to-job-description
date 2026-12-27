@@ -35,7 +35,10 @@ export function notApplied({ not_applied }: FilterUse): string[] {
 }
 
 function countsOf({ run: { counts } }: RunView): string {
-  return counts ? `received ${counts.received}, new ${counts.new}, known ${counts.known}, dropped by the filters ${counts.dropped}` : "nothing received";
+  if (!counts) return "nothing received";
+  const { received, new: fresh, known, added, dropped, over_limit, skipped } = counts;
+  const rare = [...(over_limit > 0 ? [`left out by the limit ${over_limit}`] : []), ...(skipped > 0 ? [`not readable ${skipped}`] : [])];
+  return [`received ${received}`, `added to the group ${added}`, `already in the group ${fresh + known - added}`, `dropped by the filters ${dropped}`, ...rare].join(", ");
 }
 
 function costOf({ run: { max_cost_usd, cost_usd } }: RunView): string {

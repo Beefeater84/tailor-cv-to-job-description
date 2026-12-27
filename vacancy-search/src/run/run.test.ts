@@ -4,7 +4,11 @@
 // - another process sees the state and the counts while a run goes on;
 // - a paid source needs consent to its maximum; all paid runs together stay within it; without consent it is not even planned;
 // - without a group or filters nothing is planned; a group deleted before the start or during the run stops the run;
-// - a repeat asks a paid source only for newer postings: not after a cut run, other filters, or with `full`;
+// - a repeat asks a paid source only for newer postings: not after a cut run, other filters, many lost records, or with `full`;
+// - a run without a single readable record has failed, and can be read again;
+// - a paid start whose answer is lost blocks the next one; a refused start does not;
+// - a database that is locked for longer than one wait loses neither the id of a paid run nor a page;
+// - a company that crowds a paid run is named;
 // - stopping keeps the pages and leaves runs that are continued without paying again; a paid run that has not started is over;
 // - a run of a dead process is interrupted, also one of a process whose clock was wrong; it can be taken once;
 // - a process that lost its run stores nothing more;
@@ -12,11 +16,16 @@
 // - a failed continuation keeps the cost; the unknown cost of a succeeded run is its maximum;
 // - postings that cannot be stored give one warning.
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { collected, searchFilters } from "../collect/testing.ts";
+import { Worker } from "node:worker_threads";
+import { collected, runCounts, searchFilters } from "../collect/testing.ts";
 import type { SourcePage, VacancySource } from "../collect/index.ts";
+import { createApifySource } from "../sources/index.ts";
+import { fakeApi } from "../sources/testing.ts";
+import type { Answer } from "../sources/testing.ts";
 import { WORKER_SILENT_MS, addRun, listGroupFound, listRunWork, takeRun } from "../storage/index.ts";
 import type { Store } from "../storage/index.ts";
 import { example } from "../storage/testing.ts";
@@ -64,14 +73,14 @@ test("sources run side by side and do not stop each other", async (t) => {
   const [first, second, third] = await startSearch(context, "group-a");
   assert.equal(first!.outcome, "failed");
   assert.equal(first!.run!.run.error, "The server is down");
-  assert.deepEqual(first!.run!.run.counts, { received: 1, new: 1, known: 0, dropped: 0 });
+  assert.deepEqual(first!.run!.run.counts, runCounts({ received: 1, new: 1, added: 1 }));
   assert.equal(second!.outcome, "succeeded");
   assert.deepEqual(second!.run!.warnings, ["One board is empty"]);
   assert.deepEqual([third!.outcome, third!.reason, third!.run], ["not_started", "No key", null]);
   assert.equal(foundCount(context.store), 3);
 
   const again = await startSearch({ ...context, sources: [working] }, "group-a");
-  assert.deepEqual(again[0]!.run!.run.counts, { received: 2, new: 0, known: 2, dropped: 0 });
+  assert.deepEqual(again[0]!.run!.run.counts, runCounts({ received: 2, known: 2 }));
 });
 
 test("another process sees a run while it goes on", async (t) => {
@@ -162,10 +171,113 @@ test("a repeat asks a paid source only for newer postings", async (t) => {
   assert.equal(free.asked.at(-1)!.since, null);
   assert.equal((await planSearch({ ...context, now: () => time }, "group-a"))[0]!.since, "2026-12-09T12:02:00.000Z");
 
-  saveFilters(context.store, context.root, "group-a", searchFilters({ limit: 1 }));
+  saveFilters(context.store, context.root, "group-a", searchFilters({ limit: 11 }));
   assert.equal(await search(), null);
-  // The last run has returned as many postings as its limit allows.
-  assert.equal(await search(), null);
+});
+
+test("a run that was cut or lost many records is no base for a repeat", async (t) => {
+  const page10 = page(...Array.from({ length: 10 }, (_, i) => String(i)));
+  const repeats = async (limit: number, answer: SourcePage): Promise<boolean> => {
+    const paid = paidSource("paid", 1, answer);
+    const context = setUp(t, paid);
+    saveFilters(context.store, context.root, "group-a", searchFilters({ limit }));
+    for (let i = 0; i < 2; i++) assert.equal((await startSearch(context, "group-a", { maxCostUsd: 1 }))[0]!.outcome, "succeeded");
+    return paid.asked[1]!.since !== null;
+  };
+  assert.equal(await repeats(10, page("1", "2")), true);
+  // The source was asked for 10, whatever the limit of the filters is.
+  assert.equal(await repeats(6000, page10), false);
+  assert.equal(await repeats(3, page("1", "2", "3")), true);
+  assert.equal(await repeats(3, page("1", "2", "3", "4")), false);
+  assert.equal(await repeats(10, { ...page("1", "2", "3"), skipped: 1 }), false);
+});
+
+test("a run whose records cannot be read has failed and can be read again", async (t) => {
+  let isKnown = false;
+  const paid = fakeSource("paid", 1, async function* ({ source_run_id, report }) {
+    if (source_run_id === null) await report({ source_run_id: "remote-1" });
+    yield isKnown ? page("1", "2") : { postings: [collected("1", { url: "nowhere" })], skipped: 1 };
+    await report({ cost_usd: 0.02 });
+  });
+  const context = setUp(t, paid);
+  const [result] = await startSearch(context, "group-a", { maxCostUsd: 1 });
+  assert.equal(result!.outcome, "failed");
+  assert.match(result!.reason!, /None of the 2 records could be used/);
+  assert.equal(result!.run!.run.cost_usd, 0.02);
+  assert.match((await startSearch(context, "group-a", { maxCostUsd: 1 }))[0]!.reason!, /search:continue/);
+  isKnown = true;
+  assert.equal((await continueSearch(context, result!.run!.run.id)).outcome, "succeeded");
+  assert.equal(foundCount(context.store), 2);
+});
+
+test("a paid start without an answer is not repeated", async (t) => {
+  let answer: Answer = { json: {}, status: 502 };
+  let starts = 0;
+  const { fetch } = await fakeApi(t, ({ method, url }) => {
+    if (method === "POST") {
+      starts++;
+      return answer;
+    }
+    if (url.pathname.endsWith("/users/me/limits")) return { json: { data: { limits: { maxMonthlyUsageUsd: 5 }, current: { monthlyUsageUsd: 0 } } } };
+    if (url.pathname.endsWith("/users/me")) return { json: { data: { plan: { tier: "FREE" } } } };
+    return { json: { data: { pricingInfos: [{ pricingPerEvent: { actorChargeEvents: { "apify-default-dataset-item": { eventPriceUsd: 0.005 } } } }] } } };
+  });
+  const context = setUp(t, createApifySource({ token: "token", fetch, pauseMs: 1 }));
+  const search = async (leaveUnfinished = false) => (await startSearch(context, "group-a", { maxCostUsd: 1, leaveUnfinished }))[0]!;
+  // Lost on the way back, once as an error of a gateway and once as a broken connection.
+  for (const lost of [answer, { send: (response) => void response.destroy() } satisfies Answer]) {
+    answer = lost;
+    const first = await search(true);
+    assert.equal(first.outcome, "failed");
+    assert.deepEqual([first.run!.is_start_uncertain, first.run!.can_continue, first.run!.run.cost_usd], [true, false, null]);
+    const before = starts;
+    const second = await search();
+    assert.equal(second.outcome, "not_started");
+    assert.match(second.reason!, /may have started at the source.*--leave-unfinished/);
+    assert.equal(starts, before);
+    await assert.rejects(async () => continueSearch(context, first.run!.run.id), /not known/);
+  }
+  // A start that Apify refused has cost nothing, and does not stand in the way.
+  answer = { json: { error: { message: "Not enough memory" } }, status: 402 };
+  const refused = await search(true);
+  assert.deepEqual([refused.outcome, refused.run!.run.cost_usd, refused.run!.is_start_uncertain], ["failed", 0, false]);
+  assert.equal((await search()).outcome, "failed");
+});
+
+test("a database that is busy for long loses nothing", async (t) => {
+  const paid = fakeSource("paid", 1, async function* ({ report }) {
+    await lock();
+    await report({ source_run_id: "remote-1" });
+    await lock();
+    yield page("1", "2");
+    await report({ cost_usd: 0.5 });
+  });
+  const context = setUp(t, paid);
+  // The wait for the database is 5 seconds; it is made short, not the lock long.
+  context.store.db.exec("PRAGMA busy_timeout = 20");
+  /** Another process that holds the database for much longer than one wait. */
+  async function lock(): Promise<void> {
+    const code = `
+      const { DatabaseSync } = require("node:sqlite");
+      const db = new DatabaseSync(require("node:worker_threads").workerData, { timeout: 5000 });
+      db.exec("BEGIN IMMEDIATE");
+      require("node:worker_threads").parentPort.postMessage("locked");
+      setTimeout(() => { db.exec("COMMIT"); db.close(); }, 200);`;
+    const worker = new Worker(code, { eval: true, workerData: context.store.path, execArgv: ["--no-warnings"] });
+    await once(worker, "message");
+  }
+  const [result] = await startSearch(context, "group-a", { maxCostUsd: 1 });
+  assert.equal(result!.outcome, "succeeded");
+  assert.equal(result!.run!.run.source_run_id, "remote-1");
+  assert.deepEqual(result!.run!.run.counts, runCounts({ received: 2, new: 2, added: 2 }));
+});
+
+test("a paid run names a company that crowds it", async (t) => {
+  const agency = Array.from({ length: 5 }, (_, i) => collected(String(i), { title: `Engineer in Town ${i}` }));
+  const context = setUp(t, paidSource("paid", 1, { postings: [...agency, ...page("6", "7", "8", "9", "10").postings], skipped: 0 }));
+  const [result] = await startSearch(context, "group-a", { maxCostUsd: 1 });
+  assert.match(result!.run!.warnings[0]!, /5 of the 10 postings .* Acorn\. .*companies_exclude/);
+  assert.equal(foundCount(context.store), 10);
 });
 
 test("a stopped search is continued without paying again", async (t) => {
@@ -198,7 +310,7 @@ test("a stopped search is continued without paying again", async (t) => {
 
   const continued = await continueSearch(context, first!.run!.run.id);
   assert.equal(continued.outcome, "succeeded");
-  assert.deepEqual(continued.run!.run.counts, { received: 2, new: 2, known: 0, dropped: 0 });
+  assert.deepEqual(continued.run!.run.counts, runCounts({ received: 2, new: 2, added: 2 }));
   assert.equal(continued.run!.run.cost_usd, 0.4);
   assert.equal(continued.run!.run.started_at, first!.run!.run.started_at);
   assert.equal(started, 1);
@@ -315,6 +427,6 @@ test("an unknown cost is the maximum, and postings that cannot be stored give on
   const [result] = await startSearch(context, "group-a", { maxCostUsd: 1 });
   assert.equal(result!.run!.run.cost_usd, 1);
   assert.equal(result!.run!.warnings.length, 2);
-  assert.match(result!.run!.warnings[0]!, /^2 postings could not be stored, for example "1": .*url/);
+  assert.match(result!.run!.warnings[0]!, /^2 of 3 records could not be used, for example "1": .*url/);
   assert.match(result!.run!.warnings[1]!, /did not say what the run cost/);
 });

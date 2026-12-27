@@ -2,7 +2,7 @@
 import { isObject, listOf, numberOf, objectOf, textOf } from "../json.ts";
 import type { JsonObject } from "../json.ts";
 
-export const RESULT_EVENT = "apify-default-dataset-item";
+const RESULT_EVENT = "apify-default-dataset-item";
 const START_EVENT = "apify-actor-start";
 
 export interface ActorPrice {
@@ -46,8 +46,13 @@ export function actorPrice(actor: JsonObject, tier: string | null, now: Date): A
   return { startUsd, resultUsd, lowestLimitUsd: numberOf(current?.minimalMaxTotalChargeUsd) ?? 0 };
 }
 
-/** The most a run with this number of results can cost, in USD. */
-export function maxCost({ startUsd, resultUsd, lowestLimitUsd }: ActorPrice, results: number): number {
+/** What this number of results costs, in USD, with the price of the start. */
+export function runCost({ startUsd, resultUsd }: ActorPrice, results: number): number {
   // Up to a millionth, so that 1.5100000000000002 is 1.51 and no result is lost by rounding down.
-  return Math.max(lowestLimitUsd, Math.ceil((startUsd + resultUsd * results) * 1e6 - 1e-3) / 1e6);
+  return Math.ceil((startUsd + resultUsd * results) * 1e6 - 1e-3) / 1e6;
+}
+
+/** The most a run with this number of results can cost, in USD. */
+export function maxCost(price: ActorPrice, results: number): number {
+  return Math.max(price.lowestLimitUsd, runCost(price, results));
 }

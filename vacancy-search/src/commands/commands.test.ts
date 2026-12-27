@@ -55,8 +55,8 @@ test("a person searches, looks and takes a vacancy", async (t) => {
   assert.match((await run("search:cost", "group-a")).out, /^board: free/);
   const first = await run("search:run", "group-a");
   assert.equal(first.code, 0);
-  assert.match(first.out, /succeeded {2}free\n {2}received 2, new 2, known 0/);
-  assert.match((await run("search:run", "group-a")).out, /received 2, new 0, known 2/);
+  assert.match(first.out, /succeeded {2}free\n {2}received 2, added to the group 2, already in the group 0/);
+  assert.match((await run("search:run", "group-a")).out, /received 2, added to the group 0, already in the group 2/);
   assert.equal((JSON.parse((await run("search:runs", "group-a", "--json")).out) as unknown[]).length, 2);
 
   const list = JSON.parse((await run("search:found", "group-a", "--json")).out) as { vacancy: { id: string; description?: string } }[];

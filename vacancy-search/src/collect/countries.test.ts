@@ -4,6 +4,7 @@
 // - cities, states and provinces; a wider place after a city says where the city is; lists give every country;
 // - a name or a code with two meanings keeps both, unless the place before it decides;
 // - regions give all their countries, and a country next to a region is more exact;
+// - a longer name wins over the city it starts with; time zones after "Remote" are no countries;
 // - ordinary words are not codes; a text without a known place, with an exception or too long is unknown.
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -32,7 +33,7 @@ test("countries are known by their names and codes", () => {
     "Northern Ireland, United Kingdom": "GB",
     "Republic of Ireland (Remote)": "IE",
     "Dublin, IE": "IE",
-    "Remote, PT": "PT",
+    "Porto, PT (Remote)": "PT",
     "Kosovo": "XK",
   });
 });
@@ -73,6 +74,33 @@ test("a name with two meanings keeps both unless the place decides", () => {
     "Smalltown, DE": "DE US",
     "Berlin, DE": "DE",
     "Toronto, CA": "CA",
+  });
+});
+
+test("a longer name is not the city it starts with", () => {
+  check({
+    Santiago: "CL",
+    "Santiago de Compostela": "ES",
+    "Santiago de la Ribera": null,
+    "Porto Alegre": "BR",
+    "Bergen op Zoom": "NL",
+    "Frankfurt am Main": "DE",
+    "Rio de Janeiro": "BR",
+  });
+});
+
+test("time zones are no countries", () => {
+  check({
+    "Remote (ET)": null,
+    "Remote, PT": null,
+    "Remote (EST/PT)": null,
+    "Remote - CT or MT": null,
+    "REMOTE (CET +/- 2 hours)": null,
+    "Remote (ET), USA": "US",
+    "Remote US (PT)": "US",
+    "Remote - EMEA or Lisbon, PT": "PT",
+    "Addis Ababa, ET": "ET",
+    "Remote, AT": "AT",
   });
 });
 

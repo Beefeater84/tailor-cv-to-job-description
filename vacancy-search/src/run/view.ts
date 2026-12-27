@@ -11,6 +11,8 @@ export interface RunView {
   status: RunState | "interrupted";
   /** Whether `continueSearch` can bring the run to its end without paying again. */
   can_continue: boolean;
+  /** A paid run that broke off at its start: nobody knows whether it runs at the source and costs money. */
+  is_start_uncertain: boolean;
   group_id: string | null;
   /** The time from which the source was asked for postings; null for all. */
   since: string | null;
@@ -24,9 +26,13 @@ export function viewOf(work: RunWork, now: Date): RunView {
   const isOpen = run.state === "queued" || run.state === "running";
   const status = isOpen && !hasWorker(work, now) ? "interrupted" : run.state;
   const isPaid = run.max_cost_usd > 0;
+  const isOver = status === "interrupted" || status === "failed";
+  // A run that certainly did not start has the cost 0.
+  const is_start_uncertain = isOver && isPaid && run.source_run_id === null && run.cost_usd === null;
   // A paid source tells the cost after all results are read. Without it, a run that failed has results that are paid
-  // for and not read. A paid run without its id at the source would have to be paid again.
+  // for and not read. So has one with results that this program could not read: a newer one may.
+  const isUnread = run.cost_usd === null || (run.counts !== null && run.counts.received > 0 && run.counts.skipped === run.counts.received);
   const can_continue =
-    group_id !== null && (status === "interrupted" ? !isPaid || run.source_run_id !== null : status === "failed" && isPaid && run.source_run_id !== null && run.cost_usd === null);
-  return { status, can_continue, group_id, since, warnings, run };
+    group_id !== null && (isPaid ? run.source_run_id !== null && (status === "interrupted" || (status === "failed" && isUnread)) : status === "interrupted");
+  return { status, can_continue, is_start_uncertain, group_id, since, warnings, run };
 }

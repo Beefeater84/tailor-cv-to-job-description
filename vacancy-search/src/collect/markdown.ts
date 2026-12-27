@@ -55,7 +55,7 @@ function createConverter(headingOffset: number): TurndownService {
 }
 
 /** Plain spaces and newlines, no control or invisible characters. */
-function cleanCharacters(text: string): string {
+export function cleanCharacters(text: string): string {
   return (
     text
       .toWellFormed()

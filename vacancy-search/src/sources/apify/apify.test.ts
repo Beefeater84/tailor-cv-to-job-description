@@ -5,14 +5,17 @@
 // - a run that does not fit into the rest of the budget is not started, and the message says both numbers;
 // - a record becomes a posting; levels and salaries that are not sure are left out; a record that cannot be used is counted;
 // - a run: the hard limit of the cost, the id is told before waiting, pages of 100, the cost when it is final;
+// - the cost is never less than the results cost, however long Apify shows only the start or when the price is not known;
 // - no field about recruiters is asked for;
 // - an interrupted run is continued without a start, also one that failed at Apify: its results are given, then the error;
 // - an abort stops the run at Apify; so does an id that could not be stored;
-// - a start without an answer is not repeated, reading is;
+// - a failure of that abort is told with the id of the run;
+// - a start without an answer is not repeated, reading is; a start that was refused is told as one that cost nothing;
 // - the token goes only to api.apify.com, not after a redirect, and is in no error.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { TestContext } from "node:test";
+import { NotStartedError } from "../../collect/index.ts";
 import { searchFilters } from "../../collect/testing.ts";
 import type { SearchFilters } from "../../contract/index.ts";
 import { collectAll, fakeApi } from "../testing.ts";
@@ -53,13 +56,15 @@ interface State {
   items: unknown[];
   used: number;
   tier: string | null;
+  /** How often the answer about the ended run still shows only the price of the start. */
+  lateCosts: number;
   /** Answers in place of the usual ones. */
   answer?: (request: Received) => Answer | null;
 }
 
-/** Apify with one run, whose cost is final only at the second question after its end. */
+/** Apify with one run, whose cost is final only some questions after its end. */
 async function fakeApify(t: TestContext, change: Partial<State> = {}) {
-  const state: State = { statuses: ["RUNNING", "SUCCEEDED"], items: [record(1)], used: 1, tier: "FREE", ...change };
+  const state: State = { statuses: ["RUNNING", "SUCCEEDED"], items: [record(1)], used: 1, tier: "FREE", lateCosts: 1, ...change };
   let costQuestions = 0;
   const run = (status: string, isFinal: boolean): Answer => ({
     json: {
@@ -68,8 +73,8 @@ async function fakeApify(t: TestContext, change: Partial<State> = {}) {
         status,
         statusMessage: status === "FAILED" ? "out of memory" : null,
         defaultDatasetId: "Data1",
-        usageTotalUsd: isFinal ? 0.01 + state.items.length * 0.005 : 0.01,
-        chargedEventCounts: { "apify-default-dataset-item": isFinal ? state.items.length : 0 },
+        usageTotalUsd: isFinal ? (10 + state.items.length * 5) / 1000 : 0.01,
+        startedAt: "2026-12-20T08:00:00Z",
       },
     },
   });
@@ -85,7 +90,7 @@ async function fakeApify(t: TestContext, change: Partial<State> = {}) {
     if (path === "actor-runs/Run1/abort") return run("ABORTING", false);
     if (path === "actor-runs/Run1") {
       if (state.statuses.length > 1) return run(state.statuses.shift()!, false);
-      return run(state.statuses[0]!, costQuestions++ > 0);
+      return run(state.statuses[0]!, costQuestions++ >= state.lateCosts);
     }
     if (path === "datasets/Data1/items") {
       const offset = Number(url.searchParams.get("offset"));
@@ -99,7 +104,7 @@ async function fakeApify(t: TestContext, change: Partial<State> = {}) {
 }
 
 const request = (change: Partial<SearchFilters> = {}) => ({ filters: searchFilters(change), since: null });
-const PLAN = { filter_use: { by_source: null, by_code: null, not_applied: null }, max_cost_usd: 0.51 };
+const PLAN = { filter_use: { by_source: null, by_code: null, not_applied: null }, max_cost_usd: 0.51, max_results: 100 };
 const START = "acts/fantastic-jobs~advanced-linkedin-job-search-api/runs";
 
 test("filters become the input of the actor", () => {
@@ -152,6 +157,7 @@ test("filters become the input of the actor", () => {
   assert.deepEqual(period(30, "2026-12-18T23:00:00Z"), ["7d", "2026-12-17"]);
   assert.deepEqual(period(1, "2026-12-01T00:00:00Z"), ["7d", "2026-12-18"]);
   assert.deepEqual(period(7, null), ["6m", "2026-12-12"]);
+  assert.deepEqual(actorInput(request({ languages: ["nb"] }), NOW).input.aiLanguageFilter, ["Norwegian"]);
   // A language or a country without a name is left to code alone.
   assert.equal(actorInput(request({ languages: ["en", "zq"] }), NOW).input.aiLanguageFilter, undefined);
   assert.throws(() => actorInput(request({ titles_include: ["!!!"] }), NOW), /no letters or digits/);
@@ -172,6 +178,7 @@ test("a run that does not fit into the budget is not started", async (t) => {
   const { error, updates } = await collectAll(source, request(), { ...PLAN, max_cost_usd: 1.51 });
   assert.match(error!.message, /Nothing was started/);
   assert.deepEqual([updates, paths("POST")], [[], []]);
+  assert.equal((await source.plan(request({ limit: 60 }))).max_results, 60);
   await assert.rejects(createApifySource({ token: null }).plan(request()), /APIFY_TOKEN is not set/);
 });
 
@@ -243,6 +250,19 @@ test("a run is started once and read in pages", async (t) => {
   assert.ok(requests.every(({ url, authorization }) => url.origin === "https://api.apify.com" && !url.href.includes(TOKEN) && authorization === `Bearer ${TOKEN}`));
 });
 
+test("the cost is never less than the results cost", async (t) => {
+  const items = Array.from({ length: 10 }, (_, i) => record(i + 1));
+  const costOf = async (change: Partial<State>) => (await collectAll((await fakeApify(t, { items, ...change })).source, request(), PLAN)).updates.at(-1)!;
+  assert.deepEqual(await costOf({ lateCosts: 5 }), { cost_usd: 0.06 });
+  const never = await costOf({ lateCosts: Infinity });
+  assert.equal(never.cost_usd, 0.06);
+  assert.match(never.warning!, /has not counted.*calculated/);
+  // Without a price nothing lower than the maximum is certain.
+  const unknown = await costOf({ lateCosts: Infinity, answer: ({ method, url }) => (method === "GET" && url.pathname.includes("/acts/") ? { json: {}, status: 404 } : null) });
+  assert.equal(unknown.cost_usd, PLAN.max_cost_usd);
+  assert.match(unknown.warning!, /could not be read/);
+});
+
 test("a run is continued without a new paid run", async (t) => {
   for (const [status, message] of [["SUCCEEDED", null], ["FAILED", /ended as FAILED: out of memory/], ["ABORTED", /ended as ABORTED/], ["TIMED-OUT", /ended as TIMED-OUT/]] as const) {
     const { source, paths } = await fakeApify(t, { statuses: status === "SUCCEEDED" ? ["RUNNING", status] : [status] });
@@ -273,12 +293,20 @@ test("an abort stops the run at Apify", async (t) => {
   };
   assert.match((await collectAll(other.source, request(), PLAN, { report })).error!.message, /disk full/);
   assert.deepEqual(other.paths("POST"), [START, "actor-runs/Run1/abort"]);
+
+  const lost = await fakeApify(t, { answer: ({ url }) => (url.pathname.endsWith("/abort") ? { json: {}, status: 403 } : null) });
+  assert.match((await collectAll(lost.source, request(), PLAN, { report })).error!.message, /run Run1 .*disk full.*Run1 could not be aborted and may go on.*HTTP 403/);
 });
 
 test("a start is not repeated, reading is", async (t) => {
   const start = await fakeApify(t, { answer: ({ method }) => (method === "POST" ? { json: {}, status: 502 } : null) });
   assert.match((await collectAll(start.source, request(), PLAN)).error!.message, /HTTP 502.*may have started and cost money/);
   assert.equal(start.paths("POST").length, 1);
+
+  const errorOf = async (change: Partial<State>): Promise<Error> => (await collectAll((await fakeApify(t, change)).source, request(), PLAN)).error!;
+  const answers = (status: number) => ({ answer: ({ method }: Received) => (method === "POST" ? { json: {}, status } : null) });
+  for (const refused of [{ used: 4.9 }, answers(402)]) assert.ok((await errorOf(refused)) instanceof NotStartedError);
+  for (const uncertain of [answers(502), answers(408)]) assert.ok(!((await errorOf(uncertain)) instanceof NotStartedError));
 
   let failures = 0;
   const read = await fakeApify(t, { answer: ({ url }) => (/items|Run1/.test(url.pathname) && failures++ % 2 === 0 ? { send: (response) => void response.destroy() } : null) });

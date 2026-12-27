@@ -74,8 +74,11 @@ function codeAt(text: string, start: number, end: number): Place | null {
   return alone ? (CODES.get(word) ?? null) : null;
 }
 
+/** "Santiago de la Ribera" is not Santiago: the name goes on, and the longer one is not known. */
+const NAME_GOES_ON = new Set(["de", "del", "do", "da", "dos", "op"]);
+
 /** The places named in one part of a location, in their order; of several names at one word, the longest. */
-function placesIn(text: string): Place[] {
+function namesIn(text: string): Place[] {
   const tokens = [...text.matchAll(/[\p{L}\p{M}\p{N}]+/gu)]
     .map(({ 0: word, index }) => ({ word: fold(word), start: index, end: index + word.length }))
     .filter(({ word }) => word !== "and" && word !== "the");
@@ -89,6 +92,9 @@ function placesIn(text: string): Place[] {
       if (place) break;
     }
     place ??= codeAt(text, tokens[i]!.start, tokens[i]!.end);
+    const next = tokens[i + length];
+    // In small letters: "Berlin, DE" is followed by a code.
+    if (place?.rank === RANK.city && next && NAME_GOES_ON.has(text.slice(next.start, next.end))) place = null;
     if (place) places.push(place);
     i += Math.max(1, length);
   }
@@ -106,9 +112,9 @@ function resolveAddress(address: Place[]): Place {
   });
 }
 
-function countriesInPart(text: string): Set<string> {
+function countriesInPart(places: Place[]): Set<string> {
   const addresses: Place[][] = [];
-  for (const place of placesIn(text)) {
+  for (const place of places) {
     const address = addresses.at(-1);
     if (address && address.at(-1)!.rank < place.rank) address.push(place);
     else addresses.push([place]);
@@ -121,16 +127,36 @@ function countriesInPart(text: string): Set<string> {
   return new Set(narrow.flatMap(({ countries }) => [...countries]));
 }
 
-/**
- * The countries that a text such as "Berlin, Germany", "Remote - EMEA" or "Austin, TX | London" can mean, as ISO
- * 3166-1 alpha-2 codes. Null when no place is recognised.
- */
-export function countriesIn(location: string): ReadonlySet<string> | null {
+// Two of them are codes of countries too: "ET" is Ethiopia and "PT" is Portugal.
+const ZONE = String.raw`(?:(?:[ECMP]|AK|H)[SD]?T|CES?T|EES?T|WES?T|BST|IST|(?:GMT|UTC)(?:\s?[+\u2212-]\s?\d{1,2})?)(?![\p{L}\p{N}])`;
+const ZONES = String.raw`${ZONE}(?:\s*(?:[/,&+\u2013-]|or|and|to)\s*${ZONE})*`;
+const AFTER_REMOTE = new RegExp(String.raw`(\b(?:[Rr]emote|REMOTE)\b[\s,:(\u2013\u2014-]*)${ZONES}`, "gu");
+const IN_BRACKETS = new RegExp(String.raw`\(\s*${ZONES}[^()]*\)`, "gu");
+
+/** A remote job names the hours of the team. They do not say in which country one can work. */
+function withoutTimeZones(text: string): string {
+  return /\bremote\b/i.test(text) ? text.replace(IN_BRACKETS, " ").replace(AFTER_REMOTE, "$1") : text;
+}
+
+export interface NamedPlaces {
+  /** ISO 3166-1 alpha-2 codes; at least one. */
+  countries: ReadonlySet<string>;
+  /** Whether one of the names is a region such as "EMEA". */
+  hasRegion: boolean;
+}
+
+/** What a text such as "Berlin, Germany", "Remote - EMEA" or "Austin, TX | London" names. Null when no place is recognised. */
+export function placesIn(location: string): NamedPlaces | null {
   if (location.length > MAX_LENGTH) return null;
-  const text = location.normalize("NFC").replace(/(?<!\p{L})(?:\p{L}\.){2,}/gu, (letters) => letters.replaceAll(".", ""));
+  const text = withoutTimeZones(location.normalize("NFC").replace(/(?<!\p{L})(?:\p{L}\.){2,}/gu, (letters) => letters.replaceAll(".", "")));
   // "Worldwide except the US" would need more than names.
   if (/\b(?:except|excluding|excl|outside|not|non|without)\b/i.test(text)) return null;
-  const countries = new Set<string>();
-  for (const part of text.split(/[;|/\u2022\n]/)) for (const code of countriesInPart(part)) countries.add(code);
-  return countries.size > 0 ? countries : null;
+  const parts = text.split(/[;|/\u2022\n]/).map(namesIn);
+  const countries = new Set(parts.flatMap((places) => [...countriesInPart(places)]));
+  return countries.size > 0 ? { countries, hasRegion: parts.flat().some(({ rank }) => rank === RANK.region) } : null;
+}
+
+/** The countries that the text of a location can mean, or null when no place is recognised. */
+export function countriesIn(location: string): ReadonlySet<string> | null {
+  return placesIn(location)?.countries ?? null;
 }

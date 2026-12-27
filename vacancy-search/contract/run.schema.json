@@ -80,6 +80,14 @@
       ],
       "additionalProperties": false
     },
+    "max_results": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1,
+      "description": "The most postings the source was asked for. It can differ from the limit of the filters; null when the source gives all it has."
+    },
     "state": {
       "enum": [
         "queued",
@@ -153,6 +161,7 @@
     "source_run_id",
     "filters",
     "filter_use",
+    "max_results",
     "state",
     "created_at",
     "started_at",
@@ -199,7 +208,7 @@
     },
     "counts": {
       "type": "object",
-      "description": "Counts of a run. Several postings can be one vacancy, so new, known and dropped together are at most received.",
+      "description": "Counts of a run. Several postings can be one vacancy, so new, known, dropped, over_limit and skipped together are at most received.",
       "properties": {
         "received": {
           "type": "integer",
@@ -209,24 +218,42 @@
         "new": {
           "type": "integer",
           "minimum": 0,
-          "description": "Vacancies that were not stored before."
+          "description": "Vacancies that were not stored before, for any group."
         },
         "known": {
           "type": "integer",
           "minimum": 0,
-          "description": "Vacancies that were already stored."
+          "description": "Vacancies that were already stored; they can still be new to the group."
+        },
+        "added": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Those of the new and known vacancies that the run added to the found list of the group."
         },
         "dropped": {
           "type": "integer",
           "minimum": 0,
           "description": "Postings dropped by the filters applied by code."
+        },
+        "over_limit": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Postings that passed the filters and were left out because the run had reached its limit."
+        },
+        "skipped": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Records that could not be read or stored as a posting."
         }
       },
       "required": [
         "received",
         "new",
         "known",
-        "dropped"
+        "added",
+        "dropped",
+        "over_limit",
+        "skipped"
       ],
       "additionalProperties": false
     }

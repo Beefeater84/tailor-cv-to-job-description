@@ -40,6 +40,7 @@ function planOf(system: System, filters: SearchFilters): SourcePlan {
   return {
     filter_use: { by_source: null, by_code: set.filter((name) => known.has(name)), not_applied: without.length > 0 ? without : null },
     max_cost_usd: 0,
+    max_results: null,
   };
 }
 
@@ -77,9 +78,9 @@ export function createBoardSource(system: System, options: BoardOptions): Vacanc
 
     async *collect({ filters, report, signal }): AsyncGenerator<SourcePage> {
       signal.throwIfAborted();
-      report({ cost_usd: 0 });
+      await report({ cost_usd: 0 });
       const { boards, unknownOff } = readBoards(system, options.dataRoot);
-      for (const key of unknownOff) report({ warning: `The board ${key} is switched off, but it is in no list` });
+      for (const key of unknownOff) await report({ warning: `The board ${key} is switched off, but it is in no list` });
       const excluded = new Set(filters.companies_exclude?.map(companyKey));
       const wanted = boards.filter(({ company }) => !excluded.has(companyKey(company)));
 
@@ -100,11 +101,11 @@ export function createBoardSource(system: System, options: BoardOptions): Vacanc
           signal.throwIfAborted();
           if (problem !== null) {
             failed++;
-            report({ warning: `The board ${boardKey(board)} (${board.company}) was not read: ${problem}` });
+            await report({ warning: `The board ${boardKey(board)} (${board.company}) was not read: ${problem}` });
           }
           for (let start = 0; start < postings.length || (start === 0 && skipped > 0); start += PAGE_SIZE) {
             signal.throwIfAborted();
-            yield { postings: postings.slice(start, start + PAGE_SIZE), skipped: start === 0 ? skipped : 0 };
+            yield { postings: postings.slice(start, start + PAGE_SIZE), siblings: postings, skipped: start === 0 ? skipped : 0 };
           }
         }
       } finally {

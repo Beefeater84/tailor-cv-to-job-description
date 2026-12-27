@@ -1,7 +1,8 @@
 // The few calls of the Apify API that a search needs. The token leaves this file only in the header of a request.
+import { NotStartedError } from "../../collect/index.ts";
 import { RequestError, pause, requestJson, withRetries } from "../http.ts";
 import type { Fetch, JsonRequest } from "../http.ts";
-import { idOf, isObject, listOf, numberOf, objectOf, textOf } from "../json.ts";
+import { idOf, listOf, numberOf, objectOf, textOf } from "../json.ts";
 import type { JsonObject } from "../json.ts";
 
 /** The only host that gets the token. It is no setting: another address would get the token too. */
@@ -21,10 +22,9 @@ export interface ApifyRun {
   status: string;
   message: string | null;
   datasetId: string | null;
+  startedAt: Date | null;
   /** It becomes final some seconds after the run ends. */
   costUsd: number | null;
-  /** How often each event was charged; null when the answer does not say. */
-  charged: JsonObject | null;
 }
 
 export interface ApifyOptions {
@@ -55,14 +55,15 @@ function runOf(answer: unknown): ApifyRun {
   const run = objectOf(objectOf(answer).data);
   const id = textOf(run.id);
   const status = textOf(run.status);
+  const startedAt = Date.parse(textOf(run.startedAt) ?? "");
   if (!id || !status) throw new Error("Apify gave an answer about a run without its id or status");
   return {
     id,
     status,
     message: textOf(run.statusMessage),
     datasetId: textOf(run.defaultDatasetId),
+    startedAt: Number.isNaN(startedAt) ? null : new Date(startedAt),
     costUsd: numberOf(run.usageTotalUsd),
-    charged: isObject(run.chargedEventCounts) ? run.chargedEventCounts : null,
   };
 }
 
@@ -122,7 +123,9 @@ export function openApify({ token, fetch, pauseMs = 2000 }: ApifyOptions): Apify
         answer = await send("start of the run", `acts/${ACTOR}/runs?maxTotalChargeUsd=${maxCostUsd}`, { method: "POST", body: input });
         return runOf(answer);
       } catch (error) {
-        if (error instanceof RequestError && error.status !== null && error.status >= 300 && error.status < 500) throw error;
+        // 408 is a timeout: the request may have been carried out.
+        const isRefused = error instanceof RequestError && error.status !== null && error.status >= 300 && error.status < 500 && error.status !== 408;
+        if (isRefused) throw new NotStartedError(error.message, { cause: error });
         const message = `${(error as Error).message}. The run may have started and cost money: look at the runs in the Apify console before you start again.`;
         throw new Error(message, { cause: error });
       }

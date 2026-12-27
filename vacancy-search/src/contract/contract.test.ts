@@ -228,7 +228,8 @@ test("a run says once where each set filter is applied", () => {
 });
 
 test("the counts of a run fit, and a cost above the maximum is kept", () => {
-  assert.deepEqual(run((r) => (r.counts.new = 40)), ["/counts: new, known and dropped give 54, more than the 42 received"]);
+  assert.deepEqual(run((r) => (r.counts.new = 40)), ["/counts: new, known, dropped, over_limit and skipped give 54, more than the 42 received"]);
+  assert.deepEqual(run((r) => (r.counts.added = 32)), ["/counts/added: is 32, more than the 31 new and known vacancies"]);
   assert.deepEqual(run((r) => (r.cost_usd = r.max_cost_usd + 0.1)), []);
   assert.deepEqual(run((r) => (r.max_cost_usd = null)), ["/max_cost_usd: must be number"]);
 });

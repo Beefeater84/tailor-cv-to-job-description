@@ -1,5 +1,5 @@
 // Helpers for tests of collection: a posting of an invented company and long texts.
-import type { SearchFilters } from "../contract/index.ts";
+import type { RunCounts, SearchFilters } from "../contract/index.ts";
 import type { CollectedPosting } from "./source.ts";
 
 export function searchFilters(change: Partial<SearchFilters> = {}): SearchFilters {
@@ -18,6 +18,11 @@ export function searchFilters(change: Partial<SearchFilters> = {}): SearchFilter
     limit: 100,
     ...change,
   };
+}
+
+/** The counts of a run; what is left out is 0. */
+export function runCounts(change: Partial<RunCounts>): RunCounts {
+  return { received: 0, new: 0, known: 0, added: 0, dropped: 0, over_limit: 0, skipped: 0, ...change };
 }
 
 export function collected(source_id: string, change: Partial<CollectedPosting> = {}): CollectedPosting {

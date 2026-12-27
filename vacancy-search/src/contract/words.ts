@@ -18,6 +18,11 @@ export function words(text: string): string[] {
   return fold(text).match(/[\p{L}\p{N}]+(?:\+\+|#)?/gu) ?? [];
 }
 
+/** One code for one language: Norwegian has a code for the language and one for each way to write it. */
+export function languageKey(code: string): string {
+  return code === "nb" || code === "nn" ? "no" : code;
+}
+
 const LEGAL_FORMS = new Set(
   ("ab ag aps as asa bv co company corp corporation eg gmbh inc incorporated kft kg kk lda limited llc llp lp ltd mbh nv oo oy oyj plc pte pty sa sarl sas " +
     "se sl sp spa spzoo srl sro ug z zoo").split(" "),

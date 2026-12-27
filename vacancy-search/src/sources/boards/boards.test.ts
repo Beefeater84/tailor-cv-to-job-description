@@ -6,6 +6,7 @@
 // - a board that does not answer, is too large, too slow or has another form is a warning; all of them together are an error;
 // - excluded companies are not asked; an abort ends the search;
 // - `search-boards.json` adds boards and switches some off; a mistake in it is said before the run;
+// - the country of an office and the place in the text; Norwegian has several codes;
 // - the list of the module is in order.
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -14,7 +15,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import type { TestContext } from "node:test";
 import { openIntake, postingFilter } from "../../collect/index.ts";
-import { searchFilters } from "../../collect/testing.ts";
+import { runCounts, searchFilters } from "../../collect/testing.ts";
 import { listGroupFound } from "../../storage/index.ts";
 import { emptyStore } from "../../storage/testing.ts";
 import { objectOf } from "../json.ts";
@@ -138,7 +139,7 @@ test("a job of Lever becomes a posting", () => {
 test("filters are left to code, or not applied without data", async (t) => {
   const filters = searchFilters({ work_formats: ["remote"], languages: ["en"], company_size: { min: 1, max: 50 }, exclude_agencies: true });
   const plans = await Promise.all(createBoardSources({ dataRoot: dataRoot(t) }).map(async (source) => [source.name, await source.plan({ filters, since: null })]));
-  const plan = (known: string, ...missing: string[]) => ({ filter_use: { by_source: null, by_code: ["titles_include", known, "limit"], not_applied: missing }, max_cost_usd: 0 });
+  const plan = (known: string, ...missing: string[]) => ({ filter_use: { by_source: null, by_code: ["titles_include", known, "limit"], not_applied: missing }, max_cost_usd: 0, max_results: null });
   assert.deepEqual(plans, [
     ["ashby", plan("work_formats", "company_size", "languages", "exclude_agencies")],
     ["greenhouse", plan("languages", "work_formats", "company_size", "exclude_agencies")],
@@ -166,7 +167,7 @@ test("boards are read in the order of the list and stored", async (t) => {
   const intake = openIntake(store, { source: source.name, groupId: "group-a", runId: "run-1", filters: request.filters, filterUse: plan.filter_use, startedAt: "2026-12-20T09:00:00.000Z" });
   let counts;
   for await (const page of source.collect({ ...request, plan, source_run_id: null, report: () => {}, signal: new AbortController().signal })) counts = intake.add(page).counts;
-  assert.deepEqual(counts, { received: 132, new: 2, known: 0, dropped: 129 });
+  assert.deepEqual(counts, runCounts({ received: 132, new: 2, added: 2, dropped: 129, skipped: 1 }));
   assert.deepEqual(listGroupFound(store, "group-a").map(({ vacancy }) => vacancy.description).sort(), ["- React", "We need TypeScript."]);
 });
 
@@ -235,4 +236,22 @@ test("the file of the user changes the list", async (t) => {
 test("the list of the module is in order", () => {
   assert.ok(LIST.every(({ company, system, board }) => company.trim() && board.trim() && SYSTEMS.some((name) => name === system)));
   assert.equal(new Set(LIST.map((board) => boardKey(board as { system: System; board: string }))).size, LIST.length);
+});
+
+test("a place and the country of the office", () => {
+  const passes = (location: string, addressCountry: string | null, wanted: string): boolean => {
+    const job = ashbyJob("a", { location, address: { postalAddress: { addressCountry } } });
+    return postingFilter(searchFilters({ countries: [wanted] }), ["countries"], new Date())(read("ashby", job)!) === null;
+  };
+  assert.ok(passes("Santiago", "Spain", "ES") && passes("Santiago", "Spain", "CL") && !passes("Santiago", "Spain", "PT"));
+  assert.ok(passes("Porto Alegre", "Brazil", "BR") && !passes("Porto Alegre", "Brazil", "PT"));
+  assert.ok(passes("Remote (ET)", "USA", "US") && !passes("Remote (ET)", "USA", "ET"));
+  assert.ok(!passes("Remote (EST/PT)", "United States", "PT") && !passes("Bergen op Zoom", "Netherlands", "NO"));
+  assert.ok(passes("Remote, EMEA", "Germany", "PT") && !passes("Remote, EMEA", "United States", "US"));
+  assert.ok(passes("Berlin or Paris", "Germany", "FR"));
+});
+
+test("the ways to write Norwegian are one language", () => {
+  const passes = (language: string, wanted: string): boolean => postingFilter(searchFilters({ languages: [wanted] }), ["languages"], new Date())({ ...read("ashby", ashbyJob("a"))!, language }) === null;
+  for (const language of ["nb", "nn", "no"]) assert.ok(passes(language, "no") && passes(language, "nb") && !passes(language, "da"));
 });

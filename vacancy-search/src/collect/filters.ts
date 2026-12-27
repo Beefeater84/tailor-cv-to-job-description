@@ -1,5 +1,5 @@
 // The filters of a search that a source leaves to code.
-import { companyKey, words } from "../contract/index.ts";
+import { companyKey, languageKey, words } from "../contract/index.ts";
 import type { FilterName, PostingLocation, Range, SearchFilters } from "../contract/index.ts";
 import { countriesIn } from "./countries.ts";
 import { COUNTRY_CODES } from "./country-data.ts";
@@ -41,6 +41,7 @@ function tests(filters: SearchFilters, now: Date): Record<Exclude<FilterName, "l
   const { countries, work_formats, company_size, years_of_experience, languages, posted_within_days } = filters;
   const included = titleMatcher(filters.titles_include);
   const excluded = titleMatcher(filters.titles_exclude ?? []);
+  const spoken = languages?.map(languageKey);
   const companies = new Set(filters.companies_exclude?.map(companyKey));
   const firstDay = posted_within_days === null ? "" : new Date(Math.max(0, now.getTime() - posted_within_days * DAY_MS)).toISOString().slice(0, 10);
   return {
@@ -57,7 +58,7 @@ function tests(filters: SearchFilters, now: Date): Record<Exclude<FilterName, "l
     work_formats: ({ work_format }) => !work_formats || work_format === null || work_formats.includes(work_format),
     company_size: ({ company }) => !company_size || !company.size || overlaps(company.size, company_size),
     years_of_experience: (posting) => !years_of_experience || !posting.years_of_experience || overlaps(posting.years_of_experience, years_of_experience),
-    languages: ({ language }) => !languages || language === null || languages.includes(language),
+    languages: ({ language }) => !spoken || language === null || spoken.includes(languageKey(language)),
     // Days as text; the first day counts, because the time of the publication is not known.
     posted_within_days: ({ published_on }) => published_on === null || published_on >= firstDay,
     companies_exclude: ({ company }) => !companies.has(companyKey(company.name)),
