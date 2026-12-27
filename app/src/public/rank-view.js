@@ -1,0 +1,202 @@
+// The words of the ranking: what an estimate by code and a reading by Claude say about a vacancy, the state of the
+// reading, and the market map. An estimate never sounds like a judgement. No DOM, so it is tested in Node.
+import { counted, formatWord, languageName, listed } from "./search-view.js";
+import { yearsText } from "./found-view.js";
+
+/** @import { FitBand } from "../../../vacancy-search/src/contract/index.ts" */
+/** @import { MarketMap, MarketSkill } from "../../../vacancy-search/src/rank/index.ts" */
+/** @import { AssessmentView, EstimateView, RankedView, RankingView } from "../rank/index.ts" */
+
+/** @typedef {{ label: string, tone: "" | "good" | "warn", kind: string, reason: string }} RowWords `kind` says who judged. */
+
+const IN_COMMON = /** @type {Record<FitBand, string>} */ ({ good: "Many skills in common", possible: "Some skills in common", poor: "Few skills in common" });
+const JUDGED = /** @type {Record<FitBand, string>} */ ({ good: "Good fit", possible: "Possible", poor: "Poor fit" });
+
+export const READ_CV = "Start Claude Code in the folder of the project and write: “Read my CV my-cv/cv.pdf into the profile.”";
+export const ADD_SKILL = "This only means that your profile does not name it. If you have it, add it: start Claude Code in the folder of the project and write, for example, “Add to my profile: I have worked with GraphQL at Acorn.”";
+/** The profile has no field for it. */
+export const CHECK_WORK_PERMIT = "Whether you may work in this country: your profile does not say.";
+
+const regions = new Intl.DisplayNames("en", { type: "region" });
+/** @param {string[]} codes */
+const places = (codes) => listed(codes.map((code) => regions.of(code) ?? code));
+
+/** @param {string[]} names @param {number} most */
+const some = (names, most) => (names.length > most + 1 ? `${names.slice(0, most).join(", ")} and ${names.length - most} more` : listed(names));
+
+/** What makes an estimate lower, a part of a sentence each. @param {EstimateView} estimate */
+export function lowerings({ lowered_by, title, missing_in_title, country, work_format, language, years }) {
+  const own = `(your profile has ${years.own})`;
+  /** @type {Record<string, string>} */
+  const words = {
+    title: title === "other" ? "the title is of another kind of work" : "the title is not quite one you look for",
+    title_skill: `your profile does not name ${listed(missing_in_title ?? [])}, which is in the title`,
+    must_have: "the text insists on skills that your profile does not name",
+    country: country.asked ? `the ${country.asked.length === 1 ? "country is" : "countries are"} ${places(country.asked)}` : "it is not in a country you named",
+    work_format: work_format ? `the work is ${work_format === "on_site" ? "in the office" : formatWord(work_format)}` : "the work format is another one",
+    language: `the text is in ${language.asked ? languageName(language.asked) : "another language"} (${language.level ? `your level is ${language.level}` : "not in your profile"})`,
+    years: `it asks for ${years.asked ? yearsText(years.asked) : "more years"} ${own}`,
+    less_experience: `it is for people with ${years.asked ? yearsText(years.asked) : "fewer years"} ${own}`,
+  };
+  return (lowered_by ?? []).flatMap((what) => words[what] ?? []);
+}
+
+/** @param {EstimateView} estimate @returns {RowWords} */
+function estimateWords(estimate) {
+  const { in_common, has_own_skills, covered, missing } = estimate;
+  const lower = lowerings(estimate);
+  const common = covered && `In common: ${some(covered.map(({ name }) => name), 4)}.`;
+  const skills =
+    !has_own_skills ? "Your profile names no skills yet."
+    : in_common === null ? `${common ? `${common} ` : ""}The text names few skills, so this is only a guess.`
+    : common ? common
+    : `Your profile names none of ${some(missing ?? [], 3)}.`;
+  return {
+    label: in_common ? IN_COMMON[in_common] : "Hard to tell",
+    tone: in_common === "good" && lower.length === 0 ? "good" : "",
+    kind: "Estimate",
+    reason: `${skills}${lower.length > 0 ? ` Lower in the list because ${listed(lower)}.` : ""}`,
+  };
+}
+
+/** @param {NonNullable<AssessmentView["outdated"]>} outdated */
+const changed = ({ vacancy, candidate }) => (vacancy && candidate ? "the vacancy and your profile changed" : vacancy ? "the vacancy changed" : "your profile changed");
+
+/** The label and the reason of a row; null without a profile. @param {RankedView | undefined} ranked @returns {RowWords | null} */
+export function rowWords(ranked) {
+  if (!ranked?.estimate) return null;
+  const { assessment } = ranked;
+  if (!assessment) return estimateWords(ranked.estimate);
+  const { fit, reason, outdated } = assessment;
+  return { label: JUDGED[fit], tone: outdated || fit === "poor" ? "" : fit === "good" ? "good" : "warn", kind: outdated ? `Read by Claude before ${changed(outdated)}` : "Read by Claude", reason };
+}
+
+/** @param {{ state: MarketSkill["state"], through: string[] | null }} skill */
+export function stateText({ state, through }) {
+  switch (state) {
+    case "backed":
+      return "In your profile";
+    case "named":
+      return "In your profile, without work that shows it";
+    case "implied":
+      return through ? `Follows from ${listed(through)}` : "Follows from another skill";
+    case "not_in_profile":
+      return "Not in your profile";
+    case null:
+      return "";
+  }
+}
+
+/** A condition of a vacancy. @typedef {{ answer: "fits" | "stops" | "check", text: string, quote: string | null }} Condition */
+
+/**
+ * What an opened vacancy says above its text.
+ * @typedef {object} FitDetails
+ * @property {string} note How this is known.
+ * @property {string[]} covered
+ * @property {string[]} missing
+ * @property {Condition[]} conditions
+ */
+
+/** Said by the lists of skills already. @type {Set<string>} */
+const SKILL_REASONS = new Set(["title_skill", "must_have"]);
+const ANSWERS = /** @type {const} */ ({ yes: "stops", no: "fits", unknown: "check" });
+export const ANSWER_WORDS = /** @type {Record<Condition["answer"], [string, "good" | "warn" | "bad"]>} */ ({ stops: ["Does not fit your profile", "bad"], check: ["Check this", "warn"], fits: ["Fits your profile", "good"] });
+const ORDER = /** @type {Condition["answer"][]} */ (["stops", "check", "fits"]);
+
+/** @param {RankedView | undefined} ranked @returns {FitDetails | null} null without a profile */
+export function fitDetails(ranked) {
+  if (!ranked?.estimate) return null;
+  const { estimate, assessment } = ranked;
+  /** @type {Condition[]} */
+  let conditions;
+  if (assessment) {
+    conditions = (assessment.restrictions ?? []).map(({ text, quote, stops }) => ({ answer: ANSWERS[stops], text, quote }));
+    const { outdated } = assessment;
+    return {
+      note: outdated ? `Claude read this vacancy before ${changed(outdated)}, so this may be wrong now.` : "Claude has read this vacancy.",
+      covered: (assessment.covered ?? []).map(({ requirement, shown_by }) => (shown_by.length > 0 ? `${requirement} (${shown_by.join(", ")})` : requirement)),
+      missing: assessment.missing ?? [],
+      conditions: conditions.sort((a, b) => ORDER.indexOf(a.answer) - ORDER.indexOf(b.answer)),
+    };
+  }
+  const { covered, missing, country, language } = estimate;
+  const lower = lowerings({ ...estimate, lowered_by: (estimate.lowered_by ?? []).filter((what) => !SKILL_REASONS.has(what)) });
+  conditions = lower.map((text) => ({ answer: "stops", text: `${text.charAt(0).toUpperCase()}${text.slice(1)}.`, quote: null }));
+  if (country.suits === "unknown" && country.asked) conditions.push({ answer: "check", text: `Whether you want to work in ${places(country.asked)}: your profile does not say it clearly.`, quote: null });
+  if (language.suits === "unknown" && language.asked) conditions.push({ answer: "check", text: `${languageName(language.asked)}, the language of the text: your profile does not say how well you know it.`, quote: null });
+  conditions.push({ answer: "check", text: CHECK_WORK_PERMIT, quote: null });
+  return {
+    note: "This is an estimate from the names of skills. Claude has not read this vacancy.",
+    covered: (covered ?? []).map((skill) => (skill.state === "backed" ? skill.name : `${skill.name} (${stateText(skill).replace(/^In your profile, /, "").replace(/^F/, "f")})`)),
+    missing: missing ?? [],
+    conditions,
+  };
+}
+
+/**
+ * Whether the vacancies that are on the page already look the same and stand in the same order in both rankings.
+ * @param {RankingView | null} before @param {RankingView} now @param {Set<string>} known
+ */
+export function isSameFor(before, now, known) {
+  if (!before || before.profile !== now.profile) return false;
+  const pick = (/** @type {RankingView} */ { vacancies }) => JSON.stringify(vacancies.filter(({ id }) => known.has(id)));
+  return pick(before) === pick(now);
+}
+
+// The reading by Claude
+
+/** A reading that was started from this page. @typedef {{ since: string, wanted: number }} Follow */
+
+/** Without a new result for so long, the page stops waiting. */
+export const SILENT_MS = 10 * 60_000;
+
+/** @typedef {{ status: string, note: string, button: string | null, isFollowing: boolean, isDone?: boolean }} ReadingWords `button`: null when there is nothing to start. */
+
+/** @param {RankingView} ranking @param {Follow | null} follow @param {Date} now @returns {ReadingWords} */
+export function readingWords({ profile, problem, vacancies, to_read, poor_left_out }, follow, now) {
+  if (profile === "missing") return { status: "There is no profile yet, so nothing can be compared with you. The list is by date.", note: READ_CV, button: null, isFollowing: false };
+  if (profile === "broken") return { status: "Your profile cannot be read, so the list is by date.", note: problem ?? "", button: null, isFollowing: false };
+  const read = vacancies.flatMap(({ assessment }) => assessment ?? []);
+  const outdated = read.filter((one) => one.outdated).length;
+  const known = read.length === 0 ? "The order is an estimate from the names of skills." : `Claude has read ${read.length.toLocaleString("en")} of ${counted(vacancies.length, "vacancy", "vacancies")}${outdated > 0 ? `, ${outdated} of them before something changed` : ""}. The others are estimates.`;
+  const button = to_read > 0 ? (to_read === 1 ? "Read 1 vacancy with Claude Code" : `Read the best ${to_read} with Claude Code`) : null;
+  const idle = {
+    status: known,
+    note: button
+      ? `Claude Code opens in its own window and uses your Claude subscription. It reads ${to_read === 1 ? "the text of 1 vacancy" : `the texts of ${to_read} vacancies`} and says what fits, what is missing and what to check.`
+      : poor_left_out > 0 ? `Nothing is left to read, except ${counted(poor_left_out, "vacancy", "vacancies")} that the estimate puts last.` : "Nothing is left to read.",
+    button,
+    isFollowing: false,
+  };
+  if (!follow) return idle;
+  const fresh = read.filter(({ assessed_at }) => assessed_at > follow.since).map(({ assessed_at }) => assessed_at);
+  const count = `${Math.min(fresh.length, follow.wanted)} of ${follow.wanted}`;
+  if (fresh.length >= follow.wanted || to_read === 0) return { ...idle, status: `Done. ${known}`, isDone: true };
+  const last = fresh.sort().at(-1) ?? follow.since;
+  if (now.getTime() - Date.parse(last) > SILENT_MS) return { ...idle, status: `No new result for ${SILENT_MS / 60_000} minutes, ${count} read. Look at the window of Claude Code. If it is closed, start again.` };
+  return { status: `Claude Code works in its own window: ${count} read.`, note: "The results come here in groups of up to ten. You can go on with the list meanwhile.", button: null, isFollowing: true };
+}
+
+// The market map
+
+export const TOP_SKILLS = 20;
+/** With fewer vacancies one of them moves a number too much. */
+const FEW_VACANCIES = 10;
+
+/** The most asked skills, or all of them; the general ones are apart and only with all. @param {MarketMap} market @param {boolean} isAll */
+export function marketRows({ skills }, isAll) {
+  const special = (skills ?? []).filter(({ is_general }) => !is_general);
+  const general = (skills ?? []).filter(({ is_general }) => is_general);
+  const top = special.slice(0, TOP_SKILLS);
+  return { skills: isAll ? special : top, general: isAll ? general : [], more: special.length - top.length + general.length };
+}
+
+/** @param {MarketMap} market */
+export function marketNotes({ vacancies, without_skills }) {
+  return [
+    vacancies < FEW_VACANCIES ? `There ${vacancies === 1 ? "is" : "are"} only ${counted(vacancies, "vacancy", "vacancies")}, so these numbers mean little.` : null,
+    `Counted in the texts of ${counted(vacancies, "found vacancy", "found vacancies")}, without the hidden ones.`,
+    without_skills > 0 ? `${without_skills.toLocaleString("en")} of them ${without_skills === 1 ? "names" : "name"} no skill we know.` : null,
+  ].filter((note) => note !== null).join(" ");
+}

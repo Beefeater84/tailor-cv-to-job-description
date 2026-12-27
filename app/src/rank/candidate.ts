@@ -19,3 +19,28 @@ export function readCandidate(root: string, now = new Date()): GroupCandidate | 
   const brief = candidateBrief(profile, now);
   return { summary: candidateSummary(profile, now), brief, sha256: candidateHash(brief) };
 }
+
+/** What a person knows the units of the brief by. An achievement is named by its project. */
+export function refNames({ person, search, jobs, projects_outside_jobs, skills, skills_only_named, languages, qualifications, certifications }: CandidateBrief): Map<string, string> {
+  const projects = [...(jobs ?? []).flatMap((job) => job.projects ?? []), ...(projects_outside_jobs ?? [])];
+  return new Map([
+    [person.ref, person.title ?? "your title"],
+    [search.ref, "what you look for"],
+    ...(jobs ?? []).map(({ ref, company }) => [ref, company] as const),
+    ...projects.flatMap(({ ref, name, achievements = [] }) => [[ref, name] as const, ...achievements.map((achievement) => [achievement.ref, name] as const)]),
+    ...Object.entries(skills ?? {}),
+    ...Object.entries(skills_only_named ?? {}),
+    ...(languages ?? []).map(({ ref, name, level }) => [ref, `${name} (${level})`] as const),
+    ...(qualifications ?? []).map(({ ref, title }) => [ref, title] as const),
+    ...(certifications ?? []).map(({ ref, name }) => [ref, name] as const),
+  ]);
+}
+
+/** The hash of the candidate of now, null without a profile, or why it cannot be read. For noticing a change. */
+export function candidateState(root: string): { sha256: string | null; problem: string | null } {
+  try {
+    return { sha256: readCandidate(root)?.sha256 ?? null, problem: null };
+  } catch (error) {
+    return { sha256: null, problem: (error as Error).message };
+  }
+}

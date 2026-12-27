@@ -1,0 +1,113 @@
+// The ranking of a group as the page shows it: facts only, the page has the words. One answer has all vacancies, so that
+// their order, their labels and what an opened one says always fit together.
+import type { Assessment, FitBand, Range, WorkFormat } from "../../../vacancy-search/src/contract/index.ts";
+import { bandOf, bandOfShare, inFinalOrder, rankGroup } from "../../../vacancy-search/src/rank/index.ts";
+import type { AssessmentChanges, FitSkill, Lowering, MarketMap, QuickFit, RankedGroupVacancy, Suits, TitleMatch } from "../../../vacancy-search/src/rank/index.ts";
+import type { Store } from "../../../vacancy-search/src/storage/index.ts";
+import { readCandidate, refNames } from "./candidate.ts";
+import type { GroupCandidate } from "./candidate.ts";
+import { DEFAULT_TOTAL, openToRead } from "./step.ts";
+
+/** What code has compared, without reading the text. */
+export interface EstimateView {
+  /** How many of the asked skills the profile has; null when too few are known to say. */
+  in_common: FitBand | null;
+  /** False: the profile has no skills, so nothing can be in common. */
+  has_own_skills: boolean;
+  covered: Pick<FitSkill, "name" | "state" | "through">[] | null;
+  missing: string[] | null;
+  /** Skills in the title that the profile does not name. */
+  missing_in_title: string[] | null;
+  lowered_by: Lowering[] | null;
+  title: TitleMatch;
+  /** Codes. */
+  country: { suits: Suits; asked: string[] | null };
+  work_format: WorkFormat | null;
+  language: { suits: Suits; asked: string | null; level: string | null };
+  years: { asked: Range | null; own: number | null };
+}
+
+/** What a model said after reading the text. */
+export interface AssessmentView extends Pick<Assessment, "fit" | "reason" | "assessed_at"> {
+  covered: { requirement: string; shown_by: string[] }[] | null;
+  missing: string[] | null;
+  restrictions: Pick<NonNullable<Assessment["restrictions"]>[number], "kind" | "text" | "quote" | "stops">[] | null;
+  outdated: AssessmentChanges | null;
+}
+
+export interface RankedView {
+  id: string;
+  /** What the order goes by; null without a profile. */
+  band: FitBand | null;
+  estimate: EstimateView | null;
+  assessment: AssessmentView | null;
+}
+
+export interface RankingView {
+  profile: "ready" | "missing" | "broken";
+  /** Why the profile cannot be read. */
+  problem: string | null;
+  /** In the final order; without a profile, in the order of the found list. */
+  vacancies: RankedView[];
+  /** How many the button would have read now, and how many it leaves out as poor by the estimate. */
+  to_read: number;
+  poor_left_out: number;
+  market: MarketMap;
+}
+
+function estimateView({ skill_share, is_uncertain, covered, missing, title, country, work_format, language, years, lowered_by }: QuickFit, hasOwnSkills: boolean): EstimateView {
+  const inTitle = missing?.filter(({ named_in }) => named_in === "title").map(({ name }) => name) ?? [];
+  return {
+    in_common: is_uncertain || skill_share === null ? null : bandOfShare(skill_share),
+    has_own_skills: hasOwnSkills,
+    covered: covered?.map(({ name, state, through }) => ({ name, state, through })) ?? null,
+    missing: missing?.map(({ name }) => name) ?? null,
+    missing_in_title: inTitle.length > 0 ? inTitle : null,
+    lowered_by,
+    title: title.match,
+    country: { suits: country.suits, asked: country.asked },
+    work_format: work_format.asked,
+    language: { suits: language.suits, asked: language.asked, level: language.profile },
+    years: { asked: years.asked, own: years.profile },
+  };
+}
+
+function assessmentView({ fit, reason, covered, missing, restrictions, assessed_at }: Assessment, outdated: AssessmentChanges | null, names: Map<string, string>): AssessmentView {
+  return {
+    fit,
+    reason,
+    assessed_at,
+    // A unit that has left the profile since then has no name any more.
+    covered: covered?.map(({ requirement, profile_refs }) => ({ requirement, shown_by: [...new Set(profile_refs.flatMap((ref) => names.get(ref) ?? []))] })) ?? null,
+    missing: missing?.map(({ requirement }) => requirement) ?? null,
+    restrictions: restrictions?.map(({ kind, text, quote, stops }) => ({ kind, text, quote, stops })) ?? null,
+    outdated,
+  };
+}
+
+export function rankingView(store: Store, root: string, groupId: string): RankingView {
+  let candidate: GroupCandidate | null = null;
+  let problem: string | null = null;
+  try {
+    candidate = readCandidate(root);
+  } catch (error) {
+    problem = (error as Error).message;
+  }
+  const { vacancies: ranked, market } = rankGroup(store, root, groupId, candidate);
+  const names = candidate ? refNames(candidate.brief) : new Map<string, string>();
+  const { readable, poorLeftOut } = candidate ? openToRead(ranked, { ids: null, poor: false }) : { readable: [], poorLeftOut: 0 };
+  const viewOf = (entry: RankedGroupVacancy): RankedView => ({
+    id: entry.found_vacancy_id,
+    band: bandOf(entry),
+    estimate: entry.fit && estimateView(entry.fit, (candidate?.summary.skills ?? null) !== null),
+    assessment: entry.assessment && assessmentView(entry.assessment, entry.outdated, names),
+  });
+  return {
+    profile: candidate ? "ready" : problem === null ? "missing" : "broken",
+    problem,
+    vacancies: inFinalOrder(ranked).map(viewOf),
+    to_read: Math.min(readable.length, DEFAULT_TOTAL),
+    poor_left_out: poorLeftOut,
+    market,
+  };
+}

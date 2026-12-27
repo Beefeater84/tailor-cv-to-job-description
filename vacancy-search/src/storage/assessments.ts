@@ -41,3 +41,16 @@ export function listAssessments(store: Store, groupId: string): Assessment[] {
     .all(groupId)
     .map(({ found_vacancy_id, record }) => parse(String(found_vacancy_id), record));
 }
+
+/**
+ * A text that changes when an assessment of the group or one of its found vacancies has changed, also through another
+ * group that has the vacancy too. It reads no record in full, so it can be asked often.
+ */
+export function rankingState(store: Store, groupId: string): string {
+  const { db } = store;
+  const assessed = db.prepare("SELECT found_vacancy_id || ' ' || (record ->> 'assessed_at') AS state FROM assessment WHERE group_id = ? ORDER BY found_vacancy_id").all(groupId);
+  const seen = db
+    .prepare("SELECT v.id || ' ' || (v.record ->> 'last_seen_at') || ' ' || length(v.record) AS state FROM group_found g JOIN found_vacancy v ON v.id = g.found_vacancy_id WHERE g.group_id = ? ORDER BY v.id")
+    .all(groupId);
+  return JSON.stringify([assessed.map(({ state }) => state), seen.map(({ state }) => state)]);
+}

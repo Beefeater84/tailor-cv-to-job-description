@@ -20,6 +20,7 @@ const ids = (choice: Partial<Parameters<typeof chooseFound>[1]>): string => choo
 test("the list is chosen by mark, words and order", () => {
   assert.deepEqual([ids({}), ids({ sort: "company" }), ids({ mark: "hidden" }), ids({ mark: "taken" })], ["231", "213", "4", ""]);
   assert.deepEqual([ids({ query: " malaga  MAP " }), ids({ query: "acorn office" }), ids({ query: "map cedar" })], ["2", "2", ""]);
+  assert.equal(ids({ sort: "fit", places: new Map([["3", 0], ["1", 1]]) }), "312", "one without a place comes last");
 });
 
 test("the facts of a row", () => {

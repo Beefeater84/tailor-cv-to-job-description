@@ -115,6 +115,17 @@ function vacancyFile({ title, company, language, work_format, years_of_experienc
 /** A vacancy to read: not read yet, or read before something changed. */
 const isToRead = ({ assessment, outdated }: RankedGroupVacancy): boolean => assessment === null || outdated !== null;
 
+/**
+ * What a batch is made of, the best by the quick fit first. `ranked`: in the order of `rankGroup`. `poorLeftOut`: new ones
+ * that are not read because the quick fit calls them poor.
+ */
+export function openToRead(ranked: RankedGroupVacancy[], { ids, poor }: Pick<Wanted, "ids" | "poor">): { readable: RankedGroupVacancy[]; poorLeftOut: number } {
+  const isWanted = ({ found_vacancy_id, mark }: RankedGroupVacancy): boolean => (ids ? ids.includes(found_vacancy_id) : mark === "new");
+  const open = ranked.filter((entry) => isWanted(entry) && isToRead(entry));
+  const readable = ids || poor ? open : open.filter(({ fit }) => fit!.band !== "poor");
+  return { readable, poorLeftOut: open.length - readable.length };
+}
+
 export interface PreparedBatch {
   /** Null when there is nothing left to read. */
   dir: string | null;
@@ -135,11 +146,8 @@ export async function prepareAssessment(store: Store, root: string, groupId: str
   const unknown = ids?.filter((id) => !ranked.some(({ found_vacancy_id }) => found_vacancy_id === id)) ?? [];
   if (unknown.length > 0) throw new Error(`The found list of the group "${groupId}" has no ${unknown.map((id) => `"${id}"`).join(", ")}`);
 
-  const isWanted = ({ found_vacancy_id, mark }: RankedGroupVacancy): boolean => (ids ? ids.includes(found_vacancy_id) : mark === "new");
-  const open = ranked.filter((entry) => isWanted(entry) && isToRead(entry));
-  const readable = ids || wanted.poor ? open : open.filter(({ fit }) => fit!.band !== "poor");
+  const { readable, poorLeftOut } = openToRead(ranked, wanted);
   const chosen = readable.slice(0, Math.min(wanted.total, wanted.batch)).flatMap(({ found_vacancy_id }) => getFoundVacancy(store, found_vacancy_id) ?? []);
-  const poorLeftOut = open.length - readable.length;
   if (chosen.length === 0) return { dir: null, vacancies: [], characters: { candidate: 0, vacancies: 0, prompt: 0 }, poor_left_out: poorLeftOut };
 
   const today = now.toISOString().slice(0, 10);

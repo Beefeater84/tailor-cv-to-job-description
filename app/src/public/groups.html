@@ -163,6 +163,23 @@
           <section id="found-section" hidden>
             <h3 id="found-title" tabindex="-1">Found vacancies</h3>
             <p id="found-error" class="message" role="alert" hidden></p>
+            <p id="ranking-error" class="message" role="alert" hidden></p>
+            <div id="reading" class="panel" hidden>
+              <div>
+                <p id="reading-status" role="status"></p>
+                <p id="reading-note" class="note"></p>
+              </div>
+              <button id="read" type="button" hidden></button>
+              <button id="reading-closed" type="button" hidden>The window is closed</button>
+              <p id="reading-command" hidden></p>
+            </div>
+            <details id="market" hidden>
+              <summary><h4>What these vacancies ask for</h4></summary>
+              <p id="market-notes" class="note"></p>
+              <p id="market-add" class="note"></p>
+              <table id="market-table" aria-label="Skills by the number of vacancies that ask for them"></table>
+              <button id="market-all" type="button" hidden></button>
+            </details>
             <div id="found-tools">
               <div id="found-tabs" class="tabs" role="group" aria-label="Which vacancies to show">
                 <button type="button" data-mark="new" aria-pressed="true">New <span></span></button>
@@ -171,6 +188,7 @@
               </div>
               <input id="found-query" type="search" aria-label="Search in the list" placeholder="Search in the list">
               <select id="found-sort" aria-label="Order of the list">
+                <option id="found-by-fit" value="fit">Best fit first</option>
                 <option value="date">Newest first</option>
                 <option value="company">By company</option>
               </select>

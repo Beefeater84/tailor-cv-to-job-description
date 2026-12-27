@@ -120,6 +120,23 @@ cite { display: block; color: var(--muted); font-size: 13px; font-style: normal;
 .found-text h5 { font-size: 15px; }
 .found-text p { white-space: pre-line; }
 #found-more { margin-top: 10px; }
+.found-main .fit { margin-top: 4px; font-size: 14px; }
+.fit .badge { margin-right: 2px; }
+.fit-box { margin: 8px 0 16px; padding: 2px 14px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.conditions li { margin: 6px 0; }
+#reading { margin: 0 0 12px; }
+#reading p { overflow-wrap: anywhere; }
+#reading-command { flex-basis: 100%; }
+#market { margin-bottom: 14px; }
+#market h4 { display: inline; margin: 0; }
+#market-table { width: 100%; margin: 10px 0; border-collapse: collapse; }
+#market-table th, #market-table td { padding: 6px 12px 6px 0; border-top: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+#market-table thead th, #market-table [scope="rowgroup"] { color: var(--muted); font-size: 14px; font-weight: 400; }
+#market-table tbody [scope="row"] { width: 28%; font-weight: 600; }
+#market-table td:nth-child(2) { width: 38%; font-variant-numeric: tabular-nums; }
+#market-table .missing { font-weight: 600; }
+.bar { display: block; height: 6px; margin-top: 4px; border-radius: 3px; background: var(--line); }
+.bar span { display: block; height: 100%; border-radius: 3px; background: var(--link); }
 #undo { position: sticky; bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: 0 2px 10px rgb(0 0 0 / 0.25); overflow-wrap: anywhere; }
 
 @media (max-width: 760px) {

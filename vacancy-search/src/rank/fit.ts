@@ -56,6 +56,8 @@ const BANDS: readonly FitBand[] = ["poor", "possible", "good"];
 /** What part of the asked skills makes a band. A vacancy lists more than one person has. */
 const GOOD_SHARE = 0.5;
 const POSSIBLE_SHARE = 0.25;
+/** How many of the asked skills the profile has, by `skill_share`: before anything lowers the band. */
+export const bandOfShare = (share: number): FitBand => (share >= GOOD_SHARE ? "good" : share >= POSSIBLE_SHARE ? "possible" : "poor");
 /** With fewer recognised skills the share says nothing. */
 const ENOUGH_SKILLS = 3;
 
@@ -177,7 +179,7 @@ export function fitTo(candidate: CandidateSummary, states: Map<KnownSkill, OwnSk
       ...(language.suits === "no" ? ["language" as const] : []),
       ...(own !== null && min !== null && min - own >= YEARS_SHORT ? ["years" as const] : []),
     ];
-    let level = isUncertain ? 1 : share >= GOOD_SHARE ? 2 : share >= POSSIBLE_SHARE ? 1 : 0;
+    let level = isUncertain ? 1 : BANDS.indexOf(bandOfShare(share));
     level -= lowered.length;
     if (lacksTitleSkill && level === 2) {
       level = 1;
