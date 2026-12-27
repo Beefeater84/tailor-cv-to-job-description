@@ -4,8 +4,8 @@ import { createHash } from "node:crypto";
 import { readGroup } from "../../tailor-cv/src/storage/index.ts";
 import { COUNTRY_CODES } from "../../vacancy-search/src/collect/index.ts";
 import { ContractError } from "../../vacancy-search/src/contract/index.ts";
-import type { FilterName, RunCounts, SearchFilters } from "../../vacancy-search/src/contract/index.ts";
-import { getFilters, listMarks, openGroup, priceBasis, saveFilters, sourceObstacle, usd, viewOf } from "../../vacancy-search/src/run/index.ts";
+import type { FilterName, GroupSource, RunCounts, SearchFilters } from "../../vacancy-search/src/contract/index.ts";
+import { getFilterSource, getFilters, listMarks, openGroup, priceBasis, saveFilters, sourceObstacle, usd, viewOf } from "../../vacancy-search/src/run/index.ts";
 import type { Group, PlannedSource, RunView, SourceObstacle } from "../../vacancy-search/src/run/index.ts";
 import { listSources } from "../../vacancy-search/src/sources/index.ts";
 import { listRunWork, rankingState } from "../../vacancy-search/src/storage/index.ts";
@@ -20,6 +20,8 @@ import type { Rankings } from "./rankings.ts";
 import type { Call, Route } from "./router.ts";
 import type { SearchProgram } from "./search-program.ts";
 import type { SearchStart, SearchStarts } from "./search-starts.ts";
+import { examplesVersion, readExamples, similarView } from "./similar/index.ts";
+import type { SimilarView } from "./similar/index.ts";
 
 export interface SearchOptions {
   root: string;
@@ -29,6 +31,8 @@ export interface SearchOptions {
   starts: SearchStarts;
   rankings: Rankings;
   readings: Readings;
+  /** The windows that propose filters. */
+  proposals: Readings;
 }
 
 export interface RunEntry extends Pick<RunView, "status" | "can_continue" | "is_start_uncertain" | "since" | "warnings"> {
@@ -50,6 +54,8 @@ export interface RunEntry extends Pick<RunView, "status" | "can_continue" | "is_
 export interface SearchView {
   /** Null when none are saved. */
   filters: SearchFilters | null;
+  /** `examples`: they came from a proposal. Null without filters. */
+  filters_from: GroupSource["kind"] | null;
   /** `basis` says what a price shown now would be for; one with another basis is out of date. Null without filters. */
   sources: { name: string; is_paid: boolean; obstacle: SourceObstacle | null; basis: string | null }[];
   /** The newest first. */
@@ -61,6 +67,7 @@ export interface SearchView {
    */
   found: Record<Mark, number> & { version: string; ranking_version: string };
   reading: ReadingState;
+  similar: SimilarView;
 }
 
 export interface CostEntry {
@@ -82,7 +89,7 @@ const SOURCES = listSources();
 const isPaid = (name: string): boolean => SOURCES.some((source) => source.name === name && source.is_paid);
 
 /** A group that can be read, and whose search data is its own; a missing one is 404. */
-function checkGroup({ root, store }: SearchOptions, groupId: string): Group {
+export function checkGroup({ root, store }: SearchOptions, groupId: string): Group {
   if (!readGroup(root, groupId)) throw new HttpError(404, `Group not found: ${groupId}`);
   return openGroup(store(), root, groupId);
 }
@@ -99,9 +106,12 @@ function runEntry({ run, status, can_continue, is_start_uncertain, since, warnin
 
 const digest = (value: unknown): string => createHash("sha1").update(JSON.stringify(value)).digest("hex");
 
-/** Taking a vacancy changes nothing here; hiding one changes the counts of the market map. What is being read now is not offered to be read. */
-function rankingVersion({ root, store }: SearchOptions, { id, createdAt }: Group, marks = listMarks(store(), root, id)): string {
-  return digest([createdAt, marks.map(({ found_vacancy_id, mark }) => [found_vacancy_id, mark === "hidden"]), rankingState(store(), id), candidateState(root), openReadings(root, id).ids]);
+/**
+ * Taking a vacancy changes what the others are compared with; hiding one changes the counts of the market map. What is
+ * being read now is not offered to be read.
+ */
+function rankingVersion({ root, store }: SearchOptions, { id, createdAt }: Group, { examples } = readExamples(store(), root, id), marks = listMarks(store(), root, id)): string {
+  return digest([createdAt, examplesVersion(examples), marks.map(({ found_vacancy_id, mark }) => [found_vacancy_id, mark === "hidden"]), rankingState(store(), id), candidateState(root), openReadings(root, id).ids]);
 }
 
 function searchView(options: SearchOptions, group: Group): SearchView {
@@ -113,15 +123,19 @@ function searchView(options: SearchOptions, group: Group): SearchView {
   const count = (wanted: Mark): number => marks.filter(({ mark }) => mark === wanted).length;
   // Found vacancies change only through their marks and through runs.
   const version = digest([marks, views.map(({ run }) => [run.id, run.state, run.counts])]);
-  const filters = getFilters(store, root, groupId);
+  const source = getFilterSource(store, root, groupId);
+  const filters = source?.filters ?? null;
+  const examples = readExamples(store, root, groupId);
   const runs = views.map(({ run }) => run);
   return {
     filters,
+    filters_from: source?.kind ?? null,
     sources: SOURCES.map(({ name, is_paid }) => ({ name, is_paid, obstacle: sourceObstacle(views, name), basis: filters && priceBasis(filters, runs, name) })),
     runs: views.map(runEntry),
     starts: starts.list(group),
-    found: { new: count("new"), hidden: count("hidden"), taken: count("taken"), version, ranking_version: rankingVersion(options, group, marks) },
+    found: { new: count("new"), hidden: count("hidden"), taken: count("taken"), version, ranking_version: rankingVersion(options, group, examples, marks) },
     reading: options.readings.state(groupId),
+    similar: similarView(store, root, groupId, examples.examples, options.proposals.state(groupId)),
   };
 }
 
@@ -148,6 +162,16 @@ function acceptedSum(value: unknown, sources: string[]): string | null {
   if (typeof value !== "number" || !(value > 0) || !/^\d+(\.\d{1,2})?$/.test(String(value))) throw new HttpError(400, `"max_cost_usd" must be a sum in USD with whole cents`);
   if (paid.length === 0) throw new HttpError(400, "These sources are free, there is no cost to accept");
   return String(value);
+}
+
+/** Saves filters that came from the page: here the contract is broken by the request, not by a stored file. */
+export function savedFilters(save: () => SearchFilters): { filters: SearchFilters } {
+  try {
+    return { filters: save() };
+  } catch (error) {
+    if (error instanceof ContractError) throw new HttpError(400, error.message, { violations: error.violations });
+    throw error;
+  }
 }
 
 function requireFilters(store: Store, root: string, groupId: string): SearchFilters {
@@ -226,15 +250,7 @@ export function searchRoutes(options: SearchOptions): Route[] {
       },
     },
     change("ranking/retry", ({ id }) => options.rankings.retry(id)),
-    change("filters", ({ id }, body) => {
-      try {
-        return { filters: saveFilters(store(), root, id, body) };
-      } catch (error) {
-        // Here the contract is broken by the request, not by a stored file.
-        if (error instanceof ContractError) throw new HttpError(400, error.message, { violations: error.violations });
-        throw error;
-      }
-    }),
+    change("filters", ({ id }, body) => savedFilters(() => saveFilters(store(), root, id, body))),
     change("search/cost", async ({ id }, body) => {
       requireFilters(store(), root, id);
       return { sources: await maximumCost(program, id, flag(body.full, "full")) };

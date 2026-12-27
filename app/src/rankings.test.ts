@@ -1,6 +1,6 @@
 // The ranking of a group over HTTP. All data is invented.
 // Cases: the view with and without a profile, and with a broken one; the version the page polls changes with the
-// profile, an assessment, a hidden and a changed vacancy, and not with a taken one or by itself; an equal version makes
+// profile, an assessment, a hidden, a changed and a taken vacancy, and not by itself; an equal version makes
 // nothing again; an unknown group; what the model covered is named by the profile; a ranking that does not end, runs out of
 // memory or dies stops neither the other groups nor the server, and is made again only for a new version or by hand;
 // a reading that was started is known in every tab; what is being read now is not offered again.
@@ -85,7 +85,7 @@ test("a change of the profile, a reading or a vacancy gives a new ranking", asyn
   change((store) => saveFoundToGroup(store, GROUP, [{ ...acorn, description: `${TEXT} And Rust.`, last_seen_at: "2026-12-26T09:00:00.000Z" }]));
   await isNew("another text");
   await page.post(`api/groups/${GROUP}/found/take`, { ids: [acorn.id] });
-  assert.equal(await version(), versions.at(-1), "taking changes no order and no count");
+  await isNew("a taken vacancy: the others are compared with it");
   assert.equal((await fetch(`${page.url}api/groups/nobody/ranking`)).status, 404);
 });
 

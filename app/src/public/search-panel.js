@@ -1,12 +1,16 @@
 // The search of a group on the page: the filters as a form, the sources with their price and progress, earlier searches.
 // Money is spent by one button only. It has the sum on it, and it goes away with the first click.
-import { byId, el, externalLink } from "./dom.js";
+import { byId, el, externalLink, setText } from "./dom.js";
 import { act, ask, busy, chosen, field, keyed, messageOf, openable, redraw, say } from "./groups-dom.js";
+import { holdPlace } from "./found-list.js";
 import { namePicker } from "./name-picker.js";
 import { EU, LANGUAGES, costNote, filtersOf, filtersSummary, formOf, gapSentences, isGoing, isStarting, isUnread, listed, money, problemWords, runWords, sourceLabel, startWords, whenText } from "./search-view.js";
+import { drawSimilar, unlikeNow } from "./similar-panel.js";
+import { PROPOSED_FIELDS, proposalLines, proposedForm, reasonOf } from "./similar-view.js";
 
 /** @import { WorkFormat } from "../../../vacancy-search/src/contract/index.ts" */
 /** @import { CostEntry, RunEntry, SearchView } from "../search.ts" */
+/** @import { ProposalView } from "../similar/index.ts" */
 /** @import { FormValues, Named, Words } from "./search-view.js" */
 
 const PATH = `/api/groups/${chosen}`;
@@ -18,6 +22,12 @@ const APIFY_RUNS = "https://console.apify.com/actors/runs";
 /** The last answer of the server. @type {SearchView | null} */
 let view = null;
 let isEditing = false;
+/** What the form held when it was filled, to notice what the user has typed. */
+let filled = "";
+/** The proposal in the form. It may have been replaced or decided about in another tab. @type {ProposalView | null} */
+let held = null;
+/** The proposal of the form went away in another tab, and the form keeps what was typed. */
+let isGone = false;
 /** @type {Named[]} */
 let countries = [];
 /** The prices that were asked for; see `costOf`. @type {CostEntry[] | null} */
@@ -74,7 +84,12 @@ function fillForm(values) {
   for (const name of PROBLEM_FIELDS) complain(name, "");
   const more = [values.size.join(""), values.years.join(""), values.languages.length, values.withoutCompanies, values.noAgencies].filter(Boolean).length;
   byId("more-count").textContent = more > 0 ? `(${more} set)` : "";
+  filled = formState();
 }
+
+/** With names that are typed and not added yet. */
+const formState = () => JSON.stringify([readForm(), field("countries").value, field("languages").value]);
+const isTouched = () => isEditing && formState() !== filled;
 
 const PROBLEM_FIELDS = ["titles", "days", "limit", "size", "years"];
 
@@ -86,7 +101,74 @@ function complain(name, text) {
 
 function openForm() {
   isEditing = true;
+  held = null;
+  isGone = false;
   fillForm(formOf(view?.filters ?? null));
+}
+
+function closeForm() {
+  isEditing = false;
+  held = null;
+  isGone = false;
+}
+
+// The proposal
+
+const waitingProposal = () => {
+  const proposal = view?.similar.proposal ?? null;
+  return proposal && proposal.proposed_at !== held?.proposed_at ? proposal : null;
+};
+
+/** @param {ProposalView} proposal */
+function showProposal(proposal) {
+  isEditing = true;
+  held = proposal;
+  isGone = false;
+  fillForm(proposedForm(view?.filters ?? null, proposal.filters));
+  // Also for one that stays open: its reason says what was seen.
+  const { company_size, years_of_experience, languages } = proposal.reasons;
+  /** @type {HTMLDetailsElement} */ (byId("more-filters")).open = [company_size, years_of_experience, languages].some((reason) => reason !== null);
+}
+
+/** Somebody is at the form or about to start a search: nothing may change under the hand. */
+const isAtWork = () => isTouched() || ["filters-form", "sources"].some((id) => byId(id).contains(document.activeElement)) || byId("sources").matches(":hover");
+
+/** Brings the form in line with the proposal of the server. What the user has typed is never replaced here. */
+function followProposal() {
+  const proposal = view?.similar.proposal ?? null;
+  if (held && !proposal) {
+    if (isTouched()) {
+      held = null;
+      isGone = true;
+    } else closeForm();
+  } else if (held && proposal?.proposed_at === held.proposed_at) held = proposal;
+  const waiting = waitingProposal();
+  if (waiting && !isAtWork()) showProposal(waiting);
+}
+
+/** @param {keyof typeof PROPOSED_FIELDS} name */
+function drawReason(name) {
+  const box = byId(`${name}-reason`);
+  const why = held && reasonOf(held, name);
+  box.hidden = !why;
+  if (!why) return box.replaceChildren();
+  const { label, reason, quotes } = why;
+  const texts = quotes.map(({ quote, name: from }) => el("blockquote", "", quote, el("cite", "", from)));
+  box.replaceChildren(el("p", "", el("strong", "", label), ` ${reason}`), ...(texts.length > 0 ? [openable(`reason:${name}`, "note", el("summary", "", "In the texts"), ...texts)] : []));
+}
+
+function drawProposal() {
+  const unlike = view ? unlikeNow(view.similar) : "";
+  const hasFilters = view?.filters != null;
+  redraw("proposal", [held, unlike, hasFilters], () => {
+    byId("proposal").hidden = !held;
+    byId("proposal-lines").replaceChildren(...(held ? proposalLines(held, hasFilters, unlike).map(({ tone, text }) => el("p", tone, text)) : []));
+    for (const name of /** @type {(keyof typeof PROPOSED_FIELDS)[]} */ (Object.keys(PROPOSED_FIELDS))) drawReason(name);
+  }, "search-title");
+  const waiting = waitingProposal();
+  byId("proposal-waits").hidden = !waiting && !isGone;
+  byId("proposal-show").hidden = !waiting;
+  setText(byId("proposal-waits-text"), waiting ? `Claude Code has proposed filters. ${isTouched() ? "If you show them, they replace what you have typed in the form." : "They are not saved yet."}` : isGone ? "The proposal was saved or discarded in another tab. What you have typed is still here." : "");
 }
 
 async function saveForm() {
@@ -99,8 +181,10 @@ async function saveForm() {
     if (folded) folded.open = true;
     return wrong?.focus();
   }
-  await ask(`${PATH}/filters`, filters);
-  isEditing = false;
+  // One that is not the current one any more cannot be saved as a proposal: these are filters of the user then.
+  if (held && held.proposed_at === view?.similar.proposal?.proposed_at) await ask(`${PATH}/similar/save`, { filters, proposed_at: held.proposed_at });
+  else await ask(`${PATH}/filters`, filters);
+  closeForm();
   settle();
   // The price is for the new filters, so it is asked when they are in `view`.
   isPriceWanted = true;
@@ -277,12 +361,18 @@ function drawStatus({ sources }) {
   say(`The search has ended. ${added > 0 ? `${added.toLocaleString("en")} new in the list below.` : "Nothing new was found."}${failed.length > 0 ? ` There was a problem with ${listed(failed)}, see above.` : ""}`, "search-status");
 }
 
-function draw() {
+/** The rows of the found list stay where they are under the pointer. */
+const draw = () => holdPlace(drawNow);
+
+function drawNow() {
   const now = view;
   if (!now) return;
+  drawSimilar(now.similar);
+  drawProposal();
   const { filters, sources, runs, starts } = now;
   byId("filters-form").hidden = !isEditing;
-  byId("filters-cancel").hidden = !filters;
+  byId("filters-cancel").hidden = !filters || held !== null;
+  byId("proposal-discard").hidden = !held;
   byId("filters-line").hidden = isEditing || !filters;
   byId("sources").hidden = !filters;
   const summary = filters ? filtersSummary(filters, countries) : "";
@@ -304,8 +394,14 @@ export async function drawSearch(next, error) {
   if (!next) return;
   await loadCountries();
   view = next;
-  if (!next.filters && !isEditing) openForm();
-  draw();
+  holdPlace(() => {
+    const hadFocus = byId("filters-form").contains(document.activeElement);
+    followProposal();
+    if (!next.filters && !isEditing) openForm();
+    drawNow();
+    // The form was closed because its proposal is gone.
+    if (hadFocus && !isEditing) byId("filters-change").focus({ preventScroll: true });
+  });
   if (isPriceWanted) {
     isPriceWanted = false;
     void askPrice();
@@ -317,8 +413,25 @@ byId("filters-change").addEventListener("click", () => {
   draw();
   byId("titles").focus();
 });
+byId("proposal-show").addEventListener("click", () => {
+  const waiting = waitingProposal();
+  if (!waiting) return;
+  showProposal(waiting);
+  draw();
+  byId("proposal-title").focus();
+});
+byId("proposal-discard").addEventListener("click", ({ currentTarget }) => {
+  const proposal = held;
+  void busy([/** @type {HTMLButtonElement} */ (currentTarget)], async () => {
+    // A newer one that waits is not meant.
+    if (proposal && proposal.proposed_at === view?.similar.proposal?.proposed_at) await ask(`${PATH}/similar/discard`, { proposed_at: proposal.proposed_at });
+    closeForm();
+  }).then(() => {
+    if (!held) (isEditing ? byId("search-title") : byId("filters-change")).focus();
+  });
+});
 byId("filters-cancel").addEventListener("click", () => {
-  isEditing = false;
+  closeForm();
   draw();
   byId("filters-change").focus();
 });

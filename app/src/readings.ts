@@ -1,4 +1,5 @@
-// The readings of found vacancies by Claude Code that were started from a page. Every tab sees them, so that none offers
+// The tasks of Claude Code that were started from a page, one kind in each `Readings`: reading found vacancies, or
+// proposing filters from the vacancies of a group. Every tab sees them, so that none offers
 // to start the same again. Claude Code works in a window of its own, so how it goes on is seen only by its results.
 import { HttpError } from "./http.ts";
 
@@ -37,6 +38,17 @@ export class Readings {
     const known = this.#started.get(groupId)?.since ?? null;
     if (after !== undefined && after !== known) throw new HttpError(409, "Claude Code was started for this group in another tab. Nothing was started now");
     this.#started.set(groupId, { since: new Date().toISOString(), wanted });
+  }
+
+  /** Starts it with its window. A window that does not open is no start. */
+  async open<T>(groupId: string, wanted: number, after: unknown, open: () => Promise<T>): Promise<T> {
+    this.start(groupId, wanted, after);
+    try {
+      return await open();
+    } catch (error) {
+      this.forget(groupId);
+      throw error;
+    }
   }
 
   forget(groupId: string): void {

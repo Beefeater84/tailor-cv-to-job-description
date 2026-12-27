@@ -156,12 +156,19 @@ export function fitDetails(ranked) {
 /**
  * Whether the vacancies that are on the page already look the same and stand in the same order in both rankings.
  * @param {RankingView | null} before @param {RankingView} now @param {Set<string>} known
+ * @param {boolean} showsSimilarity Otherwise only the fit counts: each taken vacancy changes what is similar.
  */
-export function isSameFor(before, now, known) {
+export function isSameFor(before, now, known, showsSimilarity) {
   if (!before || before.profile !== now.profile) return false;
-  const pick = (/** @type {RankingView} */ { vacancies }) => JSON.stringify(vacancies.filter(({ id }) => known.has(id)));
+  const pick = (/** @type {RankingView} */ { vacancies, by_similarity, examples }) => {
+    const shown = vacancies.filter(({ id }) => known.has(id));
+    return JSON.stringify(showsSimilarity ? [shown, by_similarity?.filter((id) => known.has(id)) ?? null, examples.map(({ id, title, company }) => [id, title, company])] : shown.map(withoutSimilarity));
+  };
   return pick(before) === pick(now);
 }
+
+/** What a row shows when similarity is not asked for. @param {RankedView} ranked */
+export const withoutSimilarity = (ranked) => ({ ...ranked, similarity: null, same_as: null });
 
 // The reading by Claude
 

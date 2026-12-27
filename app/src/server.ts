@@ -23,6 +23,8 @@ import { searchProgram } from "./search-program.ts";
 import type { SearchProgram } from "./search-program.ts";
 import { SearchStarts } from "./search-starts.ts";
 import { searchRoutes } from "./search.ts";
+import { openProposals } from "./similar/index.ts";
+import { similarRoutes } from "./similar-routes.ts";
 
 export interface ServerOptions extends GroupOptions {
   /** The runs of the vacancy reader. */
@@ -31,6 +33,8 @@ export interface ServerOptions extends GroupOptions {
   program?: SearchProgram;
   /** How many vacancies of a group Claude Code is reading now; by default those of its open batches. */
   readingNow?: ReadingNow;
+  /** The same for the vacancies of the group that filters are proposed from. */
+  proposalNow?: ReadingNow;
 }
 
 const pathOf = (request: IncomingMessage): string => (request.url ?? "/").replace(/[?#].*$/s, "");
@@ -67,11 +71,11 @@ function explain(error: unknown): [number, string] {
 }
 
 export function createAppServer(options: ServerOptions): Server {
-  const { root, runsDir, program = searchProgram(root), readingNow = (at, id) => openReadings(at, id).ids.length } = options;
+  const { root, runsDir, program = searchProgram(root), readingNow = (at, id) => openReadings(at, id).ids.length, proposalNow = (at, id) => openProposals(at, id).ids.length } = options;
   // Opened when the first request needs it, and tried again when that failed.
   let opened: Store | null = null;
-  const search = { root, store: () => (opened ??= openStore(root)), program, starts: new SearchStarts(program), rankings: new Rankings(root), readings: new Readings(root, readingNow) };
-  const routes = [asset("/assets/style.css", "style.css"), asset("/assets/dom.js", "dom.js"), ...groupRoutes(options, search.readings), ...groupLifeRoutes(search), ...searchRoutes(search), ...runRoutes(runsDir)];
+  const search = { root, store: () => (opened ??= openStore(root)), program, starts: new SearchStarts(program), rankings: new Rankings(root), readings: new Readings(root, readingNow), proposals: new Readings(root, proposalNow) };
+  const routes = [asset("/assets/style.css", "style.css"), asset("/assets/dom.js", "dom.js"), ...groupRoutes(options, search.readings), ...groupLifeRoutes(search), ...searchRoutes(search), ...similarRoutes(search, options.open), ...runRoutes(runsDir)];
   const server = createServer((request, response) => {
     handle(routes, request, response).catch((error: unknown) => {
       const [code, message] = explain(error);

@@ -5,3 +5,5 @@ export { similarGroup } from "./list.ts";
 export type { SimilarGroup } from "./list.ts";
 export { acceptProposal, currentProposal, openProposals, prepareProposal } from "./step.ts";
 export type { AcceptedProposal, CurrentProposal, PreparedProposal } from "./step.ts";
+export { similarView } from "./view.ts";
+export type { ProposalView, SimilarView } from "./view.ts";

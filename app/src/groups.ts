@@ -65,13 +65,7 @@ export function groupRoutes({ root, open = openTerminal }: GroupOptions, reading
       const launch = rankingLaunch(root, id);
       if (!readProfile(root)) throw new HttpError(409, "There is no profile yet. Read your CV into the profile first");
       if (typeof wanted !== "number" || !Number.isInteger(wanted) || wanted < 0) throw new HttpError(400, `"wanted" must be a whole number`);
-      readings.start(id, wanted, after);
-      try {
-        return { opened: await open(root, launch), command: launch.command };
-      } catch (error) {
-        readings.forget(id);
-        throw error;
-      }
+      return readings.open(id, wanted, after, async () => ({ opened: await open(root, launch), command: launch.command }));
     }),
     groupChange("assess/closed", (id) => readings.forget(id)),
   ];

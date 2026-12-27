@@ -12,7 +12,7 @@ const estimate = (change: Partial<EstimateView> = {}): EstimateView => ({
   country: { suits: "yes", asked: ["PT"] }, work_format: null, language: { suits: "yes", asked: "en", level: "C1" }, years: { asked: null, own: 7 }, ...change,
 });
 const assessment = (change: Partial<AssessmentView> = {}): AssessmentView => ({ fit: "good", reason: "Leads React work.", covered: null, missing: null, restrictions: null, assessed_at: "2026-12-27T10:00:00.000Z", outdated: null, ...change });
-const ranked = (id: string, change: Partial<RankedView> = {}): RankedView => ({ id, band: "good", estimate: estimate(), assessment: null, ...change });
+const ranked = (id: string, change: Partial<RankedView> = {}): RankedView => ({ id, band: "good", estimate: estimate(), assessment: null, similarity: null, same_as: null, ...change });
 const row = (change: Partial<EstimateView>) => rowWords(ranked("a", { estimate: estimate(change) }));
 
 test("an estimate gives its facts", () => {
@@ -59,7 +59,7 @@ test("an opened vacancy", () => {
 });
 
 const market = { vacancies: 12, without_skills: 1, skills: null };
-const ranking = (change: Partial<RankingView> = {}): RankingView => ({ profile: "ready", problem: null, vacancies: [ranked("a"), ranked("b")], to_read: 2, poor_left_out: 0, market, ...change });
+const ranking = (change: Partial<RankingView> = {}): RankingView => ({ profile: "ready", problem: null, vacancies: [ranked("a"), ranked("b")], by_similarity: null, examples: [], to_read: 2, poor_left_out: 0, market, ...change });
 
 test("the reading is offered, followed, and always ends", () => {
   const since = "2026-12-27T09:00:00.000Z";
@@ -88,10 +88,14 @@ test("the reading is offered, followed, and always ends", () => {
 test("two rankings look the same when the known vacancies do", () => {
   const known = new Set(["a", "b"]);
   const before = ranking();
-  assert.ok(isSameFor(before, ranking({ vacancies: [ranked("a"), ranked("c"), ranked("b")], market: { ...market, vacancies: 13 } }), known));
-  assert.ok(!isSameFor(before, ranking({ vacancies: [ranked("b"), ranked("a")] }), known));
-  assert.ok(!isSameFor(before, ranking({ vacancies: [ranked("a", { assessment: assessment() }), ranked("b")] }), known));
-  assert.ok(!isSameFor(null, before, known));
+  assert.ok(isSameFor(before, ranking({ vacancies: [ranked("a"), ranked("c"), ranked("b")], market: { ...market, vacancies: 13 } }), known, false));
+  assert.ok(!isSameFor(before, ranking({ vacancies: [ranked("b"), ranked("a")] }), known, false));
+  assert.ok(!isSameFor(before, ranking({ vacancies: [ranked("a", { assessment: assessment() }), ranked("b")] }), known, false));
+  assert.ok(!isSameFor(null, before, known, false));
+  const similarity = { band: "similar" as const, example: "x", shared_skills: ["MCP"], title: "same" as const, seniority: "same" as const, work_format: "unknown" as const };
+  const taken = ranking({ vacancies: [ranked("a", { similarity }), ranked("b")], by_similarity: ["a", "b"] });
+  assert.deepEqual([isSameFor(before, taken, known, false), isSameFor(before, taken, known, true)], [true, false], "what is similar counts only where it is shown");
+  assert.ok(!isSameFor(taken, { ...taken, by_similarity: ["b", "a"] }, known, true));
 });
 
 test("the market map", () => {
