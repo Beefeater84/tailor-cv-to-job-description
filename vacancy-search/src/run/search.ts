@@ -1,13 +1,14 @@
 // Starts searches and continues interrupted ones. A search is one run for each source, side by side.
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { SearchRequest, SourcePlan, VacancySource } from "../collect/index.ts";
 import { SEARCH_VERSION, validateFilters } from "../contract/index.ts";
 import type { SearchFilters, SearchRun } from "../contract/index.ts";
-import { WORKER_SILENT_MS, addRun, getGroupSearch, getRunWork, keepRuns, listRunWork, releaseRun, saveGroupSource, saveRunWork, storeTogether, takeRun } from "../storage/index.ts";
+import { WORKER_SILENT_MS, addRun, getGroupSearch, getRunWork, keepRuns, listRunWork, listRuns, releaseRun, saveGroupSource, saveRunWork, storeTogether, takeRun } from "../storage/index.ts";
 import type { Store } from "../storage/index.ts";
 import { executeRun } from "./execute.ts";
-import { requireGroup } from "./group.ts";
+import { openGroup } from "./group.ts";
+import type { Group } from "./group.ts";
 import { usd } from "./money.ts";
 import { viewOf } from "./view.ts";
 import type { RunView } from "./view.ts";
@@ -39,13 +40,13 @@ export interface SearchContext {
 
 /** The filters of a group, or null when none are saved. */
 export function getFilters(store: Store, root: string, groupId: string): SearchFilters | null {
-  requireGroup(root, groupId);
+  openGroup(store, root, groupId);
   return getGroupSearch(store, groupId).sources?.find(({ id }) => id === FILTERS_ID)?.filters ?? null;
 }
 
 /** Saves the filters of a group in place of the ones it had. A key that is left out is a filter that is not set. */
 export function saveFilters(store: Store, root: string, groupId: string, value: unknown): SearchFilters {
-  requireGroup(root, groupId);
+  openGroup(store, root, groupId);
   if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error("The filters must be a JSON object");
   const notSet = {
     titles_exclude: null, countries: null, work_formats: null, company_size: null, years_of_experience: null, languages: null,
@@ -76,60 +77,106 @@ function sinceLastRun(store: Store, groupId: string, source: VacancySource, filt
   return new Date(Date.parse(last.started_at!) - OVERLAP_MS).toISOString();
 }
 
+/**
+ * What a price is for: the filters and the last run of the source, as a short text to compare. With another one, the
+ * price is out of date: the search would be another one, or somebody has just paid for the same one.
+ */
+export function priceBasis(filters: SearchFilters, runs: SearchRun[], source: string): string {
+  const last = runs.find((run) => run.source === source);
+  const parts = [Object.entries(filters).sort(([a], [b]) => (a < b ? -1 : 1)), last ? [last.id, last.state] : null];
+  return createHash("sha256").update(JSON.stringify(parts)).digest("hex").slice(0, 16);
+}
+
 export interface PlannedSource {
   source: string;
   /** What a run would do and cost at most; null when the source cannot be used now. */
   plan: SourcePlan | null;
   since: string | null;
+  /** What the price is for, see `priceBasis`. */
+  basis: string;
   /** Why the source cannot be used; null when it can. */
   problem: string | null;
 }
 
 const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-async function planSource(source: VacancySource, request: SearchRequest): Promise<PlannedSource> {
+async function planSource(source: VacancySource, request: SearchRequest, basis: string): Promise<PlannedSource> {
   const { since } = request;
   try {
-    return { source: source.name, plan: await source.plan(request), since, problem: null };
+    return { source: source.name, plan: await source.plan(request), since, basis, problem: null };
   } catch (error) {
-    return { source: source.name, plan: null, since, problem: reasonOf(error) };
+    return { source: source.name, plan: null, since, basis, problem: reasonOf(error) };
   }
 }
 
 /** What a search would do and cost at most, for each source of the context. Starts nothing. */
 export function planSearch({ store, root, sources }: SearchContext, groupId: string, { full = false } = {}): Promise<PlannedSource[]> {
   const filters = requireFilters(store, root, groupId);
-  return Promise.all(sources.map((source) => planSource(source, { filters, since: full ? null : sinceLastRun(store, groupId, source, filters) })));
+  const runs = listRuns(store, groupId);
+  return Promise.all(sources.map((source) => planSource(source, { filters, since: full ? null : sinceLastRun(store, groupId, source, filters) }, priceBasis(filters, runs, source.name))));
 }
 
-/** Why a new run of this source must not start now, or null. */
-function obstacle({ store, now = () => new Date() }: SearchContext, groupId: string, source: VacancySource, leaveUnfinished: boolean): string | null {
-  const views = listRunWork(store, groupId)
-    .filter(({ run }) => run.source === source.name)
-    .map((work) => viewOf(work, now()));
+/**
+ * Why a source was not asked, for a program that has its own words. `no_consent`: it costs money, and no sum was
+ * accepted. `too_expensive`: more than the accepted sum. `going_on`: another run of it is not over. `unread_results`:
+ * its last run is paid for and not read. `uncertain_start`: its last run may cost money, nobody knows. `outdated_price`:
+ * the filters or the last run of a paid source have changed since the price was calculated. `source_problem`: the source
+ * cannot be used now. `stopped`: the user stopped the search before.
+ */
+export type Refusal = "no_consent" | "too_expensive" | "going_on" | "unread_results" | "uncertain_start" | "outdated_price" | "source_problem" | "stopped";
+
+export interface SourceObstacle {
+  refusal: "going_on" | "unread_results" | "uncertain_start";
+  reason: string;
+  /** The run that is in the way. */
+  run_id: string;
+}
+
+/** Why a new run of this source must not start now, or null. `runs` are those of the group, the newest first. */
+export function sourceObstacle(runs: RunView[], source: string, leaveUnfinished = false): SourceObstacle | null {
+  const views = runs.filter(({ run }) => run.source === source);
   const going = views.find(({ status }) => status === "queued" || status === "running");
-  if (going) return `The run ${going.run.id} of this source is still going on in another process`;
+  if (going) return { refusal: "going_on", run_id: going.run.id, reason: `The run ${going.run.id} of this source is still going on in another process` };
   if (leaveUnfinished) return null;
   // Only the last one: whoever started a later run has decided about the ones before.
   const last = views.find(({ run }) => run.max_cost_usd > 0);
   if (last?.can_continue) {
-    return `The run ${last.run.id} is paid for, and its results are not read. Continue it, that costs nothing more: npm run search:continue -- ${last.run.id}. To start a new paid run anyway, add --leave-unfinished`;
+    const reason = `The run ${last.run.id} is paid for, and its results are not read. Continue it, that costs nothing more: npm run search:continue -- ${last.run.id}. To start a new paid run anyway, add --leave-unfinished`;
+    return { refusal: "unread_results", run_id: last.run.id, reason };
   }
   if (last?.is_start_uncertain) {
-    return `The run ${last.run.id} broke off while it was being started, so it may have started at the source and cost money. Look at the runs in the account of the source, then add --leave-unfinished to start a new one`;
+    const reason = `The run ${last.run.id} broke off while it was being started, so it may have started at the source and cost money. Look at the runs in the account of the source, then add --leave-unfinished to start a new one`;
+    return { refusal: "uncertain_start", run_id: last.run.id, reason };
   }
   return null;
 }
 
+function obstacle({ store, now = () => new Date() }: SearchContext, groupId: string, source: VacancySource, leaveUnfinished: boolean): SourceObstacle | null {
+  const time = now();
+  return sourceObstacle(listRunWork(store, groupId).map((work) => viewOf(work, time)), source.name, leaveUnfinished);
+}
+
+const OUTDATED = "The filters were changed, or this source was searched again, after the price was calculated. Nothing was started or paid. See the new price with search:cost";
+
+/** A run that was not opened because of an obstacle. */
+class ObstacleError extends Error {
+  constructor(readonly refusal: Refusal, reason: string) {
+    super(reason);
+  }
+}
+
 /** Stores a new run that this process carries out, and closes the interrupted runs that it replaces. Throws when it must not start. */
-function openRun(context: SearchContext, groupId: string, source: VacancySource, filters: SearchFilters, planned: { plan: SourcePlan; since: string | null }, options: StartOptions, worker: string): string {
+function openRun(context: SearchContext, group: Group, source: VacancySource, filters: SearchFilters, planned: { plan: SourcePlan; since: string | null; basis: string }, options: StartOptions, worker: string): string {
   const { store, root, now = () => new Date() } = context;
-  const { plan, since } = planned;
+  const { plan, since, basis } = planned;
+  const { id: groupId } = group;
   return storeTogether(store, () => {
     // Again, in one step with the new run: another process may have started one, and the group may be gone.
-    requireGroup(root, groupId);
-    const reason = obstacle(context, groupId, source, options.leaveUnfinished ?? false);
-    if (reason) throw new Error(reason);
+    if (openGroup(store, root, groupId).createdAt !== group.createdAt) throw new Error(`The group "${groupId}" was deleted and made again before the start`);
+    const found = obstacle(context, groupId, source, options.leaveUnfinished ?? false);
+    if (found) throw new ObstacleError(found.refusal, found.reason);
+    // Also when the other run is over by now: planning takes a while, and the same search must not be paid twice.
+    if (source.isPaid && priceBasis(requireFilters(store, root, groupId), listRuns(store, groupId), source.name) !== basis) throw new ObstacleError("outdated_price", OUTDATED);
     const time = now();
     for (const work of listRunWork(store, groupId)) {
       const { status, can_continue, run } = viewOf(work, time);
@@ -190,6 +237,8 @@ export interface StartOptions {
   full?: boolean;
   /** Start a paid run although the results of an earlier one are not read. */
   leaveUnfinished?: boolean;
+  /** For a paid source by its name, the `basis` of the price that was accepted. It is not started when that has changed. */
+  basis?: Record<string, string>;
 }
 
 export interface SourceResult {
@@ -200,15 +249,17 @@ export interface SourceResult {
    */
   outcome: "succeeded" | "failed" | "interrupted" | "not_started" | "skipped";
   reason: string | null;
+  /** Why it was not asked; null when it was, and when the reason is an error nobody planned for. */
+  refusal: Refusal | null;
   run: RunView | null;
 }
 
 /** A run that has ended, or that this process does not work on any more. */
 function resultOf(view: RunView): SourceResult {
   const { status, run } = view;
-  if (status === "succeeded" || status === "failed") return { source: run.source, outcome: status, reason: run.error, run: view };
+  if (status === "succeeded" || status === "failed") return { source: run.source, outcome: status, reason: run.error, refusal: null, run: view };
   const reason = status === "interrupted" ? `Stopped. Continue it: npm run search:continue -- ${run.id}` : "Another process has taken over this run";
-  return { source: run.source, outcome: "interrupted", reason, run: view };
+  return { source: run.source, outcome: "interrupted", reason, refusal: null, run: view };
 }
 
 async function carryOut(context: SearchContext, source: VacancySource, runId: string, worker: string): Promise<SourceResult> {
@@ -217,25 +268,29 @@ async function carryOut(context: SearchContext, source: VacancySource, runId: st
     return resultOf(await executeRun({ store, root, source, runId, worker, signal, now, onChange }));
   } catch (error) {
     // Its end could not be stored. The run is shown as interrupted when this process is gone.
-    return { source: source.name, outcome: "failed", reason: reasonOf(error), run: null };
+    return { source: source.name, outcome: "failed", reason: reasonOf(error), refusal: null, run: null };
   }
 }
 
 /** Asks the sources with the filters of the group. One result for each source; a source that fails does not stop the others. */
 export async function startSearch(context: SearchContext, groupId: string, options: StartOptions = {}): Promise<SourceResult[]> {
   const { store, root, signal } = context;
-  const { only = null, maxCostUsd = null, full = false, leaveUnfinished = false } = options;
+  const { only = null, maxCostUsd = null, full = false, leaveUnfinished = false, basis: accepted = {} } = options;
+  const group = openGroup(store, root, groupId);
   const filters = requireFilters(store, root, groupId);
+  const runs = listRuns(store, groupId);
   const sources = context.sources.filter(({ name }) => !only || only.includes(name));
 
   const prepared = await Promise.all(
     sources.map(async (source): Promise<{ source: VacancySource; planned: PlannedSource | null; result: SourceResult | null }> => {
-      const stop = (outcome: "not_started" | "skipped", reason: string) => ({ source, planned: null, result: { source: source.name, outcome, reason, run: null } });
-      if (source.isPaid && maxCostUsd === null && !only) return stop("skipped", "Costs money. See the maximum with search:cost, then add --max-cost <usd>");
-      const reason = obstacle(context, groupId, source, leaveUnfinished);
-      if (reason) return stop("not_started", reason);
-      const planned = await planSource(source, { filters, since: full ? null : sinceLastRun(store, groupId, source, filters) });
-      return planned.problem === null ? { source, planned, result: null } : stop("not_started", planned.problem);
+      const stop = (outcome: "not_started" | "skipped", refusal: Refusal, reason: string) => ({ source, planned: null, result: { source: source.name, outcome, reason, refusal, run: null } });
+      if (source.isPaid && maxCostUsd === null && !only) return stop("skipped", "no_consent", "Costs money. See the maximum with search:cost, then add --max-cost <usd>");
+      const found = obstacle(context, groupId, source, leaveUnfinished);
+      if (found) return stop("not_started", found.refusal, found.reason);
+      const basis = priceBasis(filters, runs, source.name);
+      if (source.isPaid && (accepted[source.name] ?? basis) !== basis) return stop("not_started", "outdated_price", OUTDATED);
+      const planned = await planSource(source, { filters, since: full ? null : sinceLastRun(store, groupId, source, filters) }, basis);
+      return planned.problem === null ? { source, planned, result: null } : stop("not_started", "source_problem", planned.problem);
     }),
   );
 
@@ -243,19 +298,19 @@ export async function startSearch(context: SearchContext, groupId: string, optio
     let left = maxCostUsd ?? 0;
     const work = prepared.map(({ source, planned, result }): SourceResult | string => {
       if (result) return result;
-      const { plan, since } = planned!;
+      const { plan, since, basis } = planned!;
       const cost = plan!.max_cost_usd;
-      const refuse = (reason: string): SourceResult => ({ source: source.name, outcome: "not_started", reason, run: null });
-      if (signal?.aborted) return refuse("Stopped before the start");
-      if (cost > 0 && maxCostUsd === null) return refuse(`Costs up to ${usd(cost)} USD. To accept that, add --max-cost ${usd(cost)}`);
-      if (cost > left) return refuse(`Costs up to ${usd(cost)} USD, more than the ${usd(left)} USD that are accepted. Nothing was started`);
+      const refuse = (refusal: Refusal | null, reason: string): SourceResult => ({ source: source.name, outcome: "not_started", reason, refusal, run: null });
+      if (signal?.aborted) return refuse("stopped", "Stopped before the start");
+      if (cost > 0 && maxCostUsd === null) return refuse("no_consent", `Costs up to ${usd(cost)} USD. To accept that, add --max-cost ${usd(cost)}`);
+      if (cost > left) return refuse("too_expensive", `Costs up to ${usd(cost)} USD, more than the ${usd(left)} USD that are accepted. Nothing was started`);
       try {
-        const id = openRun(context, groupId, source, filters, { plan: plan!, since }, options, worker);
+        const id = openRun(context, group, source, filters, { plan: plan!, since, basis }, options, worker);
         left -= cost;
         context.onChange?.(viewOf(getRunWork(store, id)!, (context.now ?? (() => new Date()))()));
         return id;
       } catch (error) {
-        return refuse(reasonOf(error));
+        return refuse(error instanceof ObstacleError ? error.refusal : null, reasonOf(error));
       }
     });
     // All runs are stored before the first one starts.
@@ -271,13 +326,14 @@ export function continueSearch(context: SearchContext, runId: string): Promise<S
   const { store, root, sources, now = () => new Date() } = context;
   return withWorker(context, (worker) => {
     const source = storeTogether(store, () => {
+      const groupId = getRunWork(store, runId)?.group_id;
+      if (groupId) openGroup(store, root, groupId);
       const work = getRunWork(store, runId);
       if (!work) throw new Error(`There is no search run "${runId}"`);
       const { status, can_continue, is_start_uncertain, run } = viewOf(work, now());
       if (status === "queued" || status === "running") throw new Error(`The run ${runId} is still going on in another process`);
       if (status === "succeeded") throw new Error(`The run ${runId} has succeeded, there is nothing to continue`);
       if (work.group_id === null) throw new Error(`The group of the run ${runId} was removed`);
-      requireGroup(root, work.group_id);
       if (!can_continue) {
         throw new Error(
           status === "failed" && !is_start_uncertain

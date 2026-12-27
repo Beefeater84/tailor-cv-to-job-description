@@ -23,14 +23,14 @@ Add a row for each module or doc area when it appears (writer, PDF creator, CV r
 |---|---|
 | The format or content of the default source CV (`llms-full.txt`) | `docs/spec.md` in the `Beefeater84/index-cv` repository |
 | `vacancy-reader/`, vacancy examples in `vacancy-reader/examples/` or vacancy rule tests | `vacancy-reader/README.md`, `decisions/6-vacancy-reader-module.md` |
-| The runs page or another local web page (`vacancy-reader/src/ui/`) | `vacancy-reader/README.md` (`npm run ui`), `decisions/18-runs-page-local-server.md` |
+| `app/`: the local server and its pages, or how it uses other modules | `app/README.md`, `decisions/77-one-app-module.md`, `decisions/18-runs-page-local-server.md` (security rules) |
 | Site parsing rules in `vacancy-reader/rules/`, the extracted vacancy document or `expected.md` of an example | `vacancy-reader/rules/README.md`, `vacancy-reader/rules/fields.md`, `decisions/10-site-parsing-rule-format.md`, `decisions/12-llm-fallback-extraction.md` |
 | The vacancy contract (`vacancy.json`) or the input of the writer | `vacancy-reader/contract/README.md`, `decisions/8-vacancy-output-contract.md` |
 | The candidate profile contract (`profile.schema.json`), its validator or a producer of the profile | `tailor-cv/contract/README.md`, `decisions/30-candidate-profile-contract.md`, `tailor-cv/profile-data.md` |
 | The CV reader (`tailor-cv/src/cv-reader/`), its coverage report or the `tailor-cv` command line | `tailor-cv/README.md` ("CV reader"), `tailor-cv/contract/README.md`; for the index CV also `docs/spec.md` in the `Beefeater84/index-cv` repository |
 | A step the connected agent runs (prompt, work folder, accept) in `tailor-cv/src/agent-step/` | `tailor-cv/src/agent-step/README.md`, `decisions/34-vacancy-groups-and-writer-pipeline.md` |
 | Vacancy groups, the writer's steps, `data/`, the tailored CV contract (`cv.json`), or who runs an LLM step | `decisions/34-vacancy-groups-and-writer-pipeline.md`, `tailor-cv/contract/writer.md` |
-| The groups page in `tailor-cv/src/ui/`, or how Claude Code is started from it | `decisions/60-groups-page-and-start-of-the-agent.md` |
+| The pages of the vacancy groups and the search (`app/src/`), what they show (`tailor-cv/src/groups/`), or how Claude Code is started | `decisions/77-one-app-module.md`, `decisions/60-groups-page-and-start-of-the-agent.md` |
 | The prompts of the writer, what it sees of the profile, or the rewriting of named places (`tailor-cv/src/writer/`) | `tailor-cv/README.md` ("Writing a CV"), `decisions/58-writer-prompts-selection-and-revision.md` |
 | Changing the profile from the chat, its log and history (`tailor-cv/src/profile/`) | `tailor-cv/contract/README.md` ("Changes from the chat"), `decisions/48-profile-change-log-and-history.md` |
 | `pdf-creator/`, the layout of the CV or the PDF report contract (`pdf-report.json`) | `pdf-creator/README.md`, `pdf-creator/contract/README.md`; the LAYOUT rules in the comments of the epic "PDF creator" (#5) |

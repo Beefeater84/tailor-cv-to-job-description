@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Vacancy groups</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="/assets/style.css">
+    <link rel="stylesheet" href="/assets/groups.css">
+    <script type="module" src="/assets/groups.js"></script>
+  </head>
+  <body>
+    <nav id="pages" aria-label="Pages">
+      <a href="/" aria-current="page">Vacancy groups</a>
+      <a href="/runs">Vacancy reader runs</a>
+    </nav>
+    <div id="layout">
+      <aside>
+        <h1>Vacancy groups</h1>
+        <nav aria-label="Groups"><ul id="groups"></ul></nav>
+        <form id="create" autocomplete="off">
+          <label for="new-name">New group</label>
+          <div class="row">
+            <input id="new-name" maxlength="200" required placeholder="Senior Frontend">
+            <button>Create</button>
+          </div>
+        </form>
+        <p id="root" class="note path"></p>
+      </aside>
+      <main>
+        <p id="connection" class="message" role="alert" hidden></p>
+        <p id="message" class="message" role="alert" hidden></p>
+        <p id="start">Choose a group, or create one.</p>
+        <div id="group" hidden>
+          <header>
+            <h2 id="name" tabindex="-1"></h2>
+            <button id="rename" type="button">Rename</button>
+            <button id="delete" type="button">Delete</button>
+            <form id="rename-form" class="row" autocomplete="off" hidden>
+              <input id="rename-name" maxlength="200" required aria-label="Name of the group">
+              <button>Save</button>
+              <button id="rename-cancel" type="button">Cancel</button>
+            </form>
+            <form id="delete-form" autocomplete="off" hidden>
+              <label for="delete-name">To delete the group, type its name: <strong id="delete-expected"></strong></label>
+              <p id="delete-note" class="note">Its CV, filters and found vacancies go too. The vacancies you took stay among your saved ones.</p>
+              <div id="delete-loss" hidden>
+                <p class="warn">You have paid for a search of this group and have not got its results yet. They are lost when you delete the group, and the money does not come back. To keep them, press Cancel, then “Get the results” under Search.</p>
+                <label class="check"><input id="delete-accept" type="checkbox"> Delete it all the same: I lose the results I paid for</label>
+              </div>
+              <div class="row">
+                <input id="delete-name" maxlength="200" required aria-describedby="delete-note">
+                <button class="bad">Delete</button>
+                <button id="delete-cancel" type="button">Cancel</button>
+              </div>
+            </form>
+          </header>
+
+          <section id="next" class="panel">
+            <div>
+              <strong id="next-title"></strong>
+              <p id="next-why" class="note"></p>
+              <p id="ways" class="note" hidden>Three ways to fill it: <a href="#search-title">search for vacancies</a>, <a href="#add" data-field="urls">give the addresses</a> of those you know, or <a href="#add" data-field="saved">pick saved ones</a>.</p>
+            </div>
+            <button id="run" class="primary" type="button">Open Claude Code</button>
+            <p id="run-result" role="status" hidden></p>
+          </section>
+
+          <section id="search">
+            <h3 id="search-title" tabindex="-1">Search</h3>
+            <p id="search-error" class="message" role="alert" hidden></p>
+            <div id="filters-line" class="item" hidden>
+              <span id="filters-summary"></span>
+              <button id="filters-change" type="button">Change</button>
+            </div>
+            <form id="filters-form" autocomplete="off" novalidate hidden>
+              <div class="fields">
+                <div class="field">
+                  <label for="titles">Job titles to look for</label>
+                  <textarea id="titles" rows="3" aria-describedby="titles-note titles-problem" placeholder="AI Engineer&#10;LLM Engineer"></textarea>
+                  <p id="titles-note" class="note">One per line or with commas. A title with a comma goes in quotes: "Director, Engineering". A vacancy fits when its title has any of them.</p>
+                  <p id="titles-problem" class="problem" hidden></p>
+                </div>
+                <div class="field">
+                  <label for="withoutTitles">Leave out titles with</label>
+                  <textarea id="withoutTitles" rows="3" aria-describedby="withoutTitles-note" placeholder="Intern&#10;Manager"></textarea>
+                  <p id="withoutTitles-note" class="note">One per line or with commas.</p>
+                </div>
+                <div class="field wide">
+                  <label for="countries">Countries</label>
+                  <div class="row">
+                    <input id="countries" list="countries-list" aria-describedby="countries-note countries-problem" placeholder="Type a country">
+                    <button id="countries-add" type="button" aria-label="Add the country">Add</button>
+                    <button id="countries-eu" type="button" aria-label="Add all countries of the EU">+ EU</button>
+                  </div>
+                  <datalist id="countries-list"></datalist>
+                  <ul id="countries-chosen" class="chips" aria-label="Chosen countries"></ul>
+                  <p id="countries-note" class="note">None means any country.</p>
+                  <p id="countries-problem" class="problem" hidden></p>
+                </div>
+                <fieldset class="field">
+                  <legend>Work format</legend>
+                  <label class="check"><input type="checkbox" name="formats" value="on_site"> Office</label>
+                  <label class="check"><input type="checkbox" name="formats" value="hybrid"> Hybrid</label>
+                  <label class="check"><input type="checkbox" name="formats" value="remote"> Remote</label>
+                  <p class="note">None means any.</p>
+                </fieldset>
+                <div class="field">
+                  <label for="days">Published in the last</label>
+                  <div class="unit"><input id="days" type="number" min="1" step="1" inputmode="numeric" aria-describedby="days-unit days-problem"> <span id="days-unit">days</span></div>
+                  <p id="days-problem" class="problem" hidden></p>
+                </div>
+                <div class="field">
+                  <label for="limit">At most</label>
+                  <div class="unit"><input id="limit" type="number" min="1" step="1" inputmode="numeric" aria-describedby="limit-unit limit-note limit-problem"> <span id="limit-unit">vacancies from each source</span></div>
+                  <p id="limit-note" class="note">The price of LinkedIn depends on it.</p>
+                  <p id="limit-problem" class="problem" hidden></p>
+                </div>
+              </div>
+              <details id="more-filters">
+                <summary>More filters <span id="more-count" class="note"></span></summary>
+                <div class="fields">
+                  <fieldset class="field">
+                    <legend>Company size, employees</legend>
+                    <div class="unit"><input id="size-min" type="number" min="0" step="1" inputmode="numeric" aria-label="Employees, from" aria-describedby="size-problem" placeholder="from"> to <input id="size-max" type="number" min="0" step="1" inputmode="numeric" aria-label="Employees, to" aria-describedby="size-problem" placeholder="any"></div>
+                    <p id="size-problem" class="problem" hidden></p>
+                  </fieldset>
+                  <fieldset class="field">
+                    <legend>Experience asked for, years</legend>
+                    <div class="unit"><input id="years-min" type="number" min="0" step="1" inputmode="numeric" aria-label="Years, from" aria-describedby="years-problem" placeholder="from"> to <input id="years-max" type="number" min="0" step="1" inputmode="numeric" aria-label="Years, to" aria-describedby="years-problem" placeholder="any"></div>
+                    <p id="years-problem" class="problem" hidden></p>
+                  </fieldset>
+                  <div class="field">
+                    <label for="languages">Language of the vacancy</label>
+                    <div class="row">
+                      <input id="languages" list="languages-list" aria-describedby="languages-note languages-problem" placeholder="Type a language">
+                      <button id="languages-add" type="button" aria-label="Add the language">Add</button>
+                    </div>
+                    <datalist id="languages-list"></datalist>
+                    <ul id="languages-chosen" class="chips" aria-label="Chosen languages"></ul>
+                    <p id="languages-note" class="note">None means any.</p>
+                    <p id="languages-problem" class="problem" hidden></p>
+                  </div>
+                  <div class="field">
+                    <label for="withoutCompanies">Companies to leave out</label>
+                    <textarea id="withoutCompanies" rows="2" aria-describedby="withoutCompanies-note"></textarea>
+                    <p id="withoutCompanies-note" class="note">One per line or with commas.</p>
+                    <label class="check"><input id="noAgencies" type="checkbox"> Leave out recruitment agencies</label>
+                  </div>
+                </div>
+              </details>
+              <div class="row actions">
+                <button class="primary">Save filters</button>
+                <button id="filters-cancel" type="button">Cancel</button>
+                <span class="note">Saving does not start a search and costs nothing.</span>
+              </div>
+            </form>
+            <div id="sources"></div>
+            <p id="search-status" role="status"></p>
+            <div id="earlier"></div>
+          </section>
+
+          <section id="found-section" hidden>
+            <h3 id="found-title" tabindex="-1">Found vacancies</h3>
+            <p id="found-error" class="message" role="alert" hidden></p>
+            <div id="found-tools">
+              <div id="found-tabs" class="tabs" role="group" aria-label="Which vacancies to show">
+                <button type="button" data-mark="new" aria-pressed="true">New <span></span></button>
+                <button type="button" data-mark="taken" aria-pressed="false">Taken <span></span></button>
+                <button type="button" data-mark="hidden" aria-pressed="false">Hidden <span></span></button>
+              </div>
+              <input id="found-query" type="search" aria-label="Search in the list" placeholder="Search in the list">
+              <select id="found-sort" aria-label="Order of the list">
+                <option value="date">Newest first</option>
+                <option value="company">By company</option>
+              </select>
+            </div>
+            <button id="found-pending" type="button" hidden></button>
+            <ul id="found" class="list" aria-labelledby="found-title"></ul>
+            <p id="found-empty" class="note" hidden></p>
+            <div id="found-more" class="item" hidden><span id="found-shown" class="note"></span><button id="found-next" type="button">Show more</button></div>
+            <div id="undo" hidden><span id="undo-text" role="status"></span><button id="undo-button" type="button">Undo</button></div>
+          </section>
+
+          <section>
+            <h3 id="vacancies-title" tabindex="-1">Vacancies of the group</h3>
+            <p id="many" class="note" hidden></p>
+            <ul id="vacancies" class="list"></ul>
+            <details id="add">
+              <summary>Add vacancies</summary>
+              <p id="no-saved" class="note" hidden>There are no other saved vacancies.</p>
+              <form id="add-saved" class="row">
+                <select id="saved" aria-label="Saved vacancy"></select>
+                <button>Add saved</button>
+              </form>
+              <form id="add-urls">
+                <label for="urls">New ones by address, one per line. Claude Code reads the pages and adds them.</label>
+                <textarea id="urls" rows="3" required placeholder="https://…"></textarea>
+                <button>Add with Claude Code</button>
+              </form>
+            </details>
+          </section>
+
+          <section>
+            <h3>Requirements <span id="requirements-badges"></span></h3>
+            <p id="requirements-note" class="note"></p>
+            <ul id="requirements" class="list"></ul>
+          </section>
+
+          <section id="cv-section">
+            <h3>CV <span id="cv-badges"></span></h3>
+            <p id="cv-note" class="note"></p>
+            <div id="report"></div>
+            <p id="pdf-link"></p>
+            <iframe id="pdf" title="The CV as a PDF" hidden></iframe>
+            <details id="cv-text-box"><summary>Text of the CV</summary><div id="cv-text"></div></details>
+          </section>
+        </div>
+        <noscript>This page needs JavaScript.</noscript>
+      </main>
+    </div>
+  </body>
+</html>

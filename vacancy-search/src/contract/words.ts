@@ -34,24 +34,3 @@ export function companyKey(name: string): string {
   while (parts.length > 1 && LEGAL_FORMS.has(parts.at(-1)!)) parts.pop();
   return parts.length > 0 ? parts.join(" ") : name.trim();
 }
-
-const GENDER_MARKS = new Set("m w f d x h v k n i nb div".split(" "));
-
-/** The words of a title without a mark such as "(m/w/d)" or "(all genders)". */
-function titleKey(title: string): string {
-  const parts = words(title);
-  const kept: string[] = [];
-  for (let i = 0; i < parts.length; ) {
-    let end = i;
-    while (end < parts.length && GENDER_MARKS.has(parts[end]!)) end++;
-    if (end - i >= 2) i = end;
-    else if (parts[i] === "all" && /^genders?$/.test(parts[i + 1] ?? "")) i += 2;
-    else kept.push(parts[i++]!);
-  }
-  return kept.length > 0 ? kept.join(" ") : title.trim().toLowerCase();
-}
-
-/** The same for every way to write one company and title. Two openings can still share it: their texts tell. */
-export function vacancyKey(company: string, title: string): string {
-  return JSON.stringify([companyKey(company), titleKey(title)]);
-}

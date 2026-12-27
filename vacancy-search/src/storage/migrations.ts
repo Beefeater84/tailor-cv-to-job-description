@@ -71,6 +71,14 @@ export const MIGRATIONS: readonly string[] = [
   -- A JSON list of texts.
   ALTER TABLE run ADD COLUMN warnings TEXT NOT NULL DEFAULT '[]';
   `,
+  `
+  -- Which group the data under a group id belongs to: an id is free again when its group is deleted, and the next group
+  -- with it has another \`created_at\`. Data of version 4 or older has no row, and goes to the group that has the id now.
+  CREATE TABLE group_instance (
+    group_id TEXT PRIMARY KEY,
+    created_at TEXT NOT NULL
+  ) STRICT;
+  `,
 ];
 
 /** The version of the database, after checking that this code knows it. */

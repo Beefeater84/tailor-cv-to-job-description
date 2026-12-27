@@ -6,7 +6,7 @@ import type { Intake, SkippedPosting, SourceUpdate, VacancySource } from "../col
 import type { SearchRun } from "../contract/index.ts";
 import { StorageError, getRunWork, releaseRun, saveRunWork } from "../storage/index.ts";
 import type { Store } from "../storage/index.ts";
-import { requireGroup } from "./group.ts";
+import { openGroup } from "./group.ts";
 import { viewOf } from "./view.ts";
 import type { RunView } from "./view.ts";
 
@@ -63,6 +63,11 @@ export async function executeRun({ store, root, source, runId, worker, signal, n
   let run = started;
   let isAsked = false;
 
+  /** The group may have been deleted, and made again with the same id. */
+  const checkGroup = (): void => {
+    openGroup(store, root, groupId);
+    if (getRunWork(store, runId)?.group_id !== groupId) throw new Error(`The search data of the group "${groupId}" was removed during the run`);
+  };
   const save = async (change: Partial<SearchRun>, warnings: string[] = []): Promise<void> => {
     run = await whenFree(() => saveRunWork(store, worker, { ...run, ...change }, { now: now(), warnings }));
     onChange(view());
@@ -80,7 +85,7 @@ export async function executeRun({ store, root, source, runId, worker, signal, n
 
   try {
     // The last look before money is spent.
-    requireGroup(root, groupId);
+    checkGroup();
     const intake = openIntake(store, { source: source.name, groupId, runId, filters, filterUse: filter_use, startedAt: run.started_at! });
     const report = ({ warning, ...change }: SourceUpdate): Promise<void> => save(change, warning ? [warning] : []);
     isAsked = true;
@@ -90,8 +95,7 @@ export async function executeRun({ store, root, source, runId, worker, signal, n
       await whenFree(() => {
         let saved = run;
         const result = intake.store(prepared, (counts) => {
-          requireGroup(root, groupId);
-          if (getRunWork(store, runId)?.group_id !== groupId) throw new Error(`The search data of the group "${groupId}" was removed during the run`);
+          checkGroup();
           saved = saveRunWork(store, worker, { ...run, counts }, { now: now() });
         });
         run = saved;

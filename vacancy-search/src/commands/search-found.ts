@@ -1,6 +1,5 @@
 // `search:found`: the found vacancies of a group with their marks, or one of them with its text.
-import { requireGroup } from "../run/index.ts";
-import { listGroupFound } from "../storage/index.ts";
+import { getFound, listFound } from "../run/index.ts";
 import type { MarkedVacancy, Store } from "../storage/index.ts";
 import { UsageError } from "./command.ts";
 import type { Command } from "./command.ts";
@@ -15,8 +14,8 @@ export function markOf(text: string): Mark {
   return mark;
 }
 
-export function requireFound(store: Store, groupId: string, foundId: string): MarkedVacancy {
-  const found = listGroupFound(store, groupId).find(({ vacancy }) => vacancy.id === foundId);
+export function requireFound(store: Store, root: string, groupId: string, foundId: string): MarkedVacancy {
+  const found = getFound(store, root, groupId, foundId);
   if (!found) throw new Error(`The group "${groupId}" has no found vacancy "${foundId}"`);
   return found;
 }
@@ -35,14 +34,13 @@ export const searchFound: Command = {
   run({ root, store, args: [groupId = "", foundId], flags, options, host }) {
     const marks = options.mark!.map(markOf);
     if (marks.length > 1 || (foundId !== undefined && marks.length > 0)) throw new UsageError("--mark is given once, and only for the list");
-    requireGroup(root, groupId);
     if (foundId !== undefined) {
-      const found = requireFound(store, groupId, foundId);
+      const found = requireFound(store, root, groupId, foundId);
       if (flags.has("json")) host.out(json(found));
       else for (const line of [`[${found.mark.mark}] ${vacancyLines(found.vacancy).join("\n")}`, "", ...found.vacancy.description.split("\n").map(safeLine)]) host.out(line);
       return 0;
     }
-    const list = listGroupFound(store, groupId, marks[0] ?? null);
+    const list = listFound(store, root, groupId, marks[0] ?? null);
     if (flags.has("json")) host.out(json(list.map(withoutText)));
     else {
       for (const { mark, vacancy } of list) host.out(`[${mark.mark}] ${vacancyLines(vacancy).join("\n")}`);

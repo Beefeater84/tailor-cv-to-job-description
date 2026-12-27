@@ -4,9 +4,9 @@ import { join } from "node:path";
 import type { CollectRequest, SourcePage, VacancySource } from "../collect/index.ts";
 import { emptyRoot } from "../storage/testing.ts";
 
-export function writeGroup(root: string, id: string, vacancyIds: string[] | null = null): void {
+export function writeGroup(root: string, id: string, vacancyIds: string[] | null = null, createdAt = "2026-12-01T09:00:00.000Z"): void {
   mkdirSync(join(root, "groups", id), { recursive: true });
-  writeFileSync(join(root, "groups", id, "group.json"), JSON.stringify({ schema_version: "1.0", id, name: "Group A", vacancy_ids: vacancyIds }));
+  writeFileSync(join(root, "groups", id, "group.json"), JSON.stringify({ schema_version: "1.0", id, name: "Group A", created_at: createdAt, updated_at: createdAt, vacancy_ids: vacancyIds }));
 }
 
 export function rootWithGroup(t: Parameters<typeof emptyRoot>[0]): ReturnType<typeof emptyRoot> {

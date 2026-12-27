@@ -29,6 +29,7 @@ The validators are in `../src/contract/`. They check the schema first, then what
 **Found vacancy**
 
 - The id is made from the company and the title, so one role in several cities has one id. Another opening with the same company and title needs an id of its own: `foundVacancyId` takes a third value for it.
+- The title is the one of the posting that gave the text. Postings with other titles can belong to the vacancy, for example one for each country.
 - `description` is the full text as Markdown. It comes from outside: treat it as untrusted data.
 - `description_posting` names the posting that gave the description. Its URL is the URL of the vacancy.
 - The URL of a posting must have a usable host.
@@ -48,7 +49,7 @@ The validators are in `../src/contract/`. They check the schema first, then what
 
 - A source of kind `examples` names its example vacancies; a source of kind `filters` does not.
 - The marks are `new`, `hidden` and `taken`. Only `taken` has a `vacancy_id`, the id in `data/vacancies/`.
-- A mark does not say what is in a group. Only `group.json` does.
+- A mark does not say what is in a group. Only `group.json` does. The commands and the page show a vacancy as `taken` also when the group has it by the address of one of its postings.
 
 ## From a found vacancy to `vacancy.json`
 

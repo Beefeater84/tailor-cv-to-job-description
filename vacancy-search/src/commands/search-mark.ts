@@ -1,5 +1,5 @@
 // `search:mark`: hide found vacancies, mark one as taken, or make them new again.
-import { requireGroup } from "../run/index.ts";
+import { openGroup } from "../run/index.ts";
 import { setMark, storeTogether } from "../storage/index.ts";
 import { UsageError } from "./command.ts";
 import type { Command } from "./command.ts";
@@ -17,7 +17,7 @@ export const searchMark: Command = {
     if (mark === "taken" ? vacancyId === undefined || more.length > 0 || foundIds.length > 1 : vacancyId !== undefined) {
       throw new UsageError("--vacancy belongs to the mark taken, which is set for one found vacancy at a time");
     }
-    const group = requireGroup(root, groupId);
+    const group = openGroup(store, root, groupId);
     // The group itself says what is in it; the mark only points there.
     if (mark === "taken" && !group.vacancyIds.includes(vacancyId!)) throw new Error(`The vacancy "${vacancyId}" is not in the group "${groupId}". Add it first: npm run vacancy:add in tailor-cv/`);
     storeTogether(store, () => {

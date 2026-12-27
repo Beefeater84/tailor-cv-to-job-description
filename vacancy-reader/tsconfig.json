@@ -20,6 +20,6 @@
     "forceConsistentCasingInFileNames": true,
     "noEmit": true
   },
-  "include": ["src/**/*.ts", "src/ui/public/**/*.js", "rules/**/*.ts", "eslint.config.js"],
+  "include": ["src/**/*.ts", "rules/**/*.ts", "eslint.config.js"],
   "exclude": ["node_modules", "runs", "examples", "dist"]
 }

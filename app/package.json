@@ -1,0 +1,24 @@
+{
+  "name": "tailor-cv-app",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The local pages of the project: vacancy groups, vacancy search and the runs of the vacancy reader.",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "ui": "node --import tsx src/cli.ts",
+    "test": "tsx --test \"src/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "24.19.2",
+    "eslint": "10.17.0",
+    "tsx": "4.23.15",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.77.0"
+  }
+}

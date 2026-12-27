@@ -18,7 +18,7 @@ export type { ProfileLog, ProfileOptions, ReplacedProfile } from "./profile.ts";
 export { matchChanges, requirementChanges } from "./changes.ts";
 export { currentInputs, hashOf, inputChanges, stepInputs } from "./inputs.ts";
 export type { CurrentInput, Step } from "./inputs.ts";
-export { addVacancy, answerVacancy, listVacancies, openVacancyItems, saveAnalysis } from "./vacancies.ts";
+export { addVacancy, answerVacancy, findVacancy, listVacancies, openVacancyItems, saveAnalysis } from "./vacancies.ts";
 export type { AddedVacancy, AnswerOptions, OpenVacancyItem, SaveOptions, VacancyAnswer } from "./vacancies.ts";
 export { addToGroup, createGroup, deleteGroup, listGroups, removeFromGroup, renameGroup } from "./groups.ts";
 export type { ChangeOptions, ListedGroup } from "./groups.ts";

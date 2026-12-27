@@ -2,6 +2,7 @@
 // Cases:
 // - a new database is created with its folder, in WAL mode with foreign keys, and what is stored is there after opening again;
 // - a database of an older version is migrated and keeps its data; a failed step leaves the database as it was;
+// - data of version 4 goes to the group that has the id, and is dropped for a later group;
 // - a migration that rebuilds a table keeps the rows that refer to it; broken references stop it; foreign keys are on after it;
 // - a database of a newer version and a file that is not a database are refused and not changed;
 // - saving a known vacancy merges it: postings, times, no value replaced by null, also when the older record comes later;
@@ -33,6 +34,7 @@ import {
   findPostingOwner,
   findSameName,
   getFoundVacancy,
+  getGroupInstance,
   getGroupSearch,
   getRun,
   isInGroup,
@@ -44,6 +46,7 @@ import {
   saveFoundToGroup,
   saveFoundVacancy,
   saveGroupSource,
+  setGroupInstance,
   setMark,
   storeTogether,
   updateRun,
@@ -107,6 +110,29 @@ test("an older database is migrated and keeps its data", (t) => {
   assert.equal(version(store), steps.length);
   assert.equal(store.db.prepare("SELECT first_seen_at FROM found_vacancy").get()?.first_seen_at, "changed");
   assert.deepEqual(getFoundVacancy(store, vacancy.id), vacancy);
+});
+
+test("data of an older version stays with its group", (t) => {
+  const { root, open } = emptyRoot(t);
+  const db = new DatabaseSync(join(root, "search.sqlite"));
+  migrate(db, MIGRATIONS.slice(0, 4));
+  const vacancy = foundVacancy("Acorn");
+  const run = example("run");
+  db.prepare("INSERT INTO found_vacancy (id, first_seen_at, record) VALUES (?, ?, ?)").run(vacancy.id, vacancy.first_seen_at, JSON.stringify(vacancy));
+  db.prepare("INSERT INTO group_found (group_id, found_vacancy_id, mark) VALUES ('group-a', ?, 'new')").run(vacancy.id);
+  db.prepare("INSERT INTO run (id, group_id, created_at, record) VALUES (?, 'group-a', ?, ?)").run(run.id, run.created_at, JSON.stringify(run));
+  db.close();
+  const store = open();
+  const state = () => [getGroupInstance(store, "group-a"), listGroupFound(store, "group-a").length, listRuns(store, "group-a").length, listRuns(store, null).length];
+  assert.deepEqual(state(), [null, 1, 1, 0]);
+  setGroupInstance(store, "group-a", "2026-12-01T09:00:00.000Z");
+  setGroupInstance(store, "group-a", "2026-12-01T09:00:00.000Z");
+  assert.deepEqual(state(), ["2026-12-01T09:00:00.000Z", 1, 1, 0]);
+  setGroupInstance(store, "group-a", "2026-12-02T09:00:00.000Z");
+  assert.deepEqual(state(), ["2026-12-02T09:00:00.000Z", 0, 0, 1]);
+  assert.equal(getFoundVacancy(store, vacancy.id), null);
+  removeGroup(store, "group-a");
+  assert.deepEqual(state(), [null, 0, 0, 1]);
 });
 
 test("a migration that rebuilds a table keeps the rows that refer to it", (t) => {

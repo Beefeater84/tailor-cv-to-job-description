@@ -15,7 +15,7 @@ You work on the candidate's side: show their real experience in the light the va
 
 **Paths.** All commands run in `tailor-cv/` of the repository (run `npm ci` there first when `node_modules` is missing), so give files as absolute paths. When the user keeps their data in another folder, add `--data "<absolute path>"` to every command of `tailor-cv/`, unless `TAILOR_CV_DATA` is set. Files you make yourself go into `work/` of the data folder: it holds personal data that git must not see.
 
-**From the groups page.** When the task starts with "From the groups page", the user pressed a button there and has said nothing else yet. Work on the group it names, start at once, and talk to them in the language they answer in (English until then). A file `work/page-….json` it names is in the data folder (`TAILOR_CV_DATA`, else `data/`): `urls` are the vacancies to fetch and add to the group `group_id` (section 1).
+**From the groups page.** When the task starts with "From the groups page", the user pressed a button on the page of a group (`npm run ui` in `app/`) and has said nothing else yet. Work on the group it names, start at once, and talk to them in the language they answer in (English until then). A file `work/page-….json` it names is in the data folder (`TAILOR_CV_DATA`, else `data/`): `urls` are the vacancies to fetch and add to the group `group_id` (section 1).
 
 ## 1. Vacancies and the group
 

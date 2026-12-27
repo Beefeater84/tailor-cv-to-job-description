@@ -140,6 +140,35 @@ export function listGroupFound(store: Store, groupId: string, mark: FoundMark["m
     .map((row) => ({ mark: parseMark(groupId, row), vacancy: parseFoundVacancy(String(row.found_vacancy_id), row.record) }));
 }
 
+/** The ids of the vacancies in the found list that have a posting with one of these addresses, each with its address. */
+export function findByAddress(store: Store, groupId: string, urls: string[]): Map<string, string> {
+  const rows = store.db
+    .prepare(
+      `SELECT g.found_vacancy_id AS id, p.value ->> 'url' AS url
+       FROM group_found g JOIN found_vacancy v ON v.id = g.found_vacancy_id, json_each(v.record, '$.postings') p
+       WHERE g.group_id = ? AND p.value ->> 'url' IN (SELECT value FROM json_each(?))`,
+    )
+    .all(groupId, JSON.stringify(urls));
+  return new Map(rows.map(({ id, url }) => [String(id), String(url)]));
+}
+
+/** `created_at` of the group that the data under this id belongs to; null when that is not known. */
+export function getGroupInstance(store: Store, groupId: string): string | null {
+  const row = store.db.prepare("SELECT created_at FROM group_instance WHERE group_id = ?").get(groupId);
+  return row ? String(row.created_at) : null;
+}
+
+/** Gives the id to the group made at this time. What an earlier group left under it is removed like in `removeGroup`. */
+export function setGroupInstance(store: Store, groupId: string, createdAt: string): void {
+  checkGroupId(groupId);
+  transaction(store.db, "IMMEDIATE", () => {
+    const known = getGroupInstance(store, groupId);
+    if (known === createdAt) return;
+    if (known !== null) removeGroup(store, groupId);
+    store.db.prepare("INSERT INTO group_instance (group_id, created_at) VALUES (?, ?)").run(groupId, createdAt);
+  });
+}
+
 /**
  * Removes the sources and marks of a group, and its found vacancies that no other group has. Its runs stay without a
  * group: they are the record of what was spent.
@@ -156,5 +185,6 @@ export function removeGroup(store: Store, groupId: string): void {
     db.prepare("DELETE FROM group_found WHERE group_id = ?").run(groupId);
     db.prepare("DELETE FROM group_source WHERE group_id = ?").run(groupId);
     db.prepare("UPDATE run SET group_id = NULL WHERE group_id = ?").run(groupId);
+    db.prepare("DELETE FROM group_instance WHERE group_id = ?").run(groupId);
   });
 }
