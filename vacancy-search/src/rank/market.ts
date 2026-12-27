@@ -1,5 +1,5 @@
 // The market map of a group: how many of its vacancies ask for each skill, and what the profile says about it.
-import type { AskedSkill, OwnSkill } from "./skills.ts";
+import type { NamedSkills, OwnSkill } from "./skills.ts";
 import type { KnownSkill } from "./vocabulary.ts";
 
 export interface MarketSkill {
@@ -23,10 +23,11 @@ export interface MarketMap {
   skills: MarketSkill[] | null;
 }
 
-/** `asked`: the skills of each vacancy that is not hidden. */
-export function marketMap(asked: AskedSkill[][], states: Map<KnownSkill, OwnSkill>): MarketMap {
+/** `named`: the skills of each vacancy that is not hidden. */
+export function marketMap(named: NamedSkills[], states: Map<KnownSkill, OwnSkill>): MarketMap {
   const counts = new Map<KnownSkill, number>();
-  for (const skills of asked) for (const { skill } of skills) counts.set(skill, (counts.get(skill) ?? 0) + 1);
+  const all = named.map(({ asked, others }) => new Set([...asked.map(({ skill }) => skill), ...others].map(({ counted_as }) => counted_as)));
+  for (const skills of all) for (const skill of skills) counts.set(skill, (counts.get(skill) ?? 0) + 1);
   const skills = [...counts]
     .map(([skill, vacancies]): MarketSkill => ({
       name: skill.name,
@@ -36,5 +37,5 @@ export function marketMap(asked: AskedSkill[][], states: Map<KnownSkill, OwnSkil
       is_general: skill.general,
     }))
     .sort((a, b) => b.vacancies - a.vacancies || (a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1));
-  return { vacancies: asked.length, without_skills: asked.filter((each) => each.length === 0).length, skills: skills.length > 0 ? skills : null };
+  return { vacancies: all.length, without_skills: all.filter(({ size }) => size === 0).length, skills: skills.length > 0 ? skills : null };
 }

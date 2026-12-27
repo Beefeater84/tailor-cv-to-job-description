@@ -12,11 +12,19 @@ interface Span {
   end: number;
 }
 
+/** The spans from the first to the last number, of which one is enough: "Python, Java or Go". */
+export interface Choice {
+  first: number;
+  last: number;
+  /** Only written with "/": "Java/Kotlin" is a choice, "Python/FastAPI" is a stack. */
+  isSlashed: boolean;
+}
+
 export interface Mention {
-  /** Null: the sentence is about the company, its investors or its customers, and asks for nothing. */
+  /** Null: it is an investor, a customer or an earlier employer, and nothing the text asks for. */
   strength: Strength | null;
-  /** Numbers of the other spans of which one is enough: "Python, Java or Go". */
-  alternatives: number[];
+  /** The same object for all mentions of one choice. */
+  choice: Choice | null;
 }
 
 type Section = "must" | "required" | "nice" | null;
@@ -70,7 +78,8 @@ function headingOf(line: string, current: Section): { section: Section; isOnlyTh
     if (section) return { section, isOnlyThisLine: hasMore };
   }
   // Another heading only ends a list, so without one there is nothing to look for.
-  if (hasMore || current === null) return undefined;
+  if (current === null) return undefined;
+  if (hasMore) return OTHER_HEADING.test(head) ? { section: null, isOnlyThisLine: true } : undefined;
   return isMarked || OTHER_HEADING.test(head) || isTitled(line) ? { section: null, isOnlyThisLine: false } : undefined;
 }
 
@@ -91,14 +100,18 @@ function sentencesOf(text: string, spans: Span[]): Sentence[] {
     const line = text.slice(start, end);
     const heading: ReturnType<typeof headingOf> = line.length <= HEADING_LENGTH || line.lastIndexOf(":", HEADING_LENGTH) > 0 ? headingOf(line, section) : undefined;
     if (heading && !heading.isOnlyThisLine) section = heading.section;
-    const own = heading ? heading.section : section;
+    let own = heading ? heading.section : section;
     if (spans[next]!.start < end) {
       let from = start;
-      for (const place of placesOf(SENTENCE_END, line)) {
-        sentences.push({ start: from, end: start + place.start, section: own });
-        from = start + place.end;
+      for (const sentenceEnd of [...placesOf(SENTENCE_END, line), { start: line.length, end: line.length }]) {
+        // "Must have: Python. Nice to have: Go." has two headings in one line.
+        if (from > start) {
+          const sentence = text.slice(from, start + sentenceEnd.start);
+          if (sentence.slice(0, HEADING_LENGTH).includes(":")) own = (headingOf(sentence, own) ?? { section: own }).section;
+        }
+        sentences.push({ start: from, end: start + sentenceEnd.start, section: own });
+        from = start + sentenceEnd.end;
       }
-      sentences.push({ start: from, end, section: own });
       while (next < spans.length && spans[next]!.start < end) next++;
     }
     start = end + 1;
@@ -106,8 +119,12 @@ function sentencesOf(text: string, spans: Span[]): Sentence[] {
   return sentences;
 }
 
-const ABOUT_COMPANY =
-  /\b(?:backed by|our (?:investors|backers)|investors (?:include|such as|like)|(?:led|strategic|series [a-e]) (?:investment|funding|round)|(?:customers|clients|partners|brands) (?:include|including|such as|like)|trusted by|(?:co-?)?founded (?:by|in)|co-?(?:founders?|ceos?|ctos?)|(?:ceo|cto|founders?) (?:of|at)|former (?:employees|engineers|founders|leaders|executives)|(?:formerly|previously),? (?:at|of|he|she|they)|alumni (?:of|from))(?!\p{L})/u;
+/** What follows is the name of an investor, a customer or an earlier employer. */
+const OF_COMPANY =
+  /\b(?:backed by|(?:investors|backers|customers|clients|partners|brands) (?:include|including|such as|like|are)|trusted by|(?:co-?)?founded by|(?:co-?)?(?:ceo|cto|founders?) (?:of|at)|former (?:employees|engineers|founders|leaders|executives) (?:of|at|from)|(?:formerly|previously),? (?:at|of)|alumni (?:of|from))(?!\p{L})/gu;
+/** Between such a sign and a name there are only other names and these words. */
+const ONLY_NAMES = /^(?:[\s,:]*(?:top|leading|global|the|some|many|of|like|such|as|and|or|by|including|investors|companies|brands|customers|clients|world(?:['\u2019]s)?|biggest|largest|\p{Lu}[\p{L}\p{N}.'\u2019-]*|&)(?=[\s,:]))*[\s,:]*$/u;
+const INVESTMENT_AFTER = /^['\u2019]s (?:\p{L}+ ){0,2}(?:investment|funding)(?!\p{L})/u;
 /** Then the sentence asks for something after all: "You have worked for clients such as ...". */
 const ABOUT_CANDIDATE = /\b(?:you|your|experience|knowledge|skills?|proficien\p{L}*|required)(?!\p{L})/u;
 
@@ -128,9 +145,10 @@ const WEAKENED =
 const MUST_DISTANCE = 100;
 const MUST_AFTER = new RegExp(String.raw`^\W{0,3}(?:(?:experience|skills?|knowledge)\W{1,3})?(?:(?:is|are|ist|sind)\s+)?(?:(?:strictly |absolutely )?(?:required|mandatory|essential|a must|must[ -]have|erforderlich|zwingend|(?:ein )?muss)(?!\p{L})|(?:[(:\u2013-]\s*)?(?:at least |min\.? |mindestens )?${YEARS})`, "u");
 
-const NICE_BEFORE = /\b(?:ideally|preferably|nice[ -]to[ -]have|good to have|bonus(?: points?)?(?: if| for)?|desirable|optional(?:ly)?|idealerweise|gerne|w\u00fcnschenswert|(?:big |huge )?plus if|even better if)(?!\p{L})/gu;
+const NICE_BEFORE = /\b(?:(?:plus|bonus|bonus points|advantage|preferred|desirable|optional|(?:nice|good)[ -]to[ -]have|von vorteil|w\u00fcnschenswert)(?=\s*:)|(?<=^\W*)(?:nice|good)[ -]to[ -]have|ideally|preferably|optionally|bonus(?: points?)? (?:if|for)|idealerweise|gerne|(?:big |huge )?plus if|even better if)(?!\p{L})/gu;
+/** Not with a colon: that speaks of what follows. */
 const NICE_AFTER =
-  /\b(?:(?:plus|bonus|advantage|asset)(?<=\b(?:a|an|as|is|are|big|strong|huge|definite|real|considered)\s+(?:\p{L}+\s+)?\p{L}+)|nice[ -]to[ -]have|good to have|preferred|desirable|beneficial|advantageous|optional|not (?:required|necessary|a must)|von vorteil|w\u00fcnschenswert|pluspunkt|un plus)(?!\p{L})/gu;
+  /\b(?:(?:plus|bonus|advantage|asset)(?<=\b(?:a|an|as|is|are|big|strong|huge|definite|real|considered)\s+(?:\p{L}+\s+)?\p{L}+)|nice[ -]to[ -]have|good to have|preferred|desirable|beneficial|advantageous|optional|not (?:required|necessary|a must)|von vorteil|w\u00fcnschenswert|pluspunkt|un plus)(?!\p{L})(?!\s*:)/gu;
 
 /** A quick look: a sentence without any of these needs no search for the signs above. */
 const MAYBE_NICE = /plus|bonus|advantage|asset|nice|good to|prefer|desirable|beneficial|optional|ideal|even better|not (?:required|nec|a must)|vorteil|gerne|w\u00fcnschenswert/u;
@@ -141,77 +159,158 @@ const LIST_LENGTH = 5;
 const SHORT_ITEM = 40;
 
 const OR_GAP = /^\)?\s*,?\s*(?:and\/or|or|oder|ou|lub)\s+\(?$/iu;
+const AND_GAP = /^\)?\s*,?\s*(?:and|und|&|et)\s+\(?$/iu;
 const COMMA_GAP = /^\s*,\s*$/;
+const SLASH_GAP = /^\s?\/\s?$/;
+/** Longer than any gap in a list. */
+const GAP_LENGTH = 20;
+/** "One or more of Python, Java and Go", "at least one language (Python, Java)". */
+const CHOICE_BEFORE =
+  /\b(?:(?:one|any)(?: or (?:more|several))? of(?! (?:our|your|its|their|the (?!following)))|(?:at least one|one or (?:more|several))|either|(?:mindestens )?einer? der folgenden|mindestens eine\p{L}*)(?!\p{L})[^.;,]*$/u;
+/** A quick look, as with `MAYBE_NICE`. */
+const MAYBE_CHOICE = /\b(?:one|any of|either|eine)/u;
+const CHOICE_DISTANCE = 70;
 /** "Java or another compiled language": the skill is only one way to meet it. */
 const OPEN_END = /^\)?(?:\s*,)?\s*(?:or|oder)\s+(?:an(?:other|y)?|(?:a |an )?(?:other|similar|equivalent|comparable)|the like|\u00e4hnliche\p{L}*|vergleichbare\p{L}*)(?!\p{L})/u;
 
-/** For each span, the numbers of the others it is an alternative to. `from` and `to`: the spans of one sentence. */
-function markAlternatives(text: string, spans: Span[], from: number, to: number, mentions: Mention[]): void {
+/** The text between two spans; null when it is too long for a list. */
+function gapAfter(text: string, spans: Span[], i: number): string | null {
+  const { end } = spans[i]!;
+  const next = spans[i + 1]!.start;
+  return next - end > GAP_LENGTH ? null : text.slice(end, next);
+}
+
+/** Finds the choices among the spans `from` to `to` of one sentence. */
+function markChoices(text: string, sentence: string, spans: Span[], from: number, to: number, start: number, mentions: Mention[]): void {
+  const isMaybeOffered = MAYBE_CHOICE.test(sentence);
+  const mark = (first: number, last: number, isSlashed: boolean): void => {
+    const choice = { first, last, isSlashed };
+    for (let i = first; i <= last; i++) mentions[i]!.choice = choice;
+  };
   for (let first = from; first < to; ) {
+    const at = spans[first]!.start;
+    const isOffered = isMaybeOffered && first + 1 < to && CHOICE_BEFORE.test(sentence.slice(Math.max(0, at - start - CHOICE_DISTANCE), at - start));
     let last = first;
-    let isChoice = false;
+    let isChoice = isOffered;
+    let slashFrom: number | null = null;
+    const endSlashes = (): void => {
+      if (slashFrom !== null) mark(slashFrom, last, true);
+      slashFrom = null;
+    };
     for (; last + 1 < to; last++) {
-      const gap = text.slice(spans[last]!.end, spans[last + 1]!.start);
+      const gap = gapAfter(text, spans, last);
+      if (gap !== null && SLASH_GAP.test(gap)) {
+        slashFrom ??= last;
+        continue;
+      }
+      endSlashes();
+      if (gap === null) break;
       if (OR_GAP.test(gap)) isChoice = true;
-      else if (!COMMA_GAP.test(gap)) break;
+      else if (!COMMA_GAP.test(gap) && !(isOffered && AND_GAP.test(gap))) break;
     }
-    if (isChoice) for (let i = first; i <= last; i++) for (let other = first; other <= last; other++) if (other !== i) mentions[i]!.alternatives.push(other);
+    endSlashes();
+    if (isChoice) mark(first, last, false);
     first = last + 1;
   }
 }
 
+/** Leaves out the names that directly follow a sign of the company: "backed by X and Y". */
+function dropCompanies(text: string, sentence: string, spans: Span[], from: number, to: number, start: number, mentions: Mention[]): void {
+  let i = from;
+  for (const sign of placesOf(OF_COMPANY, sentence)) {
+    while (i < to && spans[i]!.start < start + sign.end) i++;
+    for (let after = start + sign.end; i < to; i++) {
+      const { start: at, end } = spans[i]!;
+      if (at - after > 200 || !ONLY_NAMES.test(text.slice(after, at))) break;
+      mentions[i]!.strength = null;
+      after = end;
+    }
+  }
+  for (i = from; i < to; i++) if (INVESTMENT_AFTER.test(text.slice(spans[i]!.end, spans[i]!.end + 60))) mentions[i]!.strength = null;
+}
+
+/** Where a sign such as "ideally" ends: "(nice to have: Django)" says nothing about what stands behind it. */
+function niceEnd(sentence: string, at: number): number {
+  const isInside = /\(\s*$/.test(sentence.slice(Math.max(0, at - 3), at));
+  const end = isInside ? sentence.indexOf(")", at) : -1;
+  return end < 0 ? sentence.length : end;
+}
+
 /** The strength of each mention; `spans` in the order of the text. */
 export function mentionsIn(text: string, spans: Span[]): Mention[] {
-  const mentions = spans.map((): Mention => ({ strength: "mentioned", alternatives: [] }));
+  const mentions = spans.map((): Mention => ({ strength: "mentioned", choice: null }));
   let from = 0;
   for (const { start, end, section } of sentencesOf(text, spans)) {
     let to = from;
     while (to < spans.length && spans[to]!.start < end) to++;
     if (to === from) continue;
     const sentence = lowerOf(text.slice(start, end));
-    if (section === null && !ABOUT_CANDIDATE.test(sentence) && ABOUT_COMPANY.test(sentence)) {
-      for (let i = from; i < to; i++) mentions[i]!.strength = null;
-      from = to;
-      continue;
-    }
-    if (to - from > 1) markAlternatives(text, spans, from, to, mentions);
+    if (section === null && !ABOUT_CANDIDATE.test(sentence)) dropCompanies(text, sentence, spans, from, to, start, mentions);
+    if (to - from > 1) markChoices(text, sentence, spans, from, to, start, mentions);
 
     const isRequired = section === "must" || section === "required";
     const found = section === "nice" || (!isRequired && !OF_CANDIDATE.test(sentence)) ? [] : [...placesOf(MUST_SIGN, sentence), ...(isRequired ? placesOf(HANDS_ON, sentence) : [])];
-    const signs = found.map((sign) => start + sign.end);
+    const signs = found.map((sign) => start + sign.end).sort((a, b) => a - b);
     const isMaybeNice = section !== "nice" && MAYBE_NICE.test(sentence);
-    const niceFrom = (isMaybeNice ? placesOf(NICE_BEFORE, sentence) : []).map((sign) => start + sign.start);
-    const niceAfter = (isMaybeNice ? placesOf(NICE_AFTER, sentence) : []).map((sign) => start + sign.start);
-    const asks = isRequired && (sentence.length <= SHORT_ITEM || ASKS.test(sentence)) && to - from <= LIST_LENGTH;
+    const nice = (isMaybeNice ? placesOf(NICE_BEFORE, sentence) : []).map((sign) => ({ from: start + sign.start, to: start + niceEnd(sentence, sign.start) }));
+    const niceAfter = isMaybeNice ? placesOf(NICE_AFTER, sentence) : [];
+    const asks = isRequired && to - from <= LIST_LENGTH && (sentence.length <= SHORT_ITEM || ASKS.test(sentence));
+    /** Mentions with a must-have sign of their own, and not of one before them in a list. */
+    const own = new Set<number>();
+    let nextSign = 0;
+    let nextNice = 0;
+    let niceFrom = -1;
+    let niceTo = -1;
     for (let i = from; i < to; i++) {
       const { start: at, end: after } = spans[i]!;
       const mention = mentions[i]!;
-      if (section === "nice" || niceFrom.some((nice) => nice < at)) {
+      while (nextSign < signs.length && signs[nextSign]! <= at) nextSign++;
+      for (; nextNice < nice.length && nice[nextNice]!.from < at; nextNice++) {
+        niceFrom = nice[nextNice]!.from;
+        niceTo = Math.max(niceTo, nice[nextNice]!.to);
+      }
+      if (mention.strength === null) continue;
+      if (section === "nice") {
         mention.strength = "nice_to_have";
         continue;
       }
-      const sign = Math.max(...signs.filter((each) => each <= at));
-      const isOpen = OPEN_END.test(sentence.slice(after - start, after - start + 40));
-      const bySign = (at - sign <= MUST_DISTANCE && !WEAKENED.test(sentence.slice(sign - start, at - start))) || MUST_AFTER.test(sentence.slice(after - start, after - start + 50));
-      if (isOpen) continue;
-      if (bySign) mention.strength = "must_have";
+      const isNice = at < niceTo;
+      const sign = signs[nextSign - 1] ?? -Infinity;
+      const isBefore = at - sign <= MUST_DISTANCE && !WEAKENED.test(sentence.slice(sign - start, at - start));
+      const isAfter = MUST_AFTER.test(sentence.slice(after - start, after - start + 60));
+      if (isAfter || (isBefore && sign > niceFrom && (i === from || spans[i - 1]!.end <= sign))) own.add(i);
+      if (isNice && !own.has(i)) mention.strength = "nice_to_have";
+      else if (OPEN_END.test(sentence.slice(after - start, after - start + 40))) continue;
+      else if (isBefore || isAfter) mention.strength = "must_have";
       else if (asks && !WEAKENED.test(sentence.slice(0, at - start))) mention.strength = section === "must" ? "must_have" : "required";
     }
-    // "Go, Rust or C++ is a plus" is about the last skill before it and the list it ends.
-    for (const nice of niceAfter) {
-      let i = to - 1;
-      while (i >= from && spans[i]!.end > nice) i--;
-      if (i < from) continue;
-      const between = sentence.slice(spans[i]!.end - start, nice - start);
-      if (OTHER_THING.test(between) || MUST_AFTER.test(between)) continue;
-      mentions[i]!.strength = "nice_to_have";
-      for (; i > from; i--) {
-        const gap = text.slice(spans[i - 1]!.end, spans[i]!.start);
-        if (!OR_GAP.test(gap) && !COMMA_GAP.test(gap) && !/^\s*(?:and|und|\/)\s*$/i.test(gap)) break;
-        mentions[i - 1]!.strength = "nice_to_have";
+
+    // "Go, Rust or C++ is a plus" is about the last skill before it, and about the list when it surely is one.
+    let i = from;
+    for (const sign of niceAfter) {
+      while (i < to && spans[i]!.end <= start + sign.start) i++;
+      const last = i - 1;
+      if (last < from || start + sign.start - spans[last]!.end > MUST_DISTANCE) continue;
+      const between = sentence.slice(spans[last]!.end - start, sign.start);
+      if (mentions[last]!.strength === "nice_to_have" || OTHER_THING.test(between) || MUST_AFTER.test(between)) continue;
+      lower(last);
+      let isList = /\b(?:are|sind)\b/.test(between);
+      for (let n = last - 1; n >= from && !own.has(n); n--) {
+        const gap = gapAfter(text, spans, n);
+        if (gap === null) break;
+        const isComma = COMMA_GAP.test(gap);
+        if (!isComma && !OR_GAP.test(gap) && !AND_GAP.test(gap) && !SLASH_GAP.test(gap)) break;
+        // "5+ years with Python, Kubernetes is a plus" is no list.
+        if (isComma && !isList) break;
+        isList = true;
+        lower(n);
       }
     }
     from = to;
   }
   return mentions;
+
+  function lower(i: number): void {
+    if (mentions[i]!.strength !== null) mentions[i]!.strength = "nice_to_have";
+  }
 }

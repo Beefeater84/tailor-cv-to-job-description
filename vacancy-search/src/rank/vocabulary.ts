@@ -28,21 +28,31 @@ export interface Token {
   raw: string;
   /** For comparing. */
   key: string;
+  /** Whether a negation can begin with it, or for "t" end: "no", "without", "don't". */
+  isNo: boolean;
   start: number;
   end: number;
 }
 
-const foldedWords = new Map<string, string>();
+type Word = Pick<Token, "key" | "isNo">;
 
-function keyOf(raw: string): string {
-  const known = foldedWords.get(raw);
+const NO_WORDS = new Set("no not without nor never neither cannot instead rather ohne nicht sans sin sem bez non t".split(" "));
+
+const knownWords = new Map<string, Word>();
+
+/** A longer one is no word, and not worth keeping. */
+const LONGEST_WORD = 40;
+
+function wordOf(raw: string): Word {
+  const known = knownWords.get(raw);
   if (known !== undefined) return known;
   // eslint-disable-next-line no-control-regex
   const key = /^[\x00-\x7f]*$/.test(raw) ? raw.toLowerCase() : fold(raw);
   // The words of a language are few; a program that runs for weeks must not collect all it has ever read.
-  if (foldedWords.size > 50_000) foldedWords.clear();
-  foldedWords.set(raw, key);
-  return key;
+  if (knownWords.size > 50_000) knownWords.clear();
+  const word = { key, isNo: NO_WORDS.has(key) || key.startsWith("kein") };
+  if (raw.length <= LONGEST_WORD) knownWords.set(raw, word);
+  return word;
 }
 
 const UNKNOWN = 0;
@@ -74,7 +84,8 @@ export function tokensOf(text: string): Token[] {
     if (text[end] === "+" && text[end + 1] === "+") end += 2;
     else if (text[end] === "#" && !isInWord(text, end + 1)) end++;
     const raw = text.slice(start, end);
-    tokens.push({ raw, key: keyOf(raw), start, end });
+    const { key, isNo } = wordOf(raw);
+    tokens.push({ raw, key, isNo, start, end });
     start = end;
   }
   return tokens;
@@ -92,6 +103,16 @@ export interface KnownSkill {
   general: boolean;
   season: boolean;
   implies: KnownSkill[];
+  /**
+   * Itself, or for a tag the first spelling of the same name: "tide tables" and "Tide Table" are one skill of the market
+   * map, and each vacancy keeps the spelling of its own tag, so that it does not depend on the others.
+   */
+  counted_as: KnownSkill;
+}
+
+function newSkill(name: string, origin: SkillOrigin, general: boolean, season = false): KnownSkill {
+  const skill: Omit<KnownSkill, "counted_as"> = { name, origin, general, season, implies: [] };
+  return Object.assign(skill, { counted_as: skill as KnownSkill });
 }
 
 export interface Phrase {
@@ -167,7 +188,7 @@ function repositoryVocabulary(): Pick<Vocabulary, "byName"> & { names: Names; by
   const byName = new Map<string, KnownSkill>();
   const skills = new Map<string, KnownSkill>();
   for (const { name, other_names = [], exact = [], ordinary = [], tag_only = [], season = false, general = false } of SKILL_ENTRIES) {
-    const skill: KnownSkill = { name, origin: "vocabulary", general, season, implies: [] };
+    const skill = newSkill(name, "vocabulary", general, season);
     skills.set(name, skill);
     for (const each of [name, ...other_names]) {
       addName(names, byName, each, skill, tag_only.includes(each) ? "tag_only" : ordinary.includes(each) ? "ordinary" : exact.includes(each) ? "exact" : "any");
@@ -196,7 +217,7 @@ export function newVocabulary(): Vocabulary {
 const LONGEST_NAME = 6;
 
 /**
- * Adds a skill the vocabulary does not have, or gives the known one with this name. Null when the text is no name.
+ * Adds a skill the vocabulary does not have, or gives the known one with this name; a tag gets one for each spelling. Null when the text is no name.
  * One plain word can mean anything in a text, so it counts there only like an ordinary word.
  */
 export function addSkill(vocabulary: Vocabulary, text: string, origin: SkillOrigin): KnownSkill | null {
@@ -204,8 +225,9 @@ export function addSkill(vocabulary: Vocabulary, text: string, origin: SkillOrig
   const tokens = tokensOf(name);
   if (tokens.length === 0 || tokens.length > LONGEST_NAME) return null;
   const known = vocabulary.byName.get(nameKey(name));
-  if (known) return known;
-  const skill: KnownSkill = { name, origin, general: isGenericName(name), season: false, implies: [] };
+  if (known && (origin !== "tag" || known.origin !== "tag" || known.name === name)) return known;
+  const skill = newSkill(name, origin, isGenericName(name));
+  if (known) skill.counted_as = known.counted_as;
   const isDistinctive = tokens.length > 1 || (name.length > 2 && /.[\p{Lu}\d]/u.test(name));
   addName(vocabulary.names[1], vocabulary.byName, name, skill, isDistinctive ? "any" : "ordinary");
   return skill;

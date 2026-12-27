@@ -186,9 +186,11 @@ The same role in several cities is one found vacancy with several postings. So i
 - `must_have`: years, "strong", "proficient" or "required" next to the skill, or a heading such as "Must have". One that the profile lacks keeps the fit at `possible` at most. When at least two are missing, and more than the profile has, the fit falls one step more.
 - `required`: it stands in a list of requirements without such a sign. It weighs a little more and holds nothing back.
 - `nice_to_have`: a heading such as "Nice to have", "ideally" or "is a plus". It weighs half.
-- `alternative`: the profile lacks it, but has another one of "Python or TypeScript".
+- `alternative`: the profile lacks it, but has another one of a choice: "Python or TypeScript", "one of", "at least one", "either", "Java/Kotlin". "Python/FastAPI" is no choice, because one is part of the other.
 
-Skills in a sentence about investors, founders or customers of the company are not asked for.
+Names directly after a sign such as "backed by", "customers include" or "CEO of" are companies, not skills. A tag stays.
+
+A text can be hostile or broken: every new pattern has to pass the test with texts of 200,000 characters.
 
 ## Storage
 

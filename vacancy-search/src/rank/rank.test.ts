@@ -9,7 +9,9 @@
 // - each vacancy counts once per skill; hidden ones do not count; the state in the profile;
 // - the fit: bands, facts, missing data, a long list of tags, few skills, a title of another profession or without its skill;
 // - countries from free texts, languages, work formats and years;
-// - the fit of a vacancy does not depend on the others; the order;
+// - the strength of a mention, choices, sentences about the company; must-haves and years that lower the fit;
+// - hostile texts take a short time, and a vacancy that cannot be read is unknown alone;
+// - the fit of a vacancy does not depend on the others, also when their tags hold known names; the order;
 // - a summary of another shape is refused;
 // - an assessment is outdated when the text or the candidate changes, and not when only dates and addresses do;
 // - the ranking of a group with its assessments; 1000 vacancies in under a second.
@@ -80,7 +82,7 @@ test("implied skills exist, go in no circle and only from narrow to broad", () =
     reachable(name);
     for (const each of implied_by_all) assert.ok(entries.has(each), `"${each}" of "${name}"`);
   }
-  for (const [from, never] of [["AWS", "Azure"], ["AWS", "Google Cloud"], ["React", "Vue.js"], ["LLM", "Machine learning"], ["LLM", "LLM fine-tuning"], ["TypeScript", "Python"], ["SQL", "PostgreSQL"]] as const) {
+  for (const [from, never] of [["AWS", "Azure"], ["AWS", "Google Cloud"], ["React", "Vue.js"], ["LLM", "Machine learning"], ["LLM", "LLM fine-tuning"], ["Model evaluation", "LLM"], ["Model fine-tuning", "LLM"], ["AngularJS", "TypeScript"], ["TypeScript", "Python"], ["SQL", "PostgreSQL"]] as const) {
     assert.ok(!reachable(from).has(never), `${from} -> ${never}`);
   }
 });
@@ -150,6 +152,10 @@ test("a name that is an ordinary word counts only where a skill is meant", () =>
     ["JavaScript, not only for scripts", ["JavaScript"]],
     ["CI / CD, A/B tests, scikit-learn, Pub/Sub", ["A/B testing", "CI/CD", "Pub/Sub", "scikit-learn"]],
     ["Python für KI, Erfahrung mit Go", ["Go", "Python"]],
+    ["Gute Go-Kenntnisse", ["Go"]],
+    ["We fine-tune our processes. We visit networking events, for networking events too.", []],
+    ["Fine-tuning LLMs. Experience with fine-tuning and Networking", ["LLM fine-tuning", "Model fine-tuning", "Networking"]],
+    ["Model evaluation of classifiers. AngularJS.", ["AngularJS", "Model evaluation"]],
   ];
   for (const [text, expected] of cases) assert.deepEqual(skillsOf(text), expected, text);
 });
@@ -175,6 +181,8 @@ test("what is not asked for is no skill", () => {
     ["Not only Python but also Java", ["Java", "Python"]],
     ["No PHP. Later we may use PHP for the shop.", ["PHP"]],
     ["Keine Java-Kenntnisse, Python erforderlich", ["Python"]],
+    ["Java wird nicht benötigt", []],
+    ["Java und Kotlin werden nicht vorausgesetzt, Python schon", ["Python"]],
     ["Write to jobs@python.example, see https://react.dev/learn, [our page](https://github.com/acorn) or acorn.ai", []],
   ];
   for (const [text, expected] of cases) assert.deepEqual(skillsOf(text), expected, text);
@@ -279,6 +287,21 @@ test("the text says how strongly it asks for a skill", () => {
     ["Rust", "Strong Rust skills, ideally also Java.", "must_have"],
     ["Java", "Requirements\n- Experience with Java (JUnit preferred)", "required"],
     ["Java", "Requirements\n- Experience with Java, German is a plus", "required"],
+    ["Python", "5+ years of experience with Python, Kubernetes is a plus", "must_have"],
+    ["Kubernetes", "5+ years of experience with Python, Kubernetes is a plus", "nice_to_have"],
+    ["Python", "Strong Python skills (nice to have: Django)", "must_have"],
+    ["Django", "Strong Python skills (nice to have: Django)", "nice_to_have"],
+    ["Python", "Sehr gute Kenntnisse in Python, Java ist von Vorteil", "must_have"],
+    ["Java", "Sehr gute Kenntnisse in Python, Java ist von Vorteil", "nice_to_have"],
+    ["Java", "Java is nice to have, 5+ years of Python", "nice_to_have"],
+    ["Python", "Java is nice to have, 5+ years of Python", "must_have"],
+    ["Java", "Go, Rust or Java is a plus", "nice_to_have"],
+    ["Rust", "Go, Rust or Java is a plus", "nice_to_have"],
+    ["Java", "5+ years of Java is a plus", "nice_to_have"],
+    ["Python", "Must have: Python. Preferred: Kafka, Terraform.", "must_have"],
+    ["Apache Kafka", "Must have: Python. Preferred: Kafka, Terraform.", "nice_to_have"],
+    ["Terraform", "Must have: Python. Preferred: Kafka, Terraform.", "nice_to_have"],
+    ["Terraform", "Must have: Python. Our stack: Kafka, Terraform.", "mentioned"],
     ["Java", "Nice to have\n- Rust\n\nWhat we offer\n- A team that writes Java", "mentioned"],
   ];
   for (const [name, text, strength] of cases) assert.equal(strengthOf(name, text), strength, text);
@@ -303,6 +326,63 @@ test("one of several skills is enough when the text says so", () => {
   assert.equal(fitOf({ description: `${STACK}\nStrong skills in Java or Rust.` }).band, "possible");
 });
 
+test("the usual ways to offer a choice are known", () => {
+  for (const choice of [
+    "5+ years of experience with one or more of Python, Java, Go, Kotlin",
+    "Strong experience in at least one of: Java, Python, C#",
+    "Strong skills in any of Python, Java and Kotlin",
+    "Strong skills in either Java or Python",
+    "5+ years of Java/Kotlin/Python",
+    "5+ years with at least one modern language (Java, Python, Kotlin)",
+    "Sehr gute Kenntnisse in mindestens einer der folgenden Sprachen: Java, Python, Kotlin",
+  ]) {
+    const fit = fitOf({ description: `${STACK}\n${choice}` });
+    assert.deepEqual([fit.lowered_by, [...new Set(fit.missing?.filter(({ name }) => name !== "Artificial intelligence").map(({ strength }) => strength))]], [null, ["alternative"]], choice);
+  }
+  assert.equal(fitOf({ description: "Python, LLM and RAG.\n5+ years with one or more of Java, Kotlin, Rust" }).band, "possible", "one of three is missing");
+  assert.deepEqual(fitOf({ description: `${STACK}\nStrong Python/FastAPI skills` }).missing?.map(({ strength }) => strength), ["must_have"], "a framework is no other way to know its language");
+});
+
+test("an uncertain fit is not poor because of skills", () => {
+  const fit = (change: Partial<FoundVacancy> = {}) => fitOf({ title: "Engineer", description: "Must have: Java, Rust", ...change });
+  assert.deepEqual([fit().is_uncertain, fit().band, fit().lowered_by], [true, "possible", null]);
+  assert.equal(fit(at("Austin, TX")).band, "poor");
+  assert.equal(fit({ title: "Sales Engineer" }).band, "poor");
+});
+
+test("hostile texts of the longest length take a short time", () => {
+  const long = (text: string): string => text.repeat(Math.ceil(200_000 / text.length)).slice(0, 200_000);
+  const spaces = " ".repeat(199_990);
+  const texts = [
+    "Java, ".repeat(33_000) + "Java or Go", "Python or ", "Python or Java, ", "Python/Java/", "one of Python, ", "one of ", "either ", `Ruby${spaces}. on`, `5${spaces}x Java`, `Java:${spaces}x`, `Java.${spaces}x`,
+    `Java${"\u200b".repeat(199_000)}Go`, "](", "](a", "](a(b", "[a](b)", "\\*", "Java ](", "Java is a plus ", "Java is a plus, ", "5 years Java ", "5 years ", "strong ", "Strong Java, ", "nice to have: Java ", "ideally Java (", "Java (",
+    "Java ((", "no Java, ", "no Java or ", "Java, no ", "Java is not required, ", "not ", "n't ", "@", "a@", "Java @", "www.", "https://", "x.net ", ".net", "C ", "C, ", "C+", "Go ", "Go. ", "Go: ", "\n", "\n ", "\r\n", "\t", "- Java\n",
+    "Must have: Java. ", "Must have: ", "Nice to have:\n", ": ", ". ", "Java. ", "a", "\u0130 Java ", "backed by ", "backed by Java, ", "Backed by A, ", "Backed by A ", "CEO of Java ", "machine ", "machine learning ", "Excel Reporting ",
+    "professional ", "professional experience ", "plus ", "a plus ", "a a plus Java ", "#", "Java'", "J.a.v.a.",
+  ].map(long);
+  // The first one warms up; the time is of this thread only.
+  const tagged = marked(foundVacancy("Tag", { skills: ["Excel Reporting", "Machine Harbour"] }));
+  for (const [i, text] of texts.entries()) {
+    const start = process.threadCpuUsage();
+    rankVacancies([tagged, marked(foundVacancy("Acorn", { description: text }))], CANDIDATE);
+    const { user, system } = process.threadCpuUsage(start);
+    assert.ok((user + system) / 1000 < 1000, `${JSON.stringify(text.slice(0, 20))} (${i}) took ${Math.round((user + system) / 1000)} ms`);
+  }
+  for (const text of ["Manager ", "Engineer, ", "Python or ", "front end ", " - "]) {
+    const start = process.threadCpuUsage();
+    rankVacancies([marked(foundVacancy("Acorn", { title: long(text), company: { ...foundVacancy("Acorn").company, name: long(text) }, skills: [long(text)] }))], CANDIDATE);
+    assert.ok(process.threadCpuUsage(start).user / 1000 < 1000, text);
+  }
+});
+
+test("a vacancy that cannot be read is unknown, and the others are ranked", () => {
+  const good = foundVacancy("Acorn", { title: "AI Engineer", description: STACK });
+  const bad = foundVacancy("Birch", { title: "AI Engineer", description: null as never, skills: ["Rust"] });
+  const { vacancies, market } = rankVacancies([marked(bad), marked(good)], CANDIDATE);
+  assert.deepEqual(vacancies.map(({ found_vacancy_id, fit }) => [found_vacancy_id, fit?.band, fit?.is_uncertain, fit?.skill_share]), [[good.id, "good", false, 1], [bad.id, "possible", true, null]]);
+  assert.deepEqual([market.vacancies, market.without_skills], [2, 1]);
+});
+
 test("far less experience than the profile has is a fact of its own", () => {
   const fit = (min: number | null, max: number | null, own: number | null = 15) => fitOf({ years_of_experience: { min, max } }, { years_of_experience: own });
   assert.deepEqual([fit(0, 2).band, fit(0, 2).lowered_by, fit(0, 2).years.suits, fit(0, 2).years.asks_less], ["possible", ["less_experience"], "yes", true]);
@@ -314,6 +394,11 @@ test("skills in a sentence about the company are not asked for", () => {
   assert.deepEqual(skillsOf("Our founder was co-CEO of Salesforce. We use Python."), ["Python"]);
   assert.deepEqual(skillsOf("Trusted by Salesforce and others.\nExperience with Salesforce and Python."), ["Python", "Salesforce"]);
   assert.deepEqual(skillsOf("You have worked for clients such as SAP."), ["SAP"]);
+  assert.deepEqual(skillsOf("Trusted by Acorn, Birch, Salesforce, and Zoom. SAP's recent strategic investment helps us."), []);
+  assert.deepEqual(skillsOf("Founded in 2015, we build our platform with Python, Django and React."), ["Django", "Python", "React"]);
+  assert.deepEqual(skillsOf("Work directly with the co-founders on our Python and React stack with PostgreSQL."), ["PostgreSQL", "Python", "React"]);
+  assert.deepEqual(skillsOf("Reporting to the CTO of the company, write Python and Go"), ["Go", "Python"]);
+  assert.deepEqual(skillsOf("Backed by SAP.", { skills: ["SAP"] }), ["SAP"], "a tag stays");
 });
 
 test("missing data lowers nothing", () => {
@@ -437,6 +522,13 @@ test("the better fit comes first, and other vacancies do not change it", () => {
   const together = rankVacancies([marked(tagged), marked(plain)], CANDIDATE);
   assert.deepEqual(together.vacancies.find(({ found_vacancy_id }) => found_vacancy_id === plain.id)?.fit, alone);
   assert.equal(together.market.skills?.find(({ name }) => name === "Harbour logistics")?.vacancies, 2);
+
+  const text = foundVacancy("Hazel", { title: "AI Engineer", description: `${STACK} Knowledge of Excel Reporting, tide tables and Kafkaesque.`, skills: ["Tide Tables", "Kafkaesque"] });
+  const tags = foundVacancy("Iris", { skills: ["Excel Reporting", "PostgreSQL Harbour", "TIDE TABLE", "kafkaesque", "Python, LLM"] });
+  const both = rankVacancies([marked(tags), marked(text)], CANDIDATE);
+  assert.deepEqual(both.vacancies.find(({ found_vacancy_id }) => found_vacancy_id === text.id)?.fit, rankVacancies([marked(text)], CANDIDATE).vacancies[0]!.fit);
+  const count = (name: string) => both.market.skills?.find((skill) => skill.name === name)?.vacancies;
+  assert.deepEqual(["Excel", "Excel Reporting", "TIDE TABLE", "Python"].map(count), [1, 2, 2, 2]);
 });
 
 test("a summary of another shape is refused", () => {
@@ -514,4 +606,11 @@ test("1000 vacancies with thousands of tags are ranked in under a second", () =>
     return (user + system) / 1000;
   });
   assert.ok(Math.min(...times) < 1000, `took ${times.map(Math.round).join(", ")} ms`);
+});
+
+test("a kind of software before the noun makes a title engineering", () => {
+  const match = titleMatcherFor(["AI Engineer"]);
+  for (const title of ["Business Intelligence Developer", "Business Applications Developer", "Real Estate Software Engineer", "Industrial Software Engineer", "Audio Software Engineer", "Manufacturing Software Engineer", "Process Automation Engineer",
+    "Sales Platform Engineer", "Electronic Trading Developer", "Manufacturing Data Engineer", "Audio Softwareentwickler"]) assert.equal(match(title), "same_field", title);
+  for (const title of ["Sales Engineer", "Business Developer", "Real Estate Developer", "Process Engineer", "Industrial Engineer", "Audio Engineer", "Mechanical Design Engineer", "Technical Sales Engineer"]) assert.equal(match(title), "other", title);
 });

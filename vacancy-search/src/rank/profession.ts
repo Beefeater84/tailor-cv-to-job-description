@@ -33,6 +33,10 @@ const BEFORE_ENGINEER: [string, Set<string>][] = [
   ["physical engineering", list("mechanical electrical electronic electronics civil structural chemical manufacturing industrial process hvac aerospace marine audio sound hardware mining petroleum packaging estate")],
   ["sales", list("business")],
 ];
+/** Directly before the noun they make it software, whatever it is for: "Sales Platform Engineer", "Audio Software Engineer". */
+const SOFTWARE = list("software data intelligence applications application app apps platform automation trading web backend frontend fullstack cloud ai ml llm security api apis mobile");
+/** These nouns only write code: "Electronic Trading Developer". */
+const WRITES_CODE = /(?:developer|programmer|entwickler(?:in)?|programmierer(?:in)?|coder)$/;
 const BEFORE_MANAGER: [string, Set<string>][] = [
   ["product", list("product")],
   ["project", list("project program programme delivery")],
@@ -52,7 +56,10 @@ const byWords = (table: [string, Set<string>][], near: string[]): Profession => 
 function professionAt(parts: string[], i: number, all: string[]): Profession {
   const word = parts[i]!;
   const before = parts.slice(Math.max(0, i - 2), i);
-  if (ENGINEER.test(word)) return byWords(BEFORE_ENGINEER, before) ?? "engineering";
+  if (ENGINEER.test(word)) {
+    if (word.startsWith("software") || SOFTWARE.has(before.at(-1) ?? "")) return "engineering";
+    return byWords(BEFORE_ENGINEER, WRITES_CODE.test(word) ? before.slice(-1) : before) ?? "engineering";
+  }
   if (MANAGERS.has(word)) {
     if (word === "owner") return before.includes("product") ? "product" : null;
     // "Tech Lead" writes code; "Head of Engineering" and "Manager, Software Engineering" say what they manage later.
@@ -70,7 +77,7 @@ function professionAt(parts: string[], i: number, all: string[]): Profession {
 /** The main word of a title is the last one of its first part: "Software Engineer, Sales Tools" is an engineer. */
 function professionOf(title: string): Profession {
   const all = titleWords(title);
-  for (const part of title.split(/[,|()[\]:;/\u2013\u2014]|\s-\s|\s(?:for|of|at|in|with)\s/i)) {
+  for (const part of title.slice(0, LONGEST_TITLE).split(/[,|()[\]:;/\u2013\u2014]|\s-\s|\s(?:for|of|at|in|with)\s/i)) {
     const parts = titleWords(part);
     for (let i = parts.length - 1; i >= 0; i--) {
       const profession = professionAt(parts, i, all);
@@ -82,9 +89,12 @@ function professionOf(title: string): Profession {
   return null;
 }
 
+/** Longer ones are no titles. */
+const LONGEST_TITLE = 300;
+
 /** One way to write what titles write in several. */
 function titleWords(title: string): string[] {
-  const text = words(title)
+  const text = words(title.slice(0, LONGEST_TITLE))
     .join(" ")
     .replace(/\bfront end\b/g, "frontend")
     .replace(/\bback end\b/g, "backend")

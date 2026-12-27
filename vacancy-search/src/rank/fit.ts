@@ -223,7 +223,8 @@ export function fitTo(candidate: CandidateSummary, states: Map<KnownSkill, OwnSk
       lowered.push("title_skill");
     }
     // One that is missing keeps the band at possible; when most of the core is missing, it falls one step more.
-    if (mustHaves.length > 0) {
+    // An uncertain fit stays a guess in the middle.
+    if (mustHaves.length > 0 && !isUncertain) {
       const lower = Math.min(level, 1) - (lacksTheCore(asked, mustHaves, states) ? 1 : 0);
       if (lower < level) lowered.push("must_have");
       level = lower;

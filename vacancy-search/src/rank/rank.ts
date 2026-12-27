@@ -11,7 +11,9 @@ import type { QuickFit } from "./fit.ts";
 import { marketMap } from "./market.ts";
 import type { MarketMap } from "./market.ts";
 import { askedSkills, candidateSkills, tagSkills } from "./skills.ts";
+import type { NamedSkills } from "./skills.ts";
 import { newVocabulary } from "./vocabulary.ts";
+import type { KnownSkill } from "./vocabulary.ts";
 
 export interface RankedVacancy {
   found_vacancy_id: string;
@@ -35,20 +37,26 @@ export function rankVacancies(found: MarkedVacancy[], candidate: CandidateSummar
   const summary = candidate && validateCandidate(candidate);
   // The profile first: its skills keep the name that the candidate knows.
   const states = candidateSkills(vocabulary, summary?.skills ?? []);
-  // All tags before the first text, so that a skill one source names is found in the texts of the others.
-  const tags = found.map(({ vacancy }) => tagSkills(vocabulary, vacancy));
-  const asked = found.map(({ vacancy }, i) => askedSkills(vocabulary, vacancy, tags[i]!));
+  // All tags before the first text, so that a skill one source names is counted in the texts of the others.
+  const tags = found.map(({ vacancy }) => orElse(() => tagSkills(vocabulary, vacancy), new Set<KnownSkill>()));
+  const named = found.map(({ vacancy }, i) => orElse(() => askedSkills(vocabulary, vacancy, tags[i]!), NOTHING));
   const fit = summary && fitTo(summary, states);
-  const vacancies = found.map(({ mark: { mark }, vacancy }, i): RankedVacancy => ({
-    found_vacancy_id: vacancy.id,
-    mark,
-    // A name that only the tags of other vacancies have must not change this fit.
-    fit: fit && fit(vacancy, asked[i]!.filter(({ skill }) => skill.origin !== "tag" || tags[i]!.has(skill))),
-  }));
+  const vacancies = found.map(({ mark: { mark }, vacancy }, i): RankedVacancy => ({ found_vacancy_id: vacancy.id, mark, fit: fit && fit(vacancy, named[i]!.asked) }));
   return {
     vacancies: fit ? vacancies.sort((a, b) => byFit(a.fit!, b.fit!)) : vacancies,
-    market: marketMap(asked.filter((_, i) => found[i]!.mark.mark !== "hidden"), states),
+    market: marketMap(named.filter((_, i) => found[i]!.mark.mark !== "hidden"), states),
   };
+}
+
+const NOTHING: NamedSkills = { asked: [], others: [] };
+
+/** One vacancy that cannot be read must not stop the ranking of all: its skills are then unknown. */
+function orElse<T>(read: () => T, otherwise: T): T {
+  try {
+    return read();
+  } catch {
+    return otherwise;
+  }
 }
 
 export interface RankedGroupVacancy extends RankedVacancy {
