@@ -2,6 +2,8 @@
 // one, so a name that is also an ordinary word needs a sign that a skill is meant.
 import { companyKey } from "../contract/index.ts";
 import type { CandidateSkill, FoundVacancy } from "../contract/index.ts";
+import { mentionsIn } from "./strength.ts";
+import type { Mention, Strength } from "./strength.ts";
 import { IMPLIED_BY_ALL, addSkill, findSkill, isGenericName, tokensOf } from "./vocabulary.ts";
 import type { KnownSkill, Phrase, Token, Vocabulary } from "./vocabulary.ts";
 
@@ -11,6 +13,10 @@ export type NamedIn = "title" | "text" | "tags";
 export interface AskedSkill {
   skill: KnownSkill;
   named_in: NamedIn;
+  /** The strongest that any mention gives, but what is called nice to have is that, also when the text names it again. */
+  strength: Strength;
+  /** Skills of which one is enough instead of this one. */
+  alternatives: KnownSkill[];
 }
 
 interface Hit {
@@ -27,8 +33,9 @@ function plain(text: string): string {
     .replace(/\\([!-/:-@[-`{-~])/g, "$1")
     .replace(/\]\([^)\s]*\)/g, "]")
     .replace(/[*`~]/g, "");
-  if (!/@|https?:|www\./i.test(words)) return words;
-  return words.replace(/https?:\/\/\S+|(?<![\p{L}\p{N}.])www\.\S+|(?<=^|[\s<([])[^\s@<([]*@[\p{L}\p{N}.-]+/giu, " ");
+  const isLinked = /https?:|www\./i.test(words);
+  const unlinked = isLinked ? words.replace(/https?:\/\/\S+|(?<![\p{L}\p{N}.])www\.\S+/giu, " ") : words;
+  return unlinked.includes("@") ? unlinked.replace(/(?<=^|[\s<([])[^\s@<([]*@[\p{L}\p{N}.-]+/gu, " ") : unlinked;
 }
 
 /** Between two words of one name: a space, a line break of a wrapped text, or a sign as in "CI/CD" and "Node.js". */
@@ -149,7 +156,8 @@ const NOT_AFTER =
 const NO_WORDS = new Set("no not without nor never neither cannot instead rather ohne nicht sans sin sem bez non".split(" "));
 
 /** Whether a word can begin a negation; "t" is the end of "don't". */
-const isNoWord = (text: string, { key, start }: Token): boolean => NO_WORDS.has(key) || key.startsWith("kein") || (key === "t" && /['\u2019]/.test(text.charAt(start - 1)));
+const isNoWord = (text: string, { key, start }: Token): boolean =>
+  key.length < 10 && (NO_WORDS.has(key) || key.startsWith("kein") || (key === "t" && /['\u2019]/.test(text.charAt(start - 1))));
 
 const BEFORE_LENGTH = 60;
 const AFTER_LENGTH = 120;
@@ -181,9 +189,21 @@ function negations(text: string, tokens: Token[], hits: Hit[]): boolean[] {
   return negated;
 }
 
+type Ask = Pick<AskedSkill, "strength" | "alternatives">;
+
+const PLAIN: Ask = { strength: "mentioned", alternatives: [] };
+const RANK: Record<Strength, number> = { must_have: 3, nice_to_have: 2, required: 1, mentioned: 0 };
+
+/** What two mentions of one skill say together. Another skill is enough only when no mention that counts asks for this one alone. */
+function together(a: Ask, b: Ask): Ask {
+  if (RANK[a.strength] !== RANK[b.strength]) return RANK[a.strength] > RANK[b.strength] ? a : b;
+  const isChoice = a.alternatives.length > 0 && b.alternatives.length > 0;
+  return { strength: a.strength, alternatives: isChoice ? [...new Set([...a.alternatives, ...b.alternatives])] : [] };
+}
+
 interface Found {
-  asked: Set<KnownSkill>;
-  /** Only named to say that it is not needed. */
+  asked: Map<KnownSkill, Ask>;
+  /** Only named to say that it is not needed, or in a sentence about the company. */
   refused: Set<KnownSkill>;
 }
 
@@ -192,12 +212,22 @@ function skillsIn(text: string, vocabulary: Vocabulary, isTitle = false): Found 
   const tokens = tokensOf(clean);
   const hits = hitsIn(clean, tokens, vocabulary);
   const negated = negations(clean, tokens, hits);
-  const asked = new Set<KnownSkill>();
+  const asked = new Map<KnownSkill, Ask>();
   const refused = new Set<KnownSkill>();
-  hits.forEach((hit, i) => {
-    if (isMeant(clean, hits, i, isTitle)) (negated[i] ? refused : asked).add(hit.phrase.skill!);
+  const meant = hits.filter((_, i) => isMeant(clean, hits, i, isTitle) && (!negated[i] || (refused.add(hits[i]!.phrase.skill!), false)));
+  const mentions: Mention[] | null = isTitle ? null : mentionsIn(clean, meant);
+  meant.forEach(({ phrase }, i) => {
+    const skill = phrase.skill!;
+    const mention = mentions?.[i];
+    if (mention?.strength === null) {
+      refused.add(skill);
+      return;
+    }
+    const ask = mention ? { ...mention, strength: mention.strength!, alternatives: mention.alternatives.map((other) => meant[other]!.phrase.skill!).filter((other) => other !== skill) } : PLAIN;
+    const known = asked.get(skill);
+    asked.set(skill, known ? together(known, ask) : ask);
   });
-  for (const skill of asked) refused.delete(skill);
+  for (const skill of asked.keys()) refused.delete(skill);
   return { asked, refused };
 }
 
@@ -205,7 +235,7 @@ function skillsIn(text: string, vocabulary: Vocabulary, isTitle = false): Found 
 function knownIn(vocabulary: Vocabulary, text: string): KnownSkill[] {
   const known = findSkill(vocabulary, text);
   // Not in tags of other vacancies: what a tag names must not depend on them.
-  return known ? [known] : [...skillsIn(text, vocabulary, true).asked].filter((skill) => skill.origin !== "tag");
+  return known ? [known] : [...skillsIn(text, vocabulary, true).asked.keys()].filter((skill) => skill.origin !== "tag");
 }
 
 function addedSkill(vocabulary: Vocabulary, text: string, origin: "profile" | "tag"): KnownSkill[] {
@@ -284,8 +314,8 @@ export function askedSkills(vocabulary: Vocabulary, vacancy: FoundVacancy, tags:
   const text = skillsIn(vacancy.description, vocabulary);
   const own = ownProduct(vocabulary, vacancy.company.name);
   const asked = new Map<KnownSkill, NamedIn>();
-  for (const skill of title.asked) asked.set(skill, "title");
-  for (const skill of text.asked) if (!asked.has(skill) && (tags.has(skill) || skill !== own)) asked.set(skill, "text");
+  for (const skill of title.asked.keys()) asked.set(skill, "title");
+  for (const skill of text.asked.keys()) if (!asked.has(skill) && (tags.has(skill) || skill !== own)) asked.set(skill, "text");
   for (const skill of tags) if (!asked.has(skill) && !text.refused.has(skill)) asked.set(skill, "tags");
-  return [...asked].map(([skill, named_in]) => ({ skill, named_in }));
+  return [...asked].map(([skill, named_in]) => ({ skill, named_in, ...(text.asked.get(skill) ?? PLAIN) }));
 }

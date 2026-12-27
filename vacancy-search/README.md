@@ -179,6 +179,17 @@ The same role in several cities is one found vacancy with several postings. So i
 
 `general` marks a skill that nearly every vacancy names, such as Git. `not_skills` are words that look like a skill and are none, such as "Series C". A tag of a source with only `generic_words`, such as "Production Services", or about a language, is ignored.
 
+### How strongly a skill is asked for
+
+`src/rank/strength.ts` reads it from the text by simple signs, and what is not sure is only `mentioned`:
+
+- `must_have`: years, "strong", "proficient" or "required" next to the skill, or a heading such as "Must have". One that the profile lacks keeps the fit at `possible` at most. When at least two are missing, and more than the profile has, the fit falls one step more.
+- `required`: it stands in a list of requirements without such a sign. It weighs a little more and holds nothing back.
+- `nice_to_have`: a heading such as "Nice to have", "ideally" or "is a plus". It weighs half.
+- `alternative`: the profile lacks it, but has another one of "Python or TypeScript".
+
+Skills in a sentence about investors, founders or customers of the company are not asked for.
+
 ## Storage
 
 Search data is in `data/search.sqlite`, at the root of the repository. `data/` is personal data and is not committed. Set `TAILOR_CV_DATA` to use another folder.

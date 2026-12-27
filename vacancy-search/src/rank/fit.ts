@@ -7,6 +7,7 @@ import { languageCode } from "../sources/apify/names.ts";
 import { titleMatcherFor } from "./profession.ts";
 import type { TitleMatch } from "./profession.ts";
 import type { AskedSkill, NamedIn, OwnSkill } from "./skills.ts";
+import type { Strength } from "./strength.ts";
 import type { KnownSkill } from "./vocabulary.ts";
 
 export interface FitSkill {
@@ -19,6 +20,11 @@ export interface FitSkill {
   /** Only with the state implied: the skills of the profile it follows from, such as PostgreSQL for SQL. */
   through: string[] | null;
   named_in: NamedIn;
+  /**
+   * How strongly the text asks for it. mentioned: also when that is not sure. alternative: the profile lacks it, but has
+   * another skill of which the text says that one is enough: "Python or TypeScript".
+   */
+  strength: Strength | "alternative";
   /** Asked for nearly everywhere, such as Git. When the profile does not name it, that lowers nothing. */
   is_general: boolean;
 }
@@ -44,12 +50,17 @@ export interface QuickFit {
   work_format: { suits: Suits; asked: WorkFormat | null; profile: WorkFormat[] | null };
   /** The language of the text. `profile` is the level; null with "no" means that the profile does not name the language. */
   language: { suits: Suits; asked: string | null; profile: string | null };
-  years: { suits: Suits; asked: Range | null; profile: number | null };
-  /** What made the band lower than the skills alone. */
+  /** `asks_less`: the most years it asks for are far below those of the profile. That still suits: the years are enough. */
+  years: { suits: Suits; asks_less: boolean; asked: Range | null; profile: number | null };
+  /** What made the band lower than the skills in common alone. */
   lowered_by: Lowering[] | null;
 }
 
-export type Lowering = "title" | "title_skill" | "country" | "work_format" | "language" | "years";
+/**
+ * title_skill: the profile names no skill of the title. must_have: it lacks a skill the text insists on; these are in
+ * `missing` with that strength. less_experience: see `years.asks_less`.
+ */
+export type Lowering = "title" | "title_skill" | "must_have" | "country" | "work_format" | "language" | "years" | "less_experience";
 
 const BANDS: readonly FitBand[] = ["poor", "possible", "good"];
 
@@ -62,6 +73,8 @@ export const bandOfShare = (share: number): FitBand => (share >= GOOD_SHARE ? "g
 const ENOUGH_SKILLS = 3;
 
 const PLACE_WEIGHT: Record<NamedIn, number> = { title: 3, text: 1, tags: 0.5 };
+/** In the text. A skill in the title keeps the weight of the title. */
+const STRENGTH_WEIGHT: Record<FitSkill["strength"], number> = { must_have: 2, required: 1.25, mentioned: 1, nice_to_have: 0.5, alternative: 0.25 };
 const GENERAL_WEIGHT = 0.3;
 const TAGS_LIMIT = 0.5;
 const STATE_WEIGHT = { backed: 1, named: 0.75, implied: 0.7, not_in_profile: 0 };
@@ -71,6 +84,9 @@ const IMPLIED_BY_NAMED = 0.5;
 /** One year less is no obstacle, and the years of the profile are rounded down. */
 const YEARS_SHORT = 2;
 
+/** "Up to 2 years" is clearly meant for others than somebody with 15; "up to 5" need not be. */
+const isFarBelow = (max: number, own: number): boolean => own - max >= 8 && own >= max * 4;
+
 /** The share is pulled to the middle as if these were asked too: one skill of one is not better than nine of ten. */
 const PRIOR = { covered: 1, asked: 2.5 };
 
@@ -78,14 +94,15 @@ const orNull = <T>(values: T[]): T[] | null => (values.length > 0 ? values : nul
 const rounded = (value: number): number => Math.round(value * 1000) / 1000;
 
 function weigh(asked: AskedSkill[], states: Map<KnownSkill, OwnSkill>): { skills: FitSkill[]; share: number; weight: number } {
-  const weighed = asked.map(({ skill, named_in }) => {
+  const weighed = asked.map(({ skill, named_in, strength: said, alternatives }) => {
     const own = states.get(skill);
     const state = own?.state ?? "not_in_profile";
+    const strength = !own && alternatives.some((other) => states.has(other)) ? "alternative" : said;
     return {
-      fit: { name: skill.name, state, through: own?.through ?? null, named_in, is_general: skill.general } satisfies FitSkill,
+      fit: { name: skill.name, state, through: own?.through ?? null, named_in, strength, is_general: skill.general } satisfies FitSkill,
       // A general one can only help: known in any way, it counts in full.
       value: skill.general && own ? 1 : own?.state === "implied" && !own.isBacked ? IMPLIED_BY_NAMED : STATE_WEIGHT[state],
-      weight: !skill.general ? PLACE_WEIGHT[named_in] : state === "not_in_profile" ? 0 : GENERAL_WEIGHT,
+      weight: !skill.general ? (named_in === "text" ? STRENGTH_WEIGHT[strength] : PLACE_WEIGHT[named_in]) : state === "not_in_profile" ? 0 : GENERAL_WEIGHT,
     };
   });
   const sum = (entries: typeof weighed): number => entries.reduce((total, { weight }) => total + weight, 0);
@@ -97,6 +114,22 @@ function weigh(asked: AskedSkill[], states: Map<KnownSkill, OwnSkill>): { skills
   const weight = sum(weighed);
   const covered = weighed.reduce((total, entry) => total + entry.weight * entry.value, 0);
   return { skills: weighed.sort((a, b) => b.weight - a.weight).map(({ fit }) => fit), share: weight > 0 ? covered / weight : 0, weight };
+}
+
+/** The skills the text insists on and the profile lacks. Of alternatives only one is needed, so they count once. */
+function missingMustHaves(asked: AskedSkill[], states: Map<KnownSkill, OwnSkill>): AskedSkill[] {
+  const missing: AskedSkill[] = [];
+  for (const entry of asked) {
+    const { skill, strength, alternatives } = entry;
+    if (strength !== "must_have" || skill.general || states.has(skill) || alternatives.some((other) => states.has(other))) continue;
+    if (!missing.some((other) => alternatives.includes(other.skill))) missing.push(entry);
+  }
+  return missing;
+}
+
+/** Several skills the text insists on are missing, and more of them than the profile has. */
+function lacksTheCore(asked: AskedSkill[], missing: AskedSkill[], states: Map<KnownSkill, OwnSkill>): boolean {
+  return missing.length >= 2 && missing.length > asked.filter(({ skill, strength }) => strength === "must_have" && !skill.general && states.has(skill)).length;
 }
 
 interface WantedPlaces {
@@ -166,11 +199,14 @@ export function fitTo(candidate: CandidateSummary, states: Map<KnownSkill, OwnSk
     const work_format = { suits: format === null || formats === null ? "unknown" : formats.includes(format) ? "yes" : "no", asked: format, profile: formats } as const;
     const language = fitLanguage(vacancy, levels, languages.every(({ code }) => code !== null));
     const min = vacancy.years_of_experience?.min ?? null;
-    const years = { suits: vacancy.years_of_experience === null || own === null ? "unknown" : min === null || min <= own ? "yes" : "no", asked: vacancy.years_of_experience, profile: own } as const;
+    const max = vacancy.years_of_experience?.max ?? null;
+    const years = { suits: vacancy.years_of_experience === null || own === null ? "unknown" : min === null || min <= own ? "yes" : "no", asks_less: max !== null && own !== null && isFarBelow(max, own), asked: vacancy.years_of_experience, profile: own } as const;
 
     // "Java Developer" with a text about Docker, AWS and SQL is still about Java.
     const inTitle = asked.filter(({ skill, named_in }) => named_in === "title" && !skill.general);
     const lacksTitleSkill = states.size > 0 && inTitle.length > 0 && !inTitle.some(({ skill }) => states.has(skill));
+
+    const mustHaves = states.size > 0 ? missingMustHaves(asked, states) : [];
 
     const lowered: Lowering[] = [
       ...(title.match === "other" || title.match === "close" ? ["title" as const] : []),
@@ -178,12 +214,19 @@ export function fitTo(candidate: CandidateSummary, states: Map<KnownSkill, OwnSk
       ...(work_format.suits === "no" ? ["work_format" as const] : []),
       ...(language.suits === "no" ? ["language" as const] : []),
       ...(own !== null && min !== null && min - own >= YEARS_SHORT ? ["years" as const] : []),
+      ...(years.asks_less ? ["less_experience" as const] : []),
     ];
     let level = isUncertain ? 1 : BANDS.indexOf(bandOfShare(share));
     level -= lowered.length;
     if (lacksTitleSkill && level === 2) {
       level = 1;
       lowered.push("title_skill");
+    }
+    // One that is missing keeps the band at possible; when most of the core is missing, it falls one step more.
+    if (mustHaves.length > 0) {
+      const lower = Math.min(level, 1) - (lacksTheCore(asked, mustHaves, states) ? 1 : 0);
+      if (lower < level) lowered.push("must_have");
+      level = lower;
     }
     if (title.match === "other") level = 0;
 

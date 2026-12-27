@@ -199,8 +199,8 @@ test("tags and skills of the profile join the vocabulary", () => {
   ]);
   const fit = fitOf({ description: "Tide tables, Python and Rust" }, { skills: [{ name: "Tide tables", state: "named" }, { name: "Python/SQL", state: "backed" }] });
   assert.deepEqual(fit.covered, [
-    { name: "Tide tables", state: "named", named_in: "text", through: null, is_general: false },
-    { name: "Python", state: "backed", named_in: "text", through: null, is_general: false },
+    { name: "Tide tables", state: "named", named_in: "text", strength: "mentioned", through: null, is_general: false },
+    { name: "Python", state: "backed", named_in: "text", strength: "mentioned", through: null, is_general: false },
   ]);
   assert.deepEqual(fit.missing?.map(({ name }) => name), ["Rust", "Artificial intelligence"]);
 });
@@ -235,22 +235,85 @@ test("the fit names its facts", () => {
     is_uncertain: false,
     skill_share: 0.811,
     covered: [
-      ...["Python", "LLM", "RAG", "PostgreSQL"].map((name) => ({ name, state: "backed", through: null, named_in: "text", is_general: false })),
-      { name: "Artificial intelligence", state: "implied", through: ["LLM"], named_in: "title", is_general: true },
+      ...["Python", "LLM", "RAG", "PostgreSQL"].map((name) => ({ name, state: "backed", through: null, named_in: "text", strength: "mentioned", is_general: false })),
+      { name: "Artificial intelligence", state: "implied", through: ["LLM"], named_in: "title", strength: "mentioned", is_general: true },
     ],
     missing: [
-      { name: "Rust", state: "not_in_profile", named_in: "text", through: null, is_general: false },
-      { name: "Git", state: "not_in_profile", through: null, named_in: "text", is_general: true },
+      { name: "Rust", state: "not_in_profile", named_in: "text", strength: "mentioned", through: null, is_general: false },
+      { name: "Git", state: "not_in_profile", through: null, named_in: "text", strength: "mentioned", is_general: true },
     ],
     title: { match: "wanted", asked: "AI Engineer", profile: ["AI Engineer"] },
     country: { suits: "yes", asked: ["DE"], profile: ["DE", "ES"] },
     work_format: { suits: "yes", asked: "remote", profile: ["remote", "hybrid"] },
     language: { suits: "yes", asked: "en", profile: "C1" },
-    years: { suits: "yes", asked: { min: 5, max: null }, profile: 6 },
+    years: { suits: "yes", asks_less: false, asked: { min: 5, max: null }, profile: 6 },
     lowered_by: null,
   });
   assert.equal(fitOf({ description: "Python, Java, Kotlin and PHP" }).band, "possible");
   assert.equal(fitOf({ description: "Python, Java, Kotlin, PHP, Scala and Perl" }).band, "poor");
+});
+
+/** The strength of one skill in a text, by the fit. */
+function strengthOf(name: string, description: string): string | undefined {
+  const { covered, missing } = fitOf({ description });
+  return [...(covered ?? []), ...(missing ?? [])].find((skill) => skill.name === name)?.strength;
+}
+
+test("the text says how strongly it asks for a skill", () => {
+  const cases: [string, string, string][] = [
+    ["Java", "You have 5+ years of Java.", "must_have"],
+    ["Java", "Java: at least 3 years", "must_have"],
+    ["Java", "Strong Java skills and a kind heart.", "must_have"],
+    ["Java", "Experience with Java is required.", "must_have"],
+    ["Java", "Must have:\n- Java\n- Rust", "must_have"],
+    ["Java", "Requirements\n- Hands-on experience with Java", "must_have"],
+    ["Java", "What you bring\n- Experience with Java", "required"],
+    ["Java", "Du bringst mit:\n- Sehr gute Kenntnisse in Java", "must_have"],
+    ["Java", "Our stack: Java, Rust, Kotlin", "mentioned"],
+    ["Java", "Requirements\n- Strong skills in languages such as Java", "mentioned"],
+    ["Java", "Requirements\n- Strong skills in Java or another compiled language", "mentioned"],
+    ["Machine learning", "We bring advanced machine learning to farms.", "mentioned"],
+    ["Java", "Requirements\n- Rust\n\nNice to have\n- 3 years of Java", "nice_to_have"],
+    ["Java", "Requirements\n- Rust\n- Java is a plus", "nice_to_have"],
+    ["Java", "Strong Rust skills, ideally also Java.", "nice_to_have"],
+    ["Rust", "Strong Rust skills, ideally also Java.", "must_have"],
+    ["Java", "Requirements\n- Experience with Java (JUnit preferred)", "required"],
+    ["Java", "Requirements\n- Experience with Java, German is a plus", "required"],
+    ["Java", "Nice to have\n- Rust\n\nWhat we offer\n- A team that writes Java", "mentioned"],
+  ];
+  for (const [name, text, strength] of cases) assert.equal(strengthOf(name, text), strength, text);
+});
+
+test("one missing must-have keeps the fit at possible, most of them missing lowers it further", () => {
+  const known = `${STACK} We use TypeScript.`;
+  assert.deepEqual([fitOf({ description: known }).band, fitOf({ description: `${known} Java is used too.` }).band], ["good", "good"]);
+  const one = fitOf({ description: `${known}\nYou have 5+ years of Java.` });
+  assert.deepEqual([one.band, one.lowered_by, one.missing?.[0]?.name, one.missing?.[0]?.strength], ["possible", ["must_have"], "Java", "must_have"]);
+  assert.equal(fitOf({ description: `${known}\nYou have 5+ years of Java.\nStrong Rust skills.` }).band, "poor");
+  const some = fitOf({ description: "Strong Python skills. Strong LLM skills. Strong RAG skills. Strong Java skills. Strong Rust skills." });
+  assert.deepEqual([some.band, some.lowered_by], ["possible", ["must_have"]]);
+  assert.equal(fitOf({ description: `${known}\nJava is a plus.` }).lowered_by, null);
+  assert.equal(fitOf({ description: `${known}\nYou must have Git.` }).lowered_by, null);
+});
+
+test("one of several skills is enough when the text says so", () => {
+  const fit = fitOf({ description: `${STACK}\nStrong skills in Java, Rust or TypeScript.` });
+  assert.deepEqual([fit.band, fit.lowered_by, fit.missing?.map(({ strength }) => strength)], ["good", null, ["alternative", "alternative"]]);
+  // None of them is known: one skill is missing, not two.
+  assert.equal(fitOf({ description: `${STACK}\nStrong skills in Java or Rust.` }).band, "possible");
+});
+
+test("far less experience than the profile has is a fact of its own", () => {
+  const fit = (min: number | null, max: number | null, own: number | null = 15) => fitOf({ years_of_experience: { min, max } }, { years_of_experience: own });
+  assert.deepEqual([fit(0, 2).band, fit(0, 2).lowered_by, fit(0, 2).years.suits, fit(0, 2).years.asks_less], ["possible", ["less_experience"], "yes", true]);
+  for (const { band, years } of [fit(2, 5), fit(2, null), fit(0, 2, 5), fit(0, 2, null)]) assert.deepEqual([band, years.asks_less], ["good", false]);
+});
+
+test("skills in a sentence about the company are not asked for", () => {
+  assert.deepEqual(skillsOf("Backed by top investors such as SAP. We use Python."), ["Python"]);
+  assert.deepEqual(skillsOf("Our founder was co-CEO of Salesforce. We use Python."), ["Python"]);
+  assert.deepEqual(skillsOf("Trusted by Salesforce and others.\nExperience with Salesforce and Python."), ["Python", "Salesforce"]);
+  assert.deepEqual(skillsOf("You have worked for clients such as SAP."), ["SAP"]);
 });
 
 test("missing data lowers nothing", () => {
@@ -314,7 +377,7 @@ test("a title of another profession is a poor fit whatever the skills are", () =
 
 test("a title with a skill the profile does not name is at most possible", () => {
   const java = fitOf({ title: "Java Engineer" });
-  assert.deepEqual([java.band, java.lowered_by, java.missing?.[0]], ["possible", ["title_skill"], { name: "Java", state: "not_in_profile", named_in: "title", through: null, is_general: false }]);
+  assert.deepEqual([java.band, java.lowered_by, java.missing?.[0]], ["possible", ["title_skill"], { name: "Java", state: "not_in_profile", named_in: "title", strength: "mentioned", through: null, is_general: false }]);
   assert.deepEqual(fitOf({ title: "Python Engineer" }).lowered_by, null);
 });
 
