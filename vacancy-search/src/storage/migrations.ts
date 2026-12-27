@@ -1,0 +1,77 @@
+// The tables of `search.sqlite` and the numbered steps that make them.
+import { StorageError } from "./error.ts";
+import type { Database } from "./sqlite.ts";
+import { transaction } from "./transaction.ts";
+
+/**
+ * Step n brings the database from version n to n + 1; the version is `PRAGMA user_version`. A released step never
+ * changes: a new version is a new step at the end.
+ *
+ * `record` holds the whole JSON of a contract. The other columns repeat only what is searched, sorted or joined; times
+ * in them are UTC, so that they sort as text.
+ */
+export const MIGRATIONS: readonly string[] = [
+  `
+  CREATE TABLE found_vacancy (
+    id TEXT PRIMARY KEY,
+    first_seen_at TEXT NOT NULL,
+    record TEXT NOT NULL
+  ) STRICT;
+
+  -- Which vacancy a posting belongs to; the posting itself is in the record.
+  CREATE TABLE posting (
+    source TEXT NOT NULL,
+    source_id TEXT NOT NULL,
+    found_vacancy_id TEXT NOT NULL REFERENCES found_vacancy (id) ON DELETE CASCADE,
+    PRIMARY KEY (source, source_id)
+  ) STRICT;
+  CREATE INDEX posting_vacancy ON posting (found_vacancy_id);
+
+  CREATE TABLE run (
+    id TEXT PRIMARY KEY,
+    group_id TEXT,
+    created_at TEXT NOT NULL,
+    record TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX run_group ON run (group_id, created_at);
+
+  CREATE TABLE group_source (
+    position INTEGER PRIMARY KEY,
+    group_id TEXT NOT NULL,
+    id TEXT NOT NULL,
+    record TEXT NOT NULL,
+    UNIQUE (group_id, id)
+  ) STRICT;
+
+  CREATE TABLE group_found (
+    group_id TEXT NOT NULL,
+    found_vacancy_id TEXT NOT NULL REFERENCES found_vacancy (id) ON DELETE CASCADE,
+    mark TEXT NOT NULL,
+    vacancy_id TEXT,
+    PRIMARY KEY (group_id, found_vacancy_id)
+  ) STRICT;
+  CREATE INDEX group_found_vacancy ON group_found (found_vacancy_id);
+  `,
+];
+
+/** The version of the database, after checking that this code knows it. */
+export function knownVersion(db: Database, latest: number): number {
+  const version = Number(db.prepare("PRAGMA user_version").get()?.user_version);
+  if (version > latest) {
+    throw new StorageError(
+      "newer_version",
+      `The search database has version ${version}, and this program knows versions up to ${latest}. Update the program; the database was not changed.`,
+    );
+  }
+  return version;
+}
+
+/** Runs the steps the database does not have yet, all or none. */
+export function migrate(db: Database, steps: readonly string[] = MIGRATIONS): void {
+  if (knownVersion(db, steps.length) === steps.length) return;
+  transaction(db, "IMMEDIATE", () => {
+    // Read again: another process may have migrated while this one waited.
+    for (const step of steps.slice(knownVersion(db, steps.length))) db.exec(step);
+    db.exec(`PRAGMA user_version = ${steps.length}`);
+  });
+}
