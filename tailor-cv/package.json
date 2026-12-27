@@ -43,7 +43,7 @@
     "profile:update": "tsx src/cli.ts profile:update",
     "profile:history": "tsx src/cli.ts profile:history",
     "profile:restore": "tsx src/cli.ts profile:restore",
-    "ui": "tsx src/cli.ts ui",
+    "ui": "echo This page has moved to the folder app/ of the repository. Open that folder and run: npm ci, then npm run ui && exit 1",
     "test": "tsx --test \"src/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "lint": "eslint ."

@@ -15,7 +15,7 @@
     "match": "tsx src/cli.ts match",
     "extract": "tsx src/cli.ts extract",
     "rules:check": "tsx src/cli.ts rules:check",
-    "ui": "tsx src/cli.ts ui",
+    "ui": "echo This page has moved to the folder app/ of the repository. Open that folder and run: npm ci, then npm run ui && exit 1",
     "test": "tsx --test \"src/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "lint": "eslint ."

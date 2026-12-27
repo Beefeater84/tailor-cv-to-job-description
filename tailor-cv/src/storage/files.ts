@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ContractError, ProfileError } from "../contract/index.ts";
 
-export type StorageErrorCode = "invalid_id" | "invalid_name" | "not_found" | "not_ready" | "locked";
+export type StorageErrorCode = "invalid_id" | "invalid_name" | "invalid_url" | "not_found" | "not_ready" | "locked";
 
 /** The storage cannot do what was asked. `code` says why, for the exit code or the HTTP status. */
 export class StorageError extends Error {
