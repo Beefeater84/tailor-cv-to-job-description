@@ -194,7 +194,7 @@ Search data is in `data/search.sqlite`, at the root of the repository. `data/` i
 
 SQLite comes from `node:sqlite`, which is built into Node 24 and still experimental there.
 
-Why it is made this way: [storage and contracts](../specs/decisions/75-vacancy-search-storage-and-contracts.md); [sources, cost and duplicates](../specs/decisions/76-collection-sources-cost-and-duplicates.md).
+Why it is made this way: [storage and contracts](../specs/decisions/75-vacancy-search-storage-and-contracts.md); [sources, cost and duplicates](../specs/decisions/76-collection-sources-cost-and-duplicates.md); [ranking and market map](../specs/decisions/78-ranking-and-market-map.md).
 
 ## Checks
 

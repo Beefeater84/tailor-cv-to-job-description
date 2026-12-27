@@ -37,10 +37,28 @@ Open <http://127.0.0.1:4781/> in the browser. Stop the server with Ctrl+C in its
 2. **New group.** Type a name, for example "Senior Frontend", and press **Create**.
 3. **Filters.** Enter at least one job title, one per line or with commas. Put a title that has a comma in quotes: `"Director, Engineering"`. Add countries, work format and more if you want. Press **Save filters**. This costs nothing.
 4. **Search.** Press **Search the free sources**. The search goes on even when you close the page.
-5. **Pick.** In **Found vacancies**, read the texts, then press **Take** or **Hide**. A CV works best for 3 to 5 similar vacancies. You can also add vacancies by their addresses, or pick saved ones. If a vacancy is already saved, for example because you added it by its address, the saved copy is used.
+5. **Pick.** The best ones come first, see [Which vacancies to take](#which-vacancies-to-take). In **Found vacancies**, read the texts, then press **Take** or **Hide**. A CV works best for 3 to 5 similar vacancies. You can also add vacancies by their addresses, or pick saved ones. If a vacancy is already saved, for example because you added it by its address, the saved copy is used.
 6. **CV.** Press **Open Claude Code**. A terminal window opens (on Windows; elsewhere the page shows the command to run). Answer the questions there. The page follows and shows the requirements, then the CV with its PDF.
 
 To delete a group, press **Delete** and type its name. Its CV, filters and found vacancies go. The vacancies you took stay saved, and the record of what searches cost stays too. If you paid for a search and have not got its results, the page warns you: they are lost with the group.
+
+## Which vacancies to take
+
+With a profile, **Found vacancies** starts with the best fit. You can also order the list by date or by company. Without a profile the list is by date.
+
+**Estimate.** Every vacancy gets one at once, for free. The program compares the names of skills, the title, the country, the language and the years with your profile. "Many skills in common" is not a judgement: nobody has read the text yet.
+
+**Reading by Claude.** Press **Read the best 20 with Claude Code**. Claude Code opens in its own window and uses your Claude subscription. It reads the texts and says "Good fit", "Possible" or "Poor fit", with a short reason. The results come to the page by themselves. If the vacancy or your profile changes later, the page says that the reading is from before the change. Press the button again to renew it.
+
+**Read** in a row opens the vacancy. Above its text you see what your profile covers, what is not in it, and conditions such as the country or a language. **Check this** means that your profile does not say it. Your right to work in a country is always such a point.
+
+**What these vacancies ask for** counts the skills in all found vacancies that are not hidden, and shows which ones your profile has. With fewer than 10 vacancies the numbers mean little.
+
+"Not in your profile" does not mean that you cannot do it. If you have the skill, start `claude` in the folder of the project and write, for example: "Add to my profile: I have worked with GraphQL at Acorn."
+
+While you work in the list, its rows stay where they are. New results wait behind a button above the list.
+
+The same with commands, from `app/`: `npm run rank:list -- <group-id>` and `npm run rank:map -- <group-id>`.
 
 ## Paid search
 
@@ -60,6 +78,6 @@ Open a run to see its details, errors and files. Files open as plain text, so a 
 
 ## For developers
 
-The server answers only on your computer (`127.0.0.1`). `app/` is the only module that uses the code of other modules, through their `index.ts` files. Why: [`specs/decisions/77-one-app-module.md`](../specs/decisions/77-one-app-module.md).
+The server answers only on your computer (`127.0.0.1`). `app/` is the only module that uses the code of other modules, through their `index.ts` files. Why: [`specs/decisions/77-one-app-module.md`](../specs/decisions/77-one-app-module.md). How vacancies are ranked, and why: [`specs/decisions/78-ranking-and-market-map.md`](../specs/decisions/78-ranking-and-market-map.md).
 
 Checks, from `app/`: `npm run typecheck`, `npm run lint`, `npm test`. The tests work offline and never call a paid source.
