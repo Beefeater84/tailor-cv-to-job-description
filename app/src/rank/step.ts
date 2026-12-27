@@ -2,7 +2,7 @@
 // the answer and saves it. The code calls no model.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { acceptStep, prepareStep, StepRejectedError } from "../../../tailor-cv/src/agent-step/index.ts";
+import { RESULT_FILE, acceptStep, prepareStep, StepRejectedError } from "../../../tailor-cv/src/agent-step/index.ts";
 import type { AgentRun, AgentStep, StepInput } from "../../../tailor-cv/src/agent-step/index.ts";
 import { SEARCH_SCHEMAS } from "../../../vacancy-search/src/contract/index.ts";
 import type { Assessment, FitBand, FoundVacancy } from "../../../vacancy-search/src/contract/index.ts";
@@ -81,7 +81,7 @@ const RULE = "\n---\n";
 
 const STEP: AgentStep<Meta, { assessments: Judgement[] }, Answer> = {
   name: "vacancy-assessment",
-  version: "1.0.0",
+  version: "1.1.0",
   instructions: readFileSync(new URL("./prompt.md", import.meta.url), "utf8").replace(/\r\n/g, "\n"),
   outputSchema: OUTPUT_SCHEMA,
   verify({ assessments }, { meta, inputs, agent }) {
@@ -179,12 +179,31 @@ export interface AcceptedBatch {
   rest: Wanted | null;
 }
 
+/** Violations count the answers from 0, and the model knows the vacancies by the names of their files. */
+function withNames(dir: string, { violations }: StepRejectedError): StepRejectedError {
+  let answers: ({ vacancy?: unknown } | null)[] = [];
+  try {
+    const result = JSON.parse(readFileSync(join(dir, RESULT_FILE), "utf8").replace(/^\uFEFF/, "")) as { output?: { assessments?: unknown } } | null;
+    if (Array.isArray(result?.output?.assessments)) answers = result.output.assessments as typeof answers;
+  } catch {
+    // Not JSON: the violation says so.
+  }
+  return new StepRejectedError(
+    violations.map((violation) => {
+      const name = answers[Number(/^\/output\/assessments\/(\d+)/.exec(violation)?.[1])]?.vacancy;
+      return typeof name === "string" ? `${name.slice(0, 40)}: ${violation}` : violation;
+    }),
+  );
+}
+
 /**
  * Checks the answer against the texts it was made from and saves it with their hashes, so one about a vacancy or a profile
  * that has changed since is outdated at once. Throws StepRejectedError with every violation.
  */
 export async function acceptAssessment(store: Store, root: string, dir: string, now = new Date()): Promise<AcceptedBatch> {
-  const { meta, judgements, candidateSha256, agent } = await acceptStep(STEP, dir);
+  const { meta, judgements, candidateSha256, agent } = await acceptStep(STEP, dir).catch((error: unknown) => {
+    throw error instanceof StepRejectedError ? withNames(dir, error) : error;
+  });
   const { group_id } = meta;
   if (openGroup(store, root, group_id).createdAt !== meta.group_created_at) throw new Error(`The group "${group_id}" was deleted and made again since the step was prepared: prepare it again`);
   const nowSha256 = readCandidate(root, now)?.sha256 ?? null;

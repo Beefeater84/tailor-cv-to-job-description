@@ -3,6 +3,7 @@
 // - a batch: the best new vacancies, what the model gets, and nothing personal in it;
 // - which vacancies are chosen: poor, hidden, taken, read, outdated and named ones, the total over batches;
 // - an accepted answer is stored with the hashes of what was read, and the ranking shows it as current;
+// - several violations at once are listed together, each with its vacancy;
 // - every refusal: quotes, references, restrictions, vacancies that are missing, twice or not given;
 // - a vacancy or a profile that changed after prepare is saved as outdated and never replaces a newer answer;
 // - a group made again, a vacancy that is gone, no profile;
@@ -150,13 +151,13 @@ test("an accepted answer is current, and says what it was made from", async (t) 
 
 test("quotes, references and the list of vacancies are checked", async (t) => {
   assert.deepEqual(await violationsOf(t, judgement("vacancy-1", { covered: [{ requirement: "React", quote: "screens in React", profile_refs: ["skill-react"] }], missing: [{ requirement: "Company", quote: "Company: Acorn" }] })), [
-    "/output/assessments/0/covered/0/quote: is not word for word in the title, a place or the text of vacancy-1",
-    '/output/assessments/0/covered/0/profile_refs: candidate.json has no unit "skill-react"',
-    "/output/assessments/0/missing/0/quote: is not word for word in the title, a place or the text of vacancy-1",
+    "vacancy-1: /output/assessments/0/covered/0/quote: is not word for word in the title, a place or the text of vacancy-1",
+    'vacancy-1: /output/assessments/0/covered/0/profile_refs: candidate.json has no unit "skill-react"',
+    "vacancy-1: /output/assessments/0/missing/0/quote: is not word for word in the title, a place or the text of vacancy-1",
   ]);
   assert.deepEqual(await violationsOf(t, judgement("vacancy-1"), judgement("vacancy-1"), judgement("vacancy-2")), [
-    '/output/assessments/1/vacancy: "vacancy-1" is answered twice',
-    '/output/assessments/2/vacancy: there is no "vacancy-2" in this step',
+    'vacancy-1: /output/assessments/1/vacancy: "vacancy-1" is answered twice',
+    'vacancy-2: /output/assessments/2/vacancy: there is no "vacancy-2" in this step',
   ]);
   assert.match((await violationsOf(t, judgement("vacancy-7"))).join("\n"), /"vacancy-1" is not answered/);
   assert.match((await violationsOf(t, judgement("vacancy-1", { covered: null }))).join("\n"), /is "good", and no requirement is covered/);
@@ -180,9 +181,46 @@ test("yes and no need the profile, and what it does not say is unknown", async (
   const permit = { text: "Work permit", quote: "a valid work permit", stops: "no", profile_refs: ["search"] };
   await refused({ ...permit, kind: "right_to_work" }, /may work in a country/);
   await refused({ ...permit, kind: "other" }, /may work in a country/);
+  const nationality = { kind: "other", stops: "no", profile_refs: ["search"] };
+  for (const text of ["US citizens only", "Export control rules", "U.S. person", "EU nationality"]) await refused({ ...nationality, text, quote: "Fluent German" }, /what their nationality is/);
   await refused({ kind: "country", text: "Germany", quote: "Berlin, Germany", stops: "no", profile_refs: ["job-example-corp"] }, /only the unit "search"/);
   assert.deepEqual(await violationsOf(t, { ...restriction({ stops: "yes", profile_refs: ["languages/1"] }), fit: "poor" }), []);
   assert.match((await violationsOf(t, judgement("vacancy-1", { covered: [{ requirement: "Right to work in Germany", quote: "a valid work permit", profile_refs: ["search"] }] }))).join("\n"), /make it a restriction/);
+});
+
+test("an answer about work with citizens is no answer about citizenship", async (t) => {
+  assert.deepEqual(await violationsOf(t, judgement("vacancy-1", { covered: [{ requirement: "Services for citizens", quote: "screens in TypeScript", profile_refs: ["prj-checkout"] }] })), []);
+});
+
+test("violations of several vacancies are listed together, each with its vacancy", async (t) => {
+  const { root, store } = place(t, fitting("Acorn"), fitting("Birch"), fitting("Cedar"));
+  const { dir } = await prepareAssessment(store, root, GROUP, WANTED, NOW);
+  const violations = async (...answers: Loose[]): Promise<string[]> => {
+    answer(dir!, ...answers);
+    const error: unknown = await acceptAssessment(store, root, dir!, LATER).then(() => null, (reason: unknown) => reason);
+    assert.ok(error instanceof StepRejectedError);
+    return error.violations;
+  };
+  // Not in the order of the files: the number in the path alone would mislead.
+  assert.deepEqual(
+    await violations(
+      judgement("vacancy-3", { missing: [{ requirement: "Rust", quote: "You know Rust" }], covered: [{ requirement: "TypeScript", quote: "TypeScript", profile_refs: ["prj-none"] }] }),
+      judgement("vacancy-1", { restrictions: [{ kind: "language", text: "Fluent German", quote: "Fluent German", stops: "yes", profile_refs: ["languages/1"] }, { kind: "right_to_work", text: "Work permit", quote: "a valid work permit", stops: "no", profile_refs: null }] }),
+    ),
+    [
+      'vacancy-3: /output/assessments/0/covered/0/profile_refs: candidate.json has no unit "prj-none"',
+      "vacancy-3: /output/assessments/0/missing/0/quote: is not word for word in the title, a place or the text of vacancy-3",
+      'vacancy-1: /output/assessments/1/restrictions/1/profile_refs: stops "no" needs what in the profile says so. When nothing does, it is "unknown"',
+      'vacancy-1: /output/assessments/1/fit: is "good", and a restriction stops the candidate: one of the two is wrong',
+      '/output/assessments: "vacancy-2" is not answered',
+    ],
+  );
+  assert.deepEqual(await violations(judgement("vacancy-2", { fit: "great" }), judgement("vacancy-1", { reason: " " })), [
+    'vacancy-2: /output/assessments/0/fit: must be one of ["good","possible","poor"]',
+    'vacancy-1: /output/assessments/1/reason: must match pattern "\\S"',
+  ], "also when the schema refuses");
+  writeFileSync(join(dir!, "result.json"), "{");
+  await assert.rejects(acceptAssessment(store, root, dir!, LATER), /is not JSON/);
 });
 
 test("a profile without places does not answer a question about them", async (t) => {
@@ -255,7 +293,7 @@ test("the commands lead from prepare to the list", async (t) => {
   assert.match(list.out, /^\[good, read\] Senior Frontend Engineer/);
   assert.match(list.out, /to ask: Fluent German/);
   assert.match(list.out, /\[(good|possible), estimate\]/);
-  assert.match(list.out, /3 of 3 vacancies, 1 of them read/);
+  assert.match(list.out, /\n3 of 3 vacancies shown\nread: 1 \(1 good, 0 possible, 0 poor\)\nnot read: 2 \(by the estimate: (?:1 good, 0|0 good, 1) possible, 1 poor\)$/);
   assert.ok(!list.out.includes("\u001b"), "a title cannot control the terminal");
   assert.match((await run("rank:map", GROUP, "--limit", "1")).out, /^ +[1-3] of 3 {2}\S/);
 
@@ -284,7 +322,7 @@ test("a large profile stays a small part of the batch", async (t) => {
     decisions: null,
     period_notes: null,
     achievements: projects.flatMap(({ id }) => [1, 2, 3].map((n) => ({ ...profile.achievements![0]!, id: `ach-${id}-${n}`, project: id, result: words.repeat(2).trim() }))),
-    skills: Array.from({ length: 120 }, (_, i) => ({ ...profile.skills![0]!, id: `skill-topic-${i}`, name: `Topic ${i}`, evidence: [projects[i % 40]!.id] })),
+    skills: Array.from({ length: 120 }, (_, i) => ({ ...profile.skills![0]!, id: `skill-topic-${i}`, name: `Topic ${i}`, evidence: [projects[i % 40]!.id, projects[(i * 7 + 3) % 40]!.id, `job-${i % 8}`] })),
   };
   mkdirSync(join(root, "profile"), { recursive: true });
   const text = JSON.stringify(large, null, 2);

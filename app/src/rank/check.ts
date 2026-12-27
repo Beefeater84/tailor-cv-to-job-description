@@ -12,18 +12,20 @@ export interface GivenVacancy {
   quotable: string[];
 }
 
-/** The profile has no field for a right to work, so an answer about one is a guess, whatever kind the model calls it. */
-const RIGHT_TO_WORK = /\bvisas?\b|\b(?:work|residence) permits?\b|\bpermits? to work\b|\bright to work\b|\bwork authori[sz]ation\b|\b(?:authori[sz]ed|eligible|allowed|permitted|eligibility) to work\b|\bcitizen(?:s|ship)?\b|\bsponsorship\b|\bArbeitserlaubnis\b|\bAufenthaltstitel\b/i;
+/** The profile has no field for a right to work or a nationality, so an answer about one is a guess, whatever kind the model calls it. */
+const RIGHT_TO_WORK = /\bvisas?\b|\b(?:work|residence) permits?\b|\bpermits? to work\b|\bright to work\b|\bwork authori[sz]ation\b|\b(?:authori[sz]ed|eligible|allowed|permitted|eligibility) to work\b|\bcitizenship\b|\bnationalit(?:y|ies)\b|\bsponsorship\b|\bArbeitserlaubnis\b|\bAufenthaltstitel\b/i;
+/** Only in a restriction: as a requirement these can be work with citizens or with export rules. */
+const NATIONALITY = /\bcitizens?\b|\bnationals\b|\bU\.?S\.? persons?\b|\bexport[- ](?:control|licen[cs]e|administration)|\bITAR\b|\bprotected individuals?\b/i;
 
-function wrongAnswer({ kind, text, quote, profile_refs: refs }: AssessedRestriction, { search, languages = [] }: CandidateBrief): string | null {
-  if (kind === "right_to_work" || RIGHT_TO_WORK.test(`${text} ${quote}`)) return "the profile does not say whether the candidate may work in a country, so it is unknown. Give another condition of the same sentence as a restriction of its own, with a shorter quote";
+function wrongAnswer({ kind, text, quote, profile_refs: refs }: AssessedRestriction, { search, languages }: CandidateBrief): string | null {
+  if (kind === "right_to_work" || [RIGHT_TO_WORK, NATIONALITY].some((words) => words.test(`${text} ${quote}`))) return "the profile does not say whether the candidate may work in a country or what their nationality is, so it is unknown. Give another condition of the same sentence as a restriction of its own, with a shorter quote";
   if (kind === "country" || kind === "relocation") {
     if (!refs!.includes("search")) return 'only the unit "search" says where the candidate wants to work: name it, or answer unknown';
     const { apply_locations, relocation, region, current_city } = search;
     return apply_locations ?? relocation ?? region ?? current_city ? null : "the profile names no places, so it is unknown";
   }
   if (kind === "language") {
-    const named = languages.filter(({ ref }) => refs!.includes(ref));
+    const named = (languages ?? []).filter(({ ref }) => refs!.includes(ref));
     if (named.length === 0) return 'only a unit "languages/<n>" says what the candidate speaks: name it, or answer unknown';
     const isMeant = named.some(({ name }) => text.toLowerCase().includes(name.split(/[(,/]/)[0]!.trim().toLowerCase()));
     return isMeant ? null : `the unit named is ${named.map(({ name }) => name).join(", ")}, and "text" does not name this language: a language the profile does not have is unknown`;

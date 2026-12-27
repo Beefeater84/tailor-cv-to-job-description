@@ -24,11 +24,11 @@ You judge vacancies in batches. Code chooses them, checks your answer and saves 
 
 ## Report
 
-`npm run rank:list -- <group-id>` shows all in the final order. Tell the user, in their language (English until they have written), shortly:
+`npm run rank:list -- <group-id>` shows the best 20 in the final order (`--limit <n>` for more), and how many are read and not read, by band. Tell the user, in their language (English until they have written), shortly:
 
 1. What fits best and why, the best three to five, by title and company.
 2. What stops them in vacancies that fit otherwise.
 3. The questions about the profile that came up, joined: conditions the profile does not answer (`to ask`), and skills that several vacancies ask for and the profile does not show. When the user has one of them, it belongs in the profile, and they decide.
-4. How many were read, and how many are left. A vacancy that was only estimated is not read.
+4. How many were read and with what result, and how many are left with what estimate: the last lines of `rank:list`. A vacancy that was only estimated is not read.
 
 They take the vacancies themselves, on the page of the group.

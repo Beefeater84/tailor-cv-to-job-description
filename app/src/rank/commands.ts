@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { parseArgs } from "node:util";
 import { plain } from "../../../vacancy-search/src/commands/index.ts";
+import type { FitBand } from "../../../vacancy-search/src/contract/index.ts";
 import { bandOf, inFinalOrder, rankGroup } from "../../../vacancy-search/src/rank/index.ts";
 import type { MarketSkill, QuickFit, RankedGroupVacancy } from "../../../vacancy-search/src/rank/index.ts";
 import { getFoundVacancy, openStore } from "../../../vacancy-search/src/storage/index.ts";
@@ -64,6 +65,9 @@ function listLines(store: Store, entry: RankedGroupVacancy): string[] {
   ];
 }
 
+/** How many are in each band, for example "3 good, 0 possible, 12 poor". */
+const byBand = (bands: (FitBand | null)[]): string => (["good", "possible", "poor"] as const).map((band) => `${bands.filter((each) => each === band).length} ${band}`).join(", ");
+
 const STATES: Record<NonNullable<MarketSkill["state"]>, string> = { backed: "in the profile", named: "only named in the profile", implied: "follows from another skill of the profile", not_in_profile: "not in the profile" };
 
 function wantedArgs(groupId: string, { total, batch, poor, ids }: Wanted): string {
@@ -80,8 +84,15 @@ const COMMANDS: Record<string, Command> = {
       const list = inFinalOrder(rankGroup(store, root, groupId, readCandidate(root)).vacancies).filter(({ mark }) => mark !== "hidden");
       const shown = list.slice(0, number("limit", LIST, 10_000));
       for (const entry of shown) for (const text of listLines(store, entry)) out(text);
-      out(`${shown.length} of ${list.length} vacancies, ${list.filter(({ assessment, outdated }) => assessment && !outdated).length} of them read`);
-      if (list.length > 0 && list[0]!.fit === null) out("There is no candidate profile yet, so they are in the order in which they were found.");
+      const read = list.filter(({ assessment, outdated }) => assessment && !outdated);
+      const before = list.filter(({ outdated }) => outdated);
+      const unread = list.filter(({ assessment }) => !assessment);
+      out(`${shown.length} of ${list.length} vacancies shown`);
+      out(`read: ${read.length} (${byBand(read.map(({ assessment }) => assessment!.fit))})`);
+      if (before.length > 0) out(`read before something changed: ${before.length} (${byBand(before.map(({ assessment }) => assessment!.fit))})`);
+      const isRanked = list.every(({ fit }) => fit !== null);
+      out(`not read: ${unread.length}${isRanked ? ` (by the estimate: ${byBand(unread.map(({ fit }) => fit!.band))})` : ""}`);
+      if (!isRanked) out("There is no candidate profile yet, so they are in the order in which they were found.");
     },
   },
   "rank:map": {
