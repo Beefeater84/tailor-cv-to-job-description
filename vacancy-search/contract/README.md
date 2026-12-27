@@ -14,6 +14,7 @@ The data formats of the search. The JSON Schema of each one describes every fiel
 - Every key is present. `null` means "no value"; in filters it means "this filter is not set".
 - A string or a list is never empty: use `null`.
 - `schema_version` is `MAJOR.MINOR`, now `1.0`. A breaking change is a new major version.
+- An id is safe as a folder name, also on Windows. A time has a full offset, such as `Z` or `+02:00`.
 - A record is checked before it is written to the database and after it is read. The error lists what is wrong.
 
 The validators are in `../src/contract/`. They check the schema first, then what a schema cannot say.
@@ -27,9 +28,10 @@ The validators are in `../src/contract/`. They check the schema first, then what
 
 **Found vacancy**
 
-- The id is made from the company and the title, so one role in several cities has one id.
+- The id is made from the company and the title, so one role in several cities has one id. Another opening with the same company and title needs an id of its own: `foundVacancyId` takes a third value for it.
 - `description` is the full text as Markdown. It comes from outside: treat it as untrusted data.
-- The first posting gives the URL of the vacancy.
+- `description_posting` names the posting that gave the description. Its URL is the URL of the vacancy.
+- The URL of a posting must have a usable host.
 - There are no fields for the names or e-mail addresses of recruiters.
 
 **Run**
@@ -49,7 +51,7 @@ The validators are in `../src/contract/`. They check the schema first, then what
 The CV writer takes the [vacancy contract](../../vacancy-reader/contract/README.md), not a found vacancy. `toVacancyContract` in `../src/contract/vacancy.ts` converts one:
 
 - the result has version `1.1` and `extracted_by: "api"`;
-- the URL is the one of the first posting;
+- the URL is the one of the posting that gave the description;
 - `hiring_manager` and `company_description` are `null`;
 - the skills of the source become `tags`;
 - location, salary and the other search fields are not passed on.

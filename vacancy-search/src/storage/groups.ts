@@ -1,9 +1,10 @@
 // What a group searches for and how its found vacancies are marked. The vacancies of a group are only in its
 // `group.json`: nothing here reads or changes that file.
-import { SEARCH_VERSION, validateFoundMark, validateGroupSearch } from "../contract/index.ts";
+import { SEARCH_VERSION, validateFoundMark, validateFoundVacancy, validateGroupSearch } from "../contract/index.ts";
 import type { FoundMark, FoundVacancy, GroupSearch, GroupSource } from "../contract/index.ts";
 import { StorageError } from "./error.ts";
-import { parseFoundVacancy } from "./found.ts";
+import { parseFoundVacancy, writeFoundVacancy } from "./found.ts";
+import type { SavedFoundVacancy } from "./found.ts";
 import { checkGroupId } from "./ids.ts";
 import { readRecord } from "./store.ts";
 import type { Store } from "./store.ts";
@@ -55,17 +56,44 @@ export function removeGroupSource(store: Store, groupId: string, sourceId: strin
   if (changes === 0) throw new StorageError("not_found", `The group "${groupId}" has no source "${sourceId}"`);
 }
 
-/** Adds found vacancies to a group as `new`; one that is already there keeps its mark. Returns the ids that were added. */
+function insertAsNew({ db }: Store, groupId: string, foundVacancyIds: string[]): string[] {
+  const add = db.prepare("INSERT INTO group_found (group_id, found_vacancy_id, mark) VALUES (?, ?, 'new') ON CONFLICT DO NOTHING");
+  return foundVacancyIds.filter((id) => add.run(groupId, id).changes > 0);
+}
+
+/**
+ * Adds stored vacancies to a group as `new`; one that is already there keeps its mark. Returns the ids that were added.
+ * For the results of a search use `saveFoundToGroup`.
+ */
 export function addToGroup(store: Store, groupId: string, foundVacancyIds: string[]): string[] {
   checkGroupId(groupId);
   return transaction(store.db, "IMMEDIATE", () => {
     const exists = store.db.prepare("SELECT 1 FROM found_vacancy WHERE id = ?");
-    const add = store.db.prepare("INSERT INTO group_found (group_id, found_vacancy_id, mark) VALUES (?, ?, 'new') ON CONFLICT DO NOTHING");
-    return foundVacancyIds.filter((id) => {
+    for (const id of foundVacancyIds) {
       if (!exists.get(id)) throw new StorageError("not_found", `There is no found vacancy "${id}"`);
-      return add.run(groupId, id).changes > 0;
-    });
+    }
+    return insertAsNew(store, groupId, foundVacancyIds);
   });
+}
+
+export interface SavedToGroup {
+  /** One for each given vacancy, in their order. */
+  saved: SavedFoundVacancy[];
+  /** The ids that were not in the group before. */
+  added: string[];
+}
+
+/**
+ * Saves found vacancies like `saveFoundVacancy` and adds them to a group like `addToGroup`, all or none. In one step,
+ * because the removal of another group could delete a known vacancy between the two.
+ */
+export function saveFoundToGroup(store: Store, groupId: string, values: unknown[]): SavedToGroup {
+  checkGroupId(groupId);
+  const vacancies = values.map((value) => validateFoundVacancy(value));
+  return transaction(store.db, "IMMEDIATE", () => ({
+    saved: vacancies.map((vacancy) => writeFoundVacancy(store, vacancy)),
+    added: insertAsNew(store, groupId, vacancies.map(({ id }) => id)),
+  }));
 }
 
 /** Changes the mark of a found vacancy that is in the group. */

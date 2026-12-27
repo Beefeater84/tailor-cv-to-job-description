@@ -4,12 +4,14 @@
 // - every property in the schemas has a description;
 // - only a title and a limit are required to search; the other filters may be null;
 // - a missing key, an unknown key, an empty list, a blank text, a repeated value and a wrong version, code or date are rejected;
+// - a time that Date.parse cannot read is rejected in every contract; an id that Windows reserves is rejected;
 // - a range with the minimum above the maximum, or with no end, is rejected, also inside a run and a group source;
-// - a found vacancy: a posting that occurs twice and a last seen time before the first are rejected;
+// - a found vacancy: a posting that occurs twice, a last seen time before the first, a text from a posting it does not
+//   have and a posting URL without a usable host are rejected;
 // - a run: the state must agree with the times, the counts, the cost and the error; every set filter is in one list;
 //   the counts must fit; a cost above the maximum is kept;
 // - a group search: `taken` needs a vacancy id and other marks have none; examples only for a source by examples; no repeated ids;
-// - the id is stable, safe as a folder name, ignores case and spaces, and tells different names apart.
+// - the id is stable, safe as a folder name, ignores case and spaces, and tells different names and openings apart.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -119,6 +121,26 @@ test("the shape of a value is checked, and every violation is listed", () => {
   assert.deepEqual(run((r) => (r.filters.countries = [])), ["/filters/countries: must NOT have fewer than 1 items"]);
 });
 
+test("a time that cannot be read is rejected", () => {
+  for (const time of ["2026-12-20T09:00:00+02", "2026-06-30T23:59:60Z"]) {
+    const message = 'must match format "date-time"';
+    assert.deepEqual(found((v) => (v.last_seen_at = time)), [`/last_seen_at: ${message}`]);
+    assert.deepEqual(found((v) => (v.first_seen_at = time)), [`/first_seen_at: ${message}`]);
+    for (const key of ["created_at", "started_at", "finished_at"]) assert.deepEqual(run((r) => (r[key] = time)), [`/${key}: ${message}`]);
+  }
+  assert.deepEqual(found((v) => (v.last_seen_at = "2026-12-20T09:00:00.5+02:00")), []);
+});
+
+test("an id that Windows reserves for a device is rejected", () => {
+  for (const id of ["con", "prn", "aux", "nul", "com1", "lpt9"]) {
+    assert.match(found((v) => (v.id = id)).join(), /^\/id: must match pattern/);
+    assert.match(run((r) => (r.id = id)).join(), /^\/id: must match pattern/);
+    assert.match(group((g) => (g.group_id = id)).join(), /^\/group_id: must match pattern/);
+    assert.match(group((g) => (g.found[0].vacancy_id = id)).join(), /^\/found\/0\/vacancy_id: must match pattern/);
+  }
+  assert.deepEqual(group((g) => (g.group_id = "con-2")), []);
+});
+
 test("a range with the minimum above the maximum or with no end is rejected", () => {
   assert.deepEqual(
     filters((f) => {
@@ -148,8 +170,15 @@ test("a range with the minimum above the maximum or with no end is rejected", ()
 test("a found vacancy has each posting once and was not last seen before the first time", () => {
   assert.deepEqual(found((v) => v.postings.push({ ...v.postings[0], url: "https://jobs.example/other" })), ['/postings/2: duplicate "greenhouse: 7000001"']);
   assert.deepEqual(found((v) => (v.postings[1].source_id = v.postings[0].source_id)), [], "another source may use the same id");
+  assert.deepEqual(found((v) => (v.description_posting.source = "linkedin")), ['/description_posting: the vacancy has no posting "linkedin: 7000001"']);
   // 10:00 at +02:00 is 08:00 UTC: earlier than 09:00 UTC, though it sorts later as text.
   assert.deepEqual(found((v) => (v.last_seen_at = "2026-12-10T10:00:00+02:00")), ["/last_seen_at: is before first_seen_at"]);
+});
+
+test("the URL of a posting has a usable host", () => {
+  for (const url of ["https://jobs.example:99999/x", "https://1.2.3.999/x", "https://", "https://www./x", "https://./x"]) {
+    assert.deepEqual(found((v) => (v.postings[1].url = url)), [`/postings/1/url: is not the address of a site: "${url}"`]);
+  }
 });
 
 test("the state of a run agrees with its times, counts, cost and error", () => {
@@ -240,6 +269,10 @@ test("the id of a found vacancy is stable and safe as a folder name", () => {
   assert.equal(foundVacancyId(` ${company.name.toUpperCase()}`, title.replace(" ", "\u00a0 ")), id);
   assert.notEqual(foundVacancyId("Acorn Data", "Engineer"), foundVacancyId("Acorn", "Data Engineer"));
   assert.notEqual(foundVacancyId("Acorn", "C++ Developer"), foundVacancyId("Acorn", "C# Developer"));
+  const second = foundVacancyId(company.name, title, "greenhouse 7000009");
+  assert.notEqual(second, id);
+  assert.equal(foundVacancyId(company.name, title, "greenhouse 7000009"), second);
+  assert.notEqual(foundVacancyId(company.name, title, "greenhouse 7000010"), second);
   for (const [name, role] of [["CON", ""], ["Пример", "Инженер"], ["../..", "a/b\\c"], ["Très Long ".repeat(20), "Engineer"]] as const) {
     assert.deepEqual(found((v) => (v.id = foundVacancyId(name, role))), []);
     assert.doesNotMatch(foundVacancyId(name, role), /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/);

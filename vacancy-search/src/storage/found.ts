@@ -36,24 +36,27 @@ export function findPostingOwner(store: Store, source: string, sourceId: string)
  */
 export function saveFoundVacancy(store: Store, value: unknown): SavedFoundVacancy {
   const incoming = validateFoundVacancy(value);
+  return transaction(store.db, "IMMEDIATE", () => writeFoundVacancy(store, incoming));
+}
+
+/** `saveFoundVacancy` for a checked record, inside a transaction of the caller. */
+export function writeFoundVacancy(store: Store, incoming: FoundVacancy): SavedFoundVacancy {
   const { db } = store;
-  return transaction(db, "IMMEDIATE", () => {
-    const { id } = incoming;
-    const taken = incoming.postings.flatMap(({ source, source_id }) => {
-      const owner = findPostingOwner(store, source, source_id);
-      return owner !== null && owner !== id ? [`${source} ${source_id} belongs to "${owner}"`] : [];
-    });
-    if (taken.length > 0) {
-      throw new StorageError("posting_taken", `"${id}" was not saved, its postings are of another found vacancy: ${taken.join("; ")}`);
-    }
-    const stored = getFoundVacancy(store, id);
-    const vacancy = stored ? validateFoundVacancy(mergeFoundVacancies(stored, incoming)) : incoming;
-    db.prepare(
-      `INSERT INTO found_vacancy (id, first_seen_at, record) VALUES (?, ?, ?)
-       ON CONFLICT (id) DO UPDATE SET first_seen_at = excluded.first_seen_at, record = excluded.record`,
-    ).run(id, sortableTime(vacancy.first_seen_at), JSON.stringify(vacancy));
-    const addPosting = db.prepare("INSERT INTO posting (source, source_id, found_vacancy_id) VALUES (?, ?, ?) ON CONFLICT DO NOTHING");
-    for (const { source, source_id } of incoming.postings) addPosting.run(source, source_id, id);
-    return { status: stored ? "known" : "new", vacancy };
+  const { id } = incoming;
+  const taken = incoming.postings.flatMap(({ source, source_id }) => {
+    const owner = findPostingOwner(store, source, source_id);
+    return owner !== null && owner !== id ? [`${source} ${source_id} belongs to "${owner}"`] : [];
   });
+  if (taken.length > 0) {
+    throw new StorageError("posting_taken", `"${id}" was not saved, its postings are of another found vacancy: ${taken.join("; ")}`);
+  }
+  const stored = getFoundVacancy(store, id);
+  const vacancy = stored ? validateFoundVacancy(mergeFoundVacancies(stored, incoming)) : incoming;
+  db.prepare(
+    `INSERT INTO found_vacancy (id, first_seen_at, record) VALUES (?, ?, ?)
+     ON CONFLICT (id) DO UPDATE SET first_seen_at = excluded.first_seen_at, record = excluded.record`,
+  ).run(id, sortableTime(vacancy.first_seen_at), JSON.stringify(vacancy));
+  const addPosting = db.prepare("INSERT INTO posting (source, source_id, found_vacancy_id) VALUES (?, ?, ?) ON CONFLICT DO NOTHING");
+  for (const { source, source_id } of incoming.postings) addPosting.run(source, source_id, id);
+  return { status: stored ? "known" : "new", vacancy };
 }

@@ -40,15 +40,17 @@ export function emptyStore(t: TestContext): Store {
   return emptyRoot(t).open();
 }
 
-/** A small valid found vacancy of an invented company, with one posting. */
+/** A small valid found vacancy of an invented company, with one posting; the first posting gave the text. */
 export function foundVacancy(company: string, change: Partial<FoundVacancy> = {}): FoundVacancy {
   const id = foundVacancyId(company, "Engineer");
+  const { source, source_id } = change.postings?.[0] ?? posting(id);
   return {
     schema_version: "1.0",
     id,
     title: "Engineer",
     company: { name: company, website: null, size: null, industry: null, is_agency: null },
     description: "We need TypeScript.",
+    description_posting: { source, source_id },
     language: null,
     work_format: null,
     seniority: null,

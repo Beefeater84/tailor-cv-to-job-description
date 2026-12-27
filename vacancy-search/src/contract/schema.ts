@@ -22,6 +22,12 @@ function describe(error: ErrorObject): string {
   return `${at}: ${error.message ?? error.keyword}`;
 }
 
+/** `date-time` that Date.parse can also read: the format alone allows "+02" as an offset and a leap second. */
+function addReadableTime(ajv: Ajv): void {
+  const { validate } = ajv.formats["date-time"] as { validate: (text: string) => boolean };
+  ajv.addFormat("date-time", { validate: (text: string) => validate(text) && !Number.isNaN(Date.parse(text)) });
+}
+
 /**
  * Returns the check of a schema: every violation of a value, an empty list when it matches.
  * `referenced` are the schemas of other files that it names in `$ref`.
@@ -29,6 +35,7 @@ function describe(error: ErrorObject): string {
 export function compileSchema(schema: SchemaObject, referenced: SchemaObject[] = []): (value: unknown) => string[] {
   const ajv = new Ajv({ allErrors: true, strict: true, allowUnionTypes: true, schemas: referenced });
   addFormats(ajv, ["date", "date-time", "uri"]);
+  addReadableTime(ajv);
   const check = ajv.compile(schema);
   return (value) => {
     if (check(value)) return [];

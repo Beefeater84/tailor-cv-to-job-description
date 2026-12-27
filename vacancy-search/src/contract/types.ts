@@ -48,10 +48,14 @@ export interface PostingLocation {
   country: string | null;
 }
 
-/** One publication of a vacancy. `source` and `source_id` together identify it. */
-export interface Posting {
+/** `source` and `source_id` together identify a posting. */
+export interface PostingRef {
   source: string;
   source_id: string;
+}
+
+/** One publication of a vacancy. */
+export interface Posting extends PostingRef {
   url: string;
   locations: PostingLocation[] | null;
   published_on: string | null;
@@ -65,6 +69,8 @@ export interface FoundVacancy {
   company: FoundCompany;
   /** Markdown. */
   description: string;
+  /** The one of `postings` that gave `description`. */
+  description_posting: PostingRef;
   language: string | null;
   work_format: WorkFormat | null;
   seniority: string | null;

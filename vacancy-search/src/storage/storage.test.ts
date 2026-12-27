@@ -2,13 +2,16 @@
 // Cases:
 // - a new database is created with its folder, in WAL mode with foreign keys, and what is stored is there after opening again;
 // - a database of an older version is migrated and keeps its data; a failed step leaves the database as it was;
+// - a migration that rebuilds a table keeps the rows that refer to it; broken references stop it; foreign keys are on after it;
 // - a database of a newer version and a file that is not a database are refused and not changed;
 // - saving a known vacancy merges it: postings, times, no value replaced by null, also when the older record comes later;
+// - the merged vacancy names the posting its text came from, and is converted with the URL of that posting;
 // - a posting of another vacancy is not moved: the save is refused as a whole and the owner can be asked for;
 // - records are checked before writing and after reading, and text is never run as SQL;
 // - runs: add, update, list by group; a repeated or an unknown id is refused;
 // - sources of a group: add, replace, remove, in the order they were added;
 // - marks: new results never change a mark; a mark can be changed; listing by mark; an unknown vacancy or group id is refused;
+// - results of a search are saved and added to a group in one step, all or none;
 // - removing a group removes its sources, marks and own vacancies; those of other groups stay, and its runs stay without a group;
 // - two connections see each other's writes; a reader works during a write; a writer that waits too long gets a clear error;
 // - several processes open a new database at once and write to it; only the warning about SQLite is hidden.
@@ -18,7 +21,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { promisify } from "node:util";
-import { ContractError } from "../contract/index.ts";
+import { ContractError, toVacancyContract } from "../contract/index.ts";
 import type { FoundMark, SearchRun } from "../contract/index.ts";
 import {
   StorageError,
@@ -33,6 +36,7 @@ import {
   openStore,
   removeGroup,
   removeGroupSource,
+  saveFoundToGroup,
   saveFoundVacancy,
   saveGroupSource,
   setMark,
@@ -99,6 +103,30 @@ test("an older database is migrated and keeps its data", (t) => {
   assert.deepEqual(getFoundVacancy(store, vacancy.id), vacancy);
 });
 
+test("a migration that rebuilds a table keeps the rows that refer to it", (t) => {
+  const store = emptyStore(t);
+  const { id } = saveFoundVacancy(store, foundVacancy("Acorn")).vacancy;
+  addToGroup(store, "group-a", [id]);
+  const foreignKeys = (): unknown => store.db.prepare("PRAGMA foreign_keys").get()?.foreign_keys;
+
+  assert.throws(() => migrate(store.db, [...MIGRATIONS, "DELETE FROM found_vacancy"]), /would break references in: .*group_found/);
+  assert.equal(foreignKeys(), 1);
+  assert.equal(version(store), MIGRATIONS.length);
+  assert.ok(getFoundVacancy(store, id));
+
+  const rebuild = `
+    CREATE TABLE rebuilt (id TEXT PRIMARY KEY, first_seen_at TEXT NOT NULL, record TEXT NOT NULL, note TEXT) STRICT;
+    INSERT INTO rebuilt (id, first_seen_at, record) SELECT id, first_seen_at, record FROM found_vacancy;
+    DROP TABLE found_vacancy;
+    ALTER TABLE rebuilt RENAME TO found_vacancy;`;
+  migrate(store.db, [...MIGRATIONS, rebuild]);
+  assert.equal(foreignKeys(), 1);
+  assert.equal(listGroupFound(store, "group-a").length, 1);
+  assert.equal(findPostingOwner(store, "greenhouse", id), id);
+  removeGroup(store, "group-a");
+  assert.equal(findPostingOwner(store, "greenhouse", id), null, "the references work after the rebuild");
+});
+
 test("a newer database and another file are refused and not changed", (t) => {
   const { root } = emptyRoot(t);
   const path = join(root, "search.sqlite");
@@ -134,6 +162,7 @@ test("a known vacancy is merged", (t) => {
   });
   const expected = {
     ...second,
+    description_posting: { source: "lever", source_id: "1" },
     seniority: "Senior",
     company: { name: "Acorn", website: "https://acorn.example", size: { min: 51, max: null }, industry: "Software", is_agency: false },
     first_seen_at: first.first_seen_at,
@@ -163,6 +192,20 @@ test("a known vacancy is merged", (t) => {
   });
 });
 
+test("the URL of a merged vacancy belongs to its text", (t) => {
+  const store = emptyStore(t);
+  const seen = (day: string): { first_seen_at: string; last_seen_at: string } => ({ first_seen_at: `${day}T09:00:00Z`, last_seen_at: `${day}T09:00:00Z` });
+  const converted = (value: ReturnType<typeof foundVacancy>): string[] => {
+    const { source_url, description } = toVacancyContract(saveFoundVacancy(store, value).vacancy);
+    return [source_url, description];
+  };
+  converted(foundVacancy("Acorn", { ...seen("2026-12-10"), description: "Lisbon text.", postings: [posting("lisbon")] }));
+  const madrid = foundVacancy("Acorn", { ...seen("2026-12-20"), description: "Madrid text.", postings: [posting("madrid")] });
+  assert.deepEqual(converted(madrid), ["https://jobs.example/madrid", "Madrid text."]);
+  const late = foundVacancy("Acorn", { ...seen("2026-12-15"), description: "Porto text.", postings: [posting("porto")] });
+  assert.deepEqual(converted(late), ["https://jobs.example/madrid", "Madrid text."]);
+});
+
 test("a posting of another vacancy is not moved", (t) => {
   const store = emptyStore(t);
   const owner = saveFoundVacancy(store, foundVacancy("Acorn", { postings: [posting("1")] })).vacancy;
@@ -177,6 +220,9 @@ test("a posting of another vacancy is not moved", (t) => {
 test("records are checked before writing and after reading", (t) => {
   const store = emptyStore(t);
   assert.throws(() => saveFoundVacancy(store, { ...foundVacancy("Acorn"), postings: [] }), ContractError);
+  // Without the check the first froze the record at its state, and the second was a RangeError.
+  assert.throws(() => saveFoundVacancy(store, foundVacancy("Acorn", { last_seen_at: "2026-12-20T09:00:00+02" })), ContractError);
+  assert.throws(() => saveFoundVacancy(store, foundVacancy("Acorn", { first_seen_at: "2026-06-30T23:59:60Z" })), ContractError);
   assert.throws(() => addRun(store, { ...example("run"), error: "x" }, null), ContractError);
   const source = example("group-search").sources![0]!;
   assert.throws(() => saveGroupSource(store, "group-a", { ...source, kind: "examples" } as never), ContractError);
@@ -250,9 +296,30 @@ test("marks are changed only on request", (t) => {
   assert.deepEqual(listGroupFound(store, "group-a", "taken"), []);
   assert.throws(() => setMark(store, "group-a", { ...taken, vacancy_id: null } as never), ContractError);
   assertCode("not_found", () => setMark(store, "group-b", { found_vacancy_id: birch.id, ...NEW }));
-  assertCode("invalid_id", () => addToGroup(store, "../group", [acorn.id]));
+  for (const id of ["../group", "con", "nul", "com1"]) assertCode("invalid_id", () => addToGroup(store, id, [acorn.id]));
   assertCode("not_found", () => addToGroup(store, "group-c", [acorn.id, "unknown"]), /no found vacancy "unknown"/);
   assert.deepEqual(listGroupFound(store, "group-c"), [], "nothing of a refused list is added");
+});
+
+test("results are saved and added to a group in one step", (t) => {
+  const store = emptyStore(t);
+  const [acorn, birch, cedar] = [foundVacancy("Acorn"), foundVacancy("Birch"), foundVacancy("Cedar")];
+  saveFoundToGroup(store, "group-b", [acorn]);
+  const again = foundVacancy("Acorn", { postings: [posting("other")] });
+  const { saved, added } = saveFoundToGroup(store, "group-a", [acorn, birch, again]);
+  assert.deepEqual(saved.map(({ status }) => status), ["known", "new", "known"]);
+  assert.deepEqual(added, [acorn.id, birch.id]);
+  removeGroup(store, "group-b");
+  assert.deepEqual(listGroupFound(store, "group-a").map(({ vacancy }) => vacancy.postings.length).sort(), [1, 2]);
+
+  setMark(store, "group-a", { found_vacancy_id: birch.id, mark: "hidden", vacancy_id: null });
+  assert.deepEqual(saveFoundToGroup(store, "group-a", [birch]).added, []);
+  assert.equal(listGroupFound(store, "group-a", "hidden").length, 1);
+
+  const thief = foundVacancy("Dune", { postings: [posting("other")] });
+  assertCode("posting_taken", () => saveFoundToGroup(store, "group-a", [cedar, thief]));
+  assert.throws(() => saveFoundToGroup(store, "group-a", [cedar, { ...thief, title: null }]), ContractError);
+  assert.equal(getFoundVacancy(store, cedar.id), null, "nothing of a refused list is saved");
 });
 
 test("removing a group keeps what other groups use", (t) => {
@@ -302,13 +369,12 @@ test("several processes open a new database and write to it", async (t) => {
   const { root, open } = emptyRoot(t);
   const url = (file: string): string => JSON.stringify(new URL(file, import.meta.url).href);
   const script = `
-    const { openStore, saveFoundVacancy, addToGroup } = await import(${url("./index.ts")});
+    const { openStore, saveFoundToGroup } = await import(${url("./index.ts")});
     const { foundVacancy, posting } = await import(${url("./testing.ts")});
     const [root, name] = process.argv.slice(1);
     const store = openStore(root);
     for (let i = 0; i < 10; i++) {
-      const { vacancy } = saveFoundVacancy(store, foundVacancy("Acorn", { postings: [posting(name + "-" + i)] }));
-      addToGroup(store, "group-a", [vacancy.id]);
+      saveFoundToGroup(store, "group-a", [foundVacancy("Acorn", { postings: [posting(name + "-" + i)] })]);
     }
     store.close();
     process.emitWarning("Another feature", "ExperimentalWarning");

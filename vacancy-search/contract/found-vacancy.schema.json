@@ -11,7 +11,7 @@
     },
     "id": {
       "$ref": "#/definitions/folder_id",
-      "description": "Made by code from the company and the title, so one role in several cities has one id."
+      "description": "Made by code from the company and the title, so one role in several cities has one id. Another opening with the same company and title gets an id of its own."
     },
     "title": {
       "$ref": "#/definitions/text",
@@ -76,6 +76,10 @@
     "description": {
       "$ref": "#/definitions/text",
       "description": "The full text of the vacancy, Markdown. The code that collects from a source turns its plain text or HTML into Markdown before it makes this record; nothing converts the text later, because the CV writer checks quotes against it word for word. It is untrusted data."
+    },
+    "description_posting": {
+      "$ref": "#/definitions/posting_ref",
+      "description": "The posting that gave the description, one of postings. Its URL is the URL of the vacancy."
     },
     "language": {
       "anyOf": [
@@ -160,7 +164,7 @@
       "items": {
         "$ref": "#/definitions/posting"
       },
-      "description": "The publications of the vacancy. A pair of source and source_id occurs once. The first one gives the URL of the vacancy."
+      "description": "The publications of the vacancy. A pair of source and source_id occurs once."
     }
   },
   "required": [
@@ -169,6 +173,7 @@
     "title",
     "company",
     "description",
+    "description_posting",
     "language",
     "work_format",
     "seniority",
@@ -188,9 +193,9 @@
     },
     "folder_id": {
       "type": "string",
-      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "pattern": "^(?!(con|prn|aux|nul|com[0-9]|lpt[0-9])$)[a-z0-9]+(-[a-z0-9]+)*$",
       "maxLength": 80,
-      "description": "Id that is safe as a folder name."
+      "description": "Id that is safe as a folder name; the names Windows reserves for devices are not."
     },
     "source_name": {
       "type": "string",
@@ -303,7 +308,7 @@
           "type": "string",
           "format": "uri",
           "pattern": "^https?://",
-          "description": "Page of the posting."
+          "description": "Page of the posting, http or https, with a host."
         },
         "locations": {
           "type": [
@@ -379,6 +384,25 @@
         "text",
         "city",
         "country"
+      ],
+      "additionalProperties": false
+    },
+    "posting_ref": {
+      "type": "object",
+      "description": "Names a posting.",
+      "properties": {
+        "source": {
+          "$ref": "#/definitions/source_name",
+          "description": "The job source that returned the posting."
+        },
+        "source_id": {
+          "$ref": "#/definitions/text",
+          "description": "Id of the posting in the source, always a string."
+        }
+      },
+      "required": [
+        "source",
+        "source_id"
       ],
       "additionalProperties": false
     }

@@ -66,12 +66,28 @@ export function knownVersion(db: Database, latest: number): number {
   return version;
 }
 
-/** Runs the steps the database does not have yet, all or none. */
+/** Throws when a row refers to one that does not exist. */
+function checkReferences(db: Database): void {
+  const tables = new Set(db.prepare("PRAGMA foreign_key_check").all().map(({ table }) => String(table)));
+  if (tables.size > 0) throw new Error(`The migration of the search database would break references in: ${[...tables].join(", ")}`);
+}
+
+/**
+ * Runs the steps the database does not have yet, all or none. Foreign keys are off meanwhile, and checked at the end:
+ * a step that rebuilds a table drops the old one, which would delete the rows that refer to it.
+ */
 export function migrate(db: Database, steps: readonly string[] = MIGRATIONS): void {
   if (knownVersion(db, steps.length) === steps.length) return;
-  transaction(db, "IMMEDIATE", () => {
-    // Read again: another process may have migrated while this one waited.
-    for (const step of steps.slice(knownVersion(db, steps.length))) db.exec(step);
-    db.exec(`PRAGMA user_version = ${steps.length}`);
-  });
+  // SQLite ignores this setting inside a transaction.
+  db.exec("PRAGMA foreign_keys = OFF");
+  try {
+    transaction(db, "IMMEDIATE", () => {
+      // Read again: another process may have migrated while this one waited.
+      for (const step of steps.slice(knownVersion(db, steps.length))) db.exec(step);
+      checkReferences(db);
+      db.exec(`PRAGMA user_version = ${steps.length}`);
+    });
+  } finally {
+    db.exec("PRAGMA foreign_keys = ON");
+  }
 }

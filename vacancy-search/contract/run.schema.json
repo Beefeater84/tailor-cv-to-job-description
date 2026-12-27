@@ -159,9 +159,9 @@
     },
     "folder_id": {
       "type": "string",
-      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "pattern": "^(?!(con|prn|aux|nul|com[0-9]|lpt[0-9])$)[a-z0-9]+(-[a-z0-9]+)*$",
       "maxLength": 80,
-      "description": "Id that is safe as a folder name."
+      "description": "Id that is safe as a folder name; the names Windows reserves for devices are not."
     },
     "source_name": {
       "type": "string",

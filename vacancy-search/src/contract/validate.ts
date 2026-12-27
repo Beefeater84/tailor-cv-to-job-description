@@ -7,6 +7,7 @@ import groupSearchSchema from "../../contract/group-search.schema.json" with { t
 import runSchema from "../../contract/run.schema.json" with { type: "json" };
 import { ContractError } from "./error.ts";
 import { compileSchema } from "./schema.ts";
+import { siteOf } from "./site.ts";
 import type { FilterName, FoundMark, FoundVacancy, GroupSearch, Range, SearchFilters, SearchRun } from "./types.ts";
 
 /** The JSON Schemas, as stored in `contract/`. */
@@ -65,6 +66,13 @@ export const validateFoundVacancy = validator<FoundVacancy>("Found vacancy", fou
       (i) => `/postings/${i}`,
     ),
   ];
+  vacancy.postings.forEach(({ url }, i) => {
+    if (siteOf(url) === null) violations.push(`/postings/${i}/url: is not the address of a site: "${url}"`);
+  });
+  const { source, source_id } = vacancy.description_posting;
+  if (!vacancy.postings.some((posting) => posting.source === source && posting.source_id === source_id)) {
+    violations.push(`/description_posting: the vacancy has no posting "${source}: ${source_id}"`);
+  }
   if (isBefore(vacancy.last_seen_at, vacancy.first_seen_at)) violations.push("/last_seen_at: is before first_seen_at");
   return violations;
 });

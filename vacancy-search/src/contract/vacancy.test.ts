@@ -1,7 +1,7 @@
 // From a found vacancy to the vacancy contract of the vacancy reader.
 // Cases:
 // - the example, converted, matches the schema of the vacancy reader, with every key in its order;
-// - the first posting gives the URL and the site; names are one line, the text keeps its inner spaces;
+// - the posting that gave the text gives the URL and the site; names are one line, the text keeps its inner spaces;
 // - no skills give null tags.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -43,7 +43,7 @@ test("the converted example matches the schema of the vacancy reader", () => {
 test("values are brought to the form of the contract", () => {
   const found = example();
   found.postings.reverse();
-  found.postings[0]!.url = "https://WWW.Careers.example/view/1";
+  found.postings[1]!.url = "https://WWW.Careers.example/view/1";
   found.title = " Senior\nEngineer ";
   found.company.name = "Nimbus  Ledger";
   found.description = "\n- One\n  - Two\n";

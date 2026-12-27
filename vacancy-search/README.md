@@ -30,6 +30,7 @@ Search data is in `data/search.sqlite`, at the root of the repository. `data/` i
 - Only `src/storage/` uses SQL. Other code calls the functions of `src/storage/index.ts`.
 - The database is created and updated when it is opened. A database made by a newer version of the program is not changed.
 - A posting belongs to one found vacancy. Saving it under another one fails with `posting_taken`.
+- `saveFoundToGroup` saves the results of a search and adds them to the found list of a group in one step, all or none.
 - Removing the search data of a group keeps its runs, because they record the cost.
 
 SQLite comes from `node:sqlite`, which is built into Node 24 and still experimental there.

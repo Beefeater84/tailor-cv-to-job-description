@@ -12,7 +12,8 @@ export function postingKey({ source, source_id }: Posting): string {
 
 /**
  * The record seen last wins, but its null never replaces a value. A range, a salary or a list is taken as a whole.
- * The stored postings keep their order and the new ones follow, so the first posting, which gives the URL, stays.
+ * The description and the posting it came from are always of the same record. The stored postings keep their order and
+ * the new ones follow.
  */
 export function mergeFoundVacancies(stored: FoundVacancy, incoming: FoundVacancy): FoundVacancy {
   const incomingIsNewer = Date.parse(incoming.last_seen_at) >= Date.parse(stored.last_seen_at);

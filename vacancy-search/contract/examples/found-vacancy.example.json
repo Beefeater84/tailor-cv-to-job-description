@@ -13,6 +13,10 @@
     "is_agency": false
   },
   "description": "## About the role\n\nNimbus Ledger builds invoicing software for small companies. You will own the web client together with two other engineers.\n\n## What you will do\n\n- Build new screens in TypeScript and React\n- Keep the design system consistent\n- Review the code of your team\n\n## What we expect\n\n- 4 or more years with React\n- Experience with automated tests\n- Good written English",
+  "description_posting": {
+    "source": "greenhouse",
+    "source_id": "7000001"
+  },
   "language": "en",
   "work_format": "hybrid",
   "seniority": "Mid-Senior level",

@@ -1,5 +1,6 @@
 // Turns a found vacancy into the vacancy contract of the vacancy reader, which the CV writer takes into a group.
 // The schema is `vacancy-reader/contract/vacancy.schema.json`; the types are a copy, modules share no code.
+import { siteOf } from "./site.ts";
 import type { FoundVacancy } from "./types.ts";
 
 /** `vacancy.json` as this module writes it: version 1.1, which added `extracted_by: api`. */
@@ -23,23 +24,20 @@ function oneLine(text: string): string {
   return text.replace(/\s+/g, " ").trim();
 }
 
-/** The site key as the vacancy reader makes it. */
-function siteKey(url: URL): string {
-  return url.hostname.replace(/^www\./i, "").toLowerCase();
-}
-
 /**
- * The vacancy contract of a valid found vacancy. The first posting gives the URL, which identifies the vacancy in the
- * CV writer. The text is only trimmed: it is Markdown already, and the writer checks quotes against it word for word.
+ * The vacancy contract of a valid found vacancy. The URL is the one of the posting that gave the text, so that
+ * the candidate sees at the URL what the CV is written for. The text is only trimmed: it is Markdown already, and the writer checks quotes against it word for word.
  */
 export function toVacancyContract(found: FoundVacancy): VacancyContract {
-  const [first] = found.postings;
-  if (!first) throw new TypeError(`The found vacancy "${found.id}" has no posting`);
+  const { source, source_id } = found.description_posting;
+  const posting = found.postings.find((other) => other.source === source && other.source_id === source_id);
+  const site = posting ? siteOf(posting.url) : null;
+  if (!posting || !site) throw new TypeError(`The found vacancy "${found.id}" is not valid: it has no posting with a usable URL for its text`);
   // The order of the keys is the one of the contract.
   return {
     schema_version: "1.1",
-    source_url: first.url,
-    site: siteKey(new URL(first.url)),
+    source_url: posting.url,
+    site,
     extracted_by: "api",
     fetched_at: found.last_seen_at,
     title: oneLine(found.title),
