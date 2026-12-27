@@ -18,8 +18,10 @@ export function explainBusy<T>(run: () => T): T {
 /**
  * Runs `work` in one transaction: all of it is kept, or nothing when it throws. IMMEDIATE is for writing: it waits for
  * the other writer before the first read. DEFERRED is for several reads that must see the same state.
+ * Inside another transaction the work is a part of it: an error of the work must then end the outer one too.
  */
 export function transaction<T>(db: Database, mode: "IMMEDIATE" | "DEFERRED", work: () => T): T {
+  if (db.isTransaction) return work();
   return explainBusy(() => {
     db.exec(`BEGIN ${mode}`);
     try {

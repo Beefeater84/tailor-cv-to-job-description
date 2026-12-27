@@ -17,6 +17,17 @@
       "$ref": "#/definitions/source_name",
       "description": "The job source that was asked."
     },
+    "source_run_id": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/text"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Id of the run at the source, stored before its results are waited for, so that an interrupted run can be continued; null while queued, and for a source that has no runs."
+    },
     "filters": {
       "$ref": "filters.schema.json",
       "description": "A copy of the filters of the run; a later change of the filters does not change it."
@@ -139,6 +150,7 @@
     "schema_version",
     "id",
     "source",
+    "source_run_id",
     "filters",
     "filter_use",
     "state",

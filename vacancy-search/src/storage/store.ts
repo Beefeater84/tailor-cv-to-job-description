@@ -7,7 +7,7 @@ import { StorageError } from "./error.ts";
 import { MIGRATIONS, knownVersion, migrate } from "./migrations.ts";
 import { DatabaseSync, isSqliteError } from "./sqlite.ts";
 import type { Database } from "./sqlite.ts";
-import { explainBusy } from "./transaction.ts";
+import { explainBusy, transaction } from "./transaction.ts";
 
 const BUSY_TIMEOUT_MS = 5000;
 
@@ -56,6 +56,14 @@ export function openStore(root: string = defaultDataRoot()): Store {
     throw error;
   }
   return { path, db, close: () => db.close() };
+}
+
+/**
+ * Runs several functions of the storage as one step: all they write is kept, or nothing when `work` throws, and no other
+ * process writes in between. `work` must not be async, and must not catch an error of the storage and go on.
+ */
+export function storeTogether<T>(store: Store, work: () => T): T {
+  return transaction(store.db, "IMMEDIATE", work);
 }
 
 /** Reads the JSON of a stored record and checks it. `name` says in the error which one is broken. */

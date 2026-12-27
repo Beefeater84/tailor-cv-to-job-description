@@ -52,6 +52,12 @@ export const MIGRATIONS: readonly string[] = [
   ) STRICT;
   CREATE INDEX group_found_vacancy ON group_found (found_vacancy_id);
   `,
+  `
+  -- The company and the title of the posting as \`vacancyKey\` compares them: postings of one vacancy can have different
+  -- titles. A row of version 1 gets it when it is saved again.
+  ALTER TABLE posting ADD COLUMN name_key TEXT NOT NULL DEFAULT '';
+  CREATE INDEX posting_name ON posting (name_key);
+  `,
 ];
 
 /** The version of the database, after checking that this code knows it. */

@@ -37,6 +37,7 @@ The validators are in `../src/contract/`. They check the schema first, then what
 **Run**
 
 - Every filter that is set is in one list of `filter_use`: applied by the source, applied by code, or not applied.
+- `source_run_id` is the id of the run at the source, stored before the results are waited for. With it an interrupted run can be continued. It is `null` for a source without runs of its own.
 - `max_cost_usd` is known before the start. It is `0` for a free source.
 - The state (`queued`, `running`, `succeeded`, `failed`) decides which fields must have a value.
 

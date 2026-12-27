@@ -2,6 +2,7 @@
   "schema_version": "1.0",
   "id": "run-20261220-090000-4f1c",
   "source": "linkedin",
+  "source_run_id": "q7Lw2ExampleRun",
   "filters": {
     "schema_version": "1.0",
     "titles_include": [

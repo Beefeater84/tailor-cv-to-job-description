@@ -103,6 +103,7 @@ export interface SearchRun {
   schema_version: typeof SEARCH_VERSION;
   id: string;
   source: string;
+  source_run_id: string | null;
   filters: SearchFilters;
   filter_use: FilterUse;
   state: RunState;

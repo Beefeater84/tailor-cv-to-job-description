@@ -8,8 +8,8 @@
 // - a range with the minimum above the maximum, or with no end, is rejected, also inside a run and a group source;
 // - a found vacancy: a posting that occurs twice, a last seen time before the first, a text from a posting it does not
 //   have and a posting URL without a usable host are rejected;
-// - a run: the state must agree with the times, the counts, the cost and the error; every set filter is in one list;
-//   the counts must fit; a cost above the maximum is kept;
+// - a run: the state must agree with the times, the counts, the cost, the error and the id of the run at the
+//   source; every set filter is in one list; the counts must fit; a cost above the maximum is kept;
 // - a group search: `taken` needs a vacancy id and other marks have none; examples only for a source by examples; no repeated ids;
 // - the id is stable, safe as a folder name, ignores case and spaces, and tells different names and openings apart.
 import assert from "node:assert/strict";
@@ -182,14 +182,14 @@ test("the URL of a posting has a usable host", () => {
 });
 
 test("the state of a run agrees with its times, counts, cost and error", () => {
-  const nothing = { started_at: null, finished_at: null, counts: null, cost_usd: null, error: null };
+  const nothing = { source_run_id: null, started_at: null, finished_at: null, counts: null, cost_usd: null, error: null };
   assert.deepEqual(run((r) => Object.assign(r, nothing, { state: "queued" })), []);
   assert.deepEqual(run((r) => Object.assign(r, { state: "running", finished_at: null, counts: null, cost_usd: null })), []);
   assert.deepEqual(run((r) => Object.assign(r, { state: "failed", cost_usd: null, error: "The source did not answer." })), []);
   assert.deepEqual(run((r) => Object.assign(r, nothing, { state: "failed", finished_at: r.created_at, error: "No key." })), []);
 
   const must = (state: string, field: string, not = ""): string => `/${field}: must ${not}be null when the state is "${state}"`;
-  assert.deepEqual(run((r) => Object.assign(r, { state: "queued", error: "x" })), ["started_at", "finished_at", "counts", "cost_usd", "error"].map((f) => must("queued", f)));
+  assert.deepEqual(run((r) => Object.assign(r, { state: "queued", error: "x" })), ["source_run_id", "started_at", "finished_at", "counts", "cost_usd", "error"].map((f) => must("queued", f)));
   assert.deepEqual(run((r) => Object.assign(r, { state: "running", started_at: null, error: "x" })), [
     must("running", "started_at", "not "),
     must("running", "finished_at"),
@@ -201,9 +201,12 @@ test("the state of a run agrees with its times, counts, cost and error", () => {
   ]);
   assert.deepEqual(run((r) => Object.assign(r, { state: "failed", finished_at: null })), [must("failed", "finished_at", "not "), must("failed", "error", "not ")]);
   assert.deepEqual(run((r) => Object.assign(r, { state: "failed", started_at: null, error: "x" })), [
+    "/source_run_id: must be null when the run did not start",
     "/counts: must be null when the run did not start",
     "/cost_usd: must be null when the run did not start",
   ]);
+  assert.deepEqual(run((r) => (r.source_run_id = null)), []);
+  assert.deepEqual(run((r) => (r.source_run_id = " ")).length > 0, true);
   assert.deepEqual(run((r) => (r.started_at = "2026-12-20T08:00:00Z")), ["/started_at: is before created_at"]);
   assert.deepEqual(run((r) => (r.finished_at = r.created_at)), ["/finished_at: is before started_at"]);
 });
