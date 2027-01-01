@@ -44,7 +44,7 @@ A rule is checked as a whole or place by place. A place is a bullet, a job, a sk
   - `passed`: everything else. `partial`, `missing_fact` and `not_asked` in a rule of weight 1.0 do not fail the CV and are shown first.
 - While anything is `pending`, the scores and a `passed` verdict are preliminary. A failure is final at once.
 - A score compares versions of one CV. It is not a chance of an interview, and the page and the report do not present it as one.
-- Rules with weight "none" (GEN-03, GEN-10), the rule for the cover letter (GEN-14) and the LAYOUT rules are not in the score.
+- Rules with weight "none" (GEN-03, GEN-10), the rule for the cover letter (GEN-14), the LAYOUT rules and the rule about printed addresses (GEN-15, which the PDF creator always keeps) are not in the score.
 - GEN-05 is an umbrella with weight 1.0. It has the result `fail` when HEADER-01, HEADER-02, HEADER-03, SUM-01 or EXP-01 has a `fail`, or when the header or the summary is not in the rendered top third. The start of the most recent job belongs there too, but GEN-06 puts the competencies and the skills before it: when it starts lower on the first page, GEN-05 is `partial`; when it is not on the first page, `fail`. The rendered check looks only for what `cv.json` has, so a missing fact does not fail it twice.
 
 ### Who runs a check
