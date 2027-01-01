@@ -113,7 +113,7 @@ cv.json -> check -> [rewrite, check] x2 -> [humanize, check] x2 -> CV.pdf -> che
 |---|---|
 | `cv:check <group-id>` | Checks the CV. Writes the task for the judge, with only what has no valid verdict; with nothing to judge it writes the report at once. |
 | `cv:humanize <group-id>` | The task of taking the signs of AI writing out of the texts with a style finding. |
-| `cv:report <group-id>` | Shows the last check: the verdict, the scores, what fails, what to ask the candidate. |
+| `cv:report <group-id>` | Shows the last check: the verdict, the scores, what fails, what to ask the candidate. Then, counted by code, how many requirements of each vacancy the CV shows, and what is not in it and why. |
 
 `next` leads through them, and `step:accept` takes their results. First comes whether every text is backed by the units it names, then the rules. A CV with a text that is not backed is `blocked` and gets no PDF. The judge must not be the context that wrote the CV.
 

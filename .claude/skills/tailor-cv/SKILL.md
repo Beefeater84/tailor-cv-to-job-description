@@ -45,6 +45,8 @@ The last lines say what the group needs next and the command for it. Do it, and 
 
 Sometimes the prepare command says that no model is needed: then code has done the step.
 
+**Show the progress.** After each finished step write the candidate one line in their language: what was done and what it found, in plain words ("Checked the CV: two lines said more than your profile, I am correcting them"). Take it from what the command printed. No command names, rule ids or paths, no line for a step that only repeats, and do not wait for an answer.
+
 **No profile** (`next: profile`): ask for the CV. A PDF goes through the skill `read-pdf-cv`, an index CV through `npm run cv:read -- <url-or-path>`.
 
 ## 3. The one confirmation
@@ -129,12 +131,12 @@ Follow `next` without a stop for the candidate. Code counts the rounds, so the l
 
 After an answer to a question of the report: a new fact goes into the profile (`npm run profile:update -- "<changes.json>"`), a skipped question is recorded with `npm run group:asked`, and `next` shows what has to run again.
 
-**Report** to the candidate, in their language, after `npm run cv:report -- <group-id>`:
+**Report** to the candidate, in their language, after `npm run cv:report -- <group-id>`. Keep it short, in this order:
 
-1. Where the CV is: `groups/<group-id>/CV.pdf`, or why there is none. When `cv:report` says that the file is not a print of this CV, say so.
-2. The verdict in plain words. The score only compares versions of this CV: it is not a chance of an interview. Leave it out when there is nothing to compare it with.
-3. What still fails, the heaviest first, and the questions for the candidate, joined where they are about one thing.
-4. The summary and the first bullets; which wanted requirements the CV shows and which gaps stay; what changed since the last CV when there was one (the previous one is in `history/`).
-5. That they read every line before they send it: the check finds much, not everything.
+1. Where the CV is: `groups/<group-id>/CV.pdf`, or why there is none. When `cv:report` says that the file is not a print of this CV, say so. Then the verdict in plain words, and in one sentence what the CV puts first (the title, the summary, the first bullets). The score only compares versions of this CV: leave it out when there is nothing to compare it with.
+2. **A table**, one row for each vacancy: the vacancy, must-have shown, nice-to-have shown, the main gaps. Copy the counts from `cv:report`, never count or estimate them yourself, and keep "in part" apart. They are not a chance of an interview and do not say that the CV passes an ATS: never present them so.
+3. **Not in the CV and why**: what `cv:report` lists under "Not in the CV" and the must-haves under "Shown only in part", one line each. Keep apart what the profile does not have and what it has but the CV does not show; for the second, offer to add it. Join a long tail of minor ones into one line.
+4. **Check before you send it**: what still fails, the heaviest first; the questions for the candidate, joined where they are about one thing; warnings, and what they will be asked about in an interview because little stands behind it; work conditions of the vacancies that do not fit or that the profile does not name. End with this: read every line before you send it, the check finds much, not everything.
+5. When there was a CV before, what changed since (the previous one is in `history/`).
 
 `npm run profile:history` lists the earlier versions of the profile, `npm run profile:restore -- <version>` brings one back.
