@@ -166,6 +166,17 @@ Rules for the whole CV and the whole cover letter.
 - Check: every fact in the cover letter that answers a requirement of the vacancy is also in the CV
 - Limits: the CV is tailored to a group of similar vacancies, not rewritten for each company; the company name and the motivation stay in the letter
 
+### GEN-15 — Links show their address
+- Applies to: CV
+- Rule: every link is printed as a readable address, for example "linkedin.com/in/name", not as a word with the address hidden behind it ("LinkedIn", "GitHub", "here"). A label before the address is optional: "LinkedIn: linkedin.com/in/name".
+- Why: a parser that reads only the text of the file loses a hidden address, and so does a printed CV. The recruiter then sees the word "LinkedIn" and has no profile to open.
+- Sources: owner; our test of 2027-01-01: a CV reader turned hidden links into bare words
+- Agreement: 0 of 4 authors, no conflicts
+- Weight: 0.2
+- Needs: profile: contacts (`../profile-data.md` P-03), links of projects (`../profile-data.md` P-07)
+- Check: every link target in the file also appears as text; "https://", "www." and a final "/" may be left out. Email and phone links are checked the same way
+- Limits: only addresses from the profile; never guess an address from a name. In a CV this project writes, the PDF creator prints the addresses, so the rule is for checking other CVs and is not in the score
+
 ## Open questions
 
 - **Mirroring the vacancy.** A CV that repeats the vacancy too closely (its sentences, all its skills in the same order) is a sign of AI writing (MxBZjnayQUM-en.md, section "Matching Job Descriptions and Hidden Text", 04:00). GEN-12 sets the line: the vacancy's terms are taken, its sentences and order are not. What counts as copying and how it is checked: `specs/decisions/43-validator-checks-and-score.md`. An experiment to try (owner): the CV says openly that it was assembled for this vacancy from the candidate's index CV and links to the index CV. It will not suit every candidate.

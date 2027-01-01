@@ -36,7 +36,7 @@ How often: **always** — every tailored CV uses it; **often** — most tailored
 - Missing: the agent asks once and keeps the answer for later vacancies. The time zone may be proposed from the city and confirmed. The agent never guesses where the candidate wants to work from the vacancy.
 
 ### P-03 — Contacts
-- Rules: GEN-06, HEADER-02
+- Rules: GEN-06, GEN-15, HEADER-02
 - Holds: phone, email, LinkedIn profile, GitHub profile; each only when the candidate has it
 - One or list: one
 - Required: phone and email yes; LinkedIn and GitHub no
@@ -69,7 +69,7 @@ How often: **always** — every tailored CV uses it; **often** — most tailored
 - Missing: company, title or dates of a job: asked; the agent never estimates dates. A missing role description is proposed from the duties and confirmed. Industry and market type: the agent proposes them from the company and the candidate confirms (SUM-02 weight 0.8). A job with no projects is one implicit project, so its achievements still have a link.
 
 ### P-07 — Projects outside jobs
-- Rules: PROJ-01, GAP-01, GEN-03 (a project the agent suggests for a requirement with no experience), EXP-05 (AI work shown by a project)
+- Rules: PROJ-01, GAP-01, GEN-15 (the link), GEN-03 (a project the agent suggests for a requirement with no experience), EXP-05 (AI work shown by a project)
 - Holds: each project with an id: name, what it is (own, open source, study, made for a vacancy), dates, the result, a link when there is one. Projects with dates fill the periods between jobs. Optional: a context note for a period between jobs (for example parental leave), only when the candidate gives it.
 - One or list: list
 - Required: no

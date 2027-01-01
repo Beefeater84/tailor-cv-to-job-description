@@ -609,8 +609,11 @@ export const RULE_CHECKS: Record<string, RuleCheck> = {
   },
 };
 
-/** Cards about the work of the agent (GEN-03, GEN-10) and the cover letter (GEN-14): not a property of this CV. */
-export const NOT_CHECKED = ["GEN-03", "GEN-10", "GEN-14"];
+/**
+ * Cards about the work of the agent (GEN-03, GEN-10) and the cover letter (GEN-14): not a property of this CV.
+ * GEN-15: the PDF creator prints every address, so a check here would pass for every CV and only raise its score.
+ */
+export const NOT_CHECKED = ["GEN-03", "GEN-10", "GEN-14", "GEN-15"];
 
 /** A rule about bullets when there is none: the CV gains nothing by leaving them out. */
 function noBullets({ cv, profile }: CheckContext): Part[] {
