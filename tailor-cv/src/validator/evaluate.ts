@@ -1,6 +1,6 @@
 // Puts the results of code, the agent and the PDF together: places -> rules -> scores -> verdict (ADR 43).
 import { hasQuote } from "../contract/index.ts";
-import type { CheckResult, CvReport, Declined, ReportPlace, ReportRule, Unbacked, Verdict } from "../contract/index.ts";
+import type { CheckResult, CvReport, Declined, PlaceResult, ReportPlace, ReportRule, Unbacked, Verdict } from "../contract/index.ts";
 import { hashOf } from "../storage/index.ts";
 import { cvCards } from "../writer/cards.ts";
 import { BELOW_TOP_THIRD, NOT_CHECKED, RULE_CHECKS } from "./rules.ts";
@@ -151,10 +151,14 @@ function placeResult(check: PlannedCheck, context: CheckContext, verdicts: Verdi
     const asked = check.units.some((unit) => context.asked.some((entry) => entry.unit === unit && (ASKED_FIELDS[check.rule ?? ""] ?? []).includes(entry.field ?? ""))) || check.requirements.some((requirement) => askedAbout(context.asked, { requirement }));
     return { ...base, at: places, result: asked ? "missing_fact" : "not_asked", checked_by, quote, reason: `${reason ?? ""} The ${answer.by}: ${answer.reason}`.trim() };
   }
+  if (result === "pass" && check.exact !== undefined) {
+    return { ...base, at: at(quotedAt(context, quote)), result: "partial", checked_by, quote, reason: `Only in another form: add the exact wording "${check.exact}" once, where it reads naturally.` };
+  }
   return { ...base, at: places, result, checked_by, quote, reason };
 }
 
-const COUNTED: CheckResult[] = ["pass", "fail", "missing_fact", "not_asked"];
+/** What a place adds to the value of its rule; the other results are left out. */
+const VALUES: Partial<Record<PlaceResult, number>> = { pass: 1, partial: 0.5, fail: 0, missing_fact: 0, not_asked: 0 };
 
 /** The result of a rule from those of its places. */
 function ruleResult(places: ReportPlace[]): Pick<ReportRule, "result" | "value"> {
@@ -162,10 +166,10 @@ function ruleResult(places: ReportPlace[]): Pick<ReportRule, "result" | "value">
   const single = places.filter(({ whole }) => !whole);
   const hard = worst(tests);
   if (hard && ["fail", "not_asked", "missing_fact"].includes(hard.result)) return { result: hard.result, value: 0 };
-  const counted = single.filter(({ result }) => COUNTED.includes(result));
-  const passed = counted.filter(({ result }) => result === "pass");
-  if (counted.length > passed.length) {
-    return passed.length > 0 ? { result: "partial", value: Math.round((100 * passed.length) / counted.length) / 100 } : { result: worst(counted)?.result ?? "fail", value: 0 };
+  const counted = single.filter(({ result }) => VALUES[result] !== undefined);
+  const sum = counted.reduce((total, { result }) => total + (VALUES[result] ?? 0), 0);
+  if (sum < counted.length) {
+    return sum > 0 ? { result: "partial", value: Math.round((100 * sum) / counted.length) / 100 } : { result: worst(counted)?.result ?? "fail", value: 0 };
   }
   if (places.some(({ result }) => result === "pending")) return { result: "pending", value: null };
   if (counted.length > 0 || tests.some(({ result }) => result === "pass")) return { result: "pass", value: 1 };

@@ -40,8 +40,8 @@ export function declinedAt(declined: Declined[], cv: CvDraft, by: Declined["by"]
   return declined.find((entry) => entry.by === by && entry.rule === rule && (by === "humanizer" || entry.check === check) && hashes.includes(entry.sha256));
 }
 
-const failures = (rules: ReportRule[], keep: (rule: ReportRule, place: ReportPlace) => boolean): { rule: string; place: ReportPlace; at: string[] }[] =>
-  rules.flatMap((rule) => (rule.places ?? []).flatMap((place) => (place.result === "fail" && place.at && keep(rule, place) ? [{ rule: rule.rule, place, at: place.at }] : [])));
+const failures = (rules: ReportRule[], keep: (rule: ReportRule, place: ReportPlace) => boolean, result: ReportPlace["result"] = "fail"): { rule: string; place: ReportPlace; at: string[] }[] =>
+  rules.flatMap((rule) => (rule.places ?? []).flatMap((place) => (place.result === result && place.at && keep(rule, place) ? [{ rule: rule.rule, place, at: place.at }] : [])));
 
 function finding({ rule, place: { place, quote, reason }, at: [first = "", ...others] }: { rule: string; place: ReportPlace; at: string[] }): Finding {
   const check = checkName(place);
@@ -56,7 +56,9 @@ function unique(findings: Finding[]): Finding[] {
 export function nextRepair(report: CvReport, cv: CvDraft): Repair {
   const { rounds, rules, page_excess: excess } = report;
   const texts = failures(rules, ({ set }, { checked_by }) => set === "cv" && checked_by !== "pdf");
-  const toWriter = unique([...(report.unbacked ?? []).map(({ place, quote, reason }): Finding => ({ rule: null, place, quote, reason })), ...texts.map(finding)]);
+  // A keyword in another form, unless the writer has answered that the exact one does not fit.
+  const partly = failures(rules, ({ set }) => set === "cv", "partial").filter(({ rule, place, at }) => !declinedAt(report.declined ?? [], cv, "writer", rule, at, checkName(place.place)));
+  const toWriter = unique([...(report.unbacked ?? []).map(({ place, quote, reason }): Finding => ({ rule: null, place, quote, reason })), ...[...texts, ...partly].map(finding)]);
   // The humanizer is the last to touch the text: what it breaks is taken back, not written again.
   if (toWriter.length > 0 && rounds.writer < MAX_ROUNDS && rounds.humanizer === 0) return { step: "rewrite", findings: toWriter, after_pdf: false };
   if (report.unbacked) return { step: "blocked" };

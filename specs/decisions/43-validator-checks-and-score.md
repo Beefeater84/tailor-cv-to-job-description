@@ -18,6 +18,7 @@ A rule is checked as a whole or place by place. A place is a bullet, a job, a sk
 | Result | Meaning | In the score |
 |---|---|---|
 | `pass` | the Check holds | 1 |
+| `partial` | a keyword stands in the CV only in another form, "evals" for "evaluations" (GEN-09, #96) | 0.5 |
 | `fail` | the Check does not hold, and the profile has what is needed to fix it | 0 |
 | `missing_fact` | the Check does not hold because the profile lacks the fact, and the candidate was asked and did not give it | 0 |
 | `not_asked` | the Check does not hold because the profile lacks the fact, and there is no record that the candidate was asked | 0 |
@@ -26,10 +27,10 @@ A rule is checked as a whole or place by place. A place is a bullet, a job, a sk
 | `pending` | needs the rendered file, which does not exist yet | left out until then |
 
 - `not_applicable` is decided from the vacancies and the profile, never from what is absent in the CV. A CV gains nothing by leaving a section out.
-- A rule with places has the share of its counted places that pass. It is shown as `partial` when some pass and some do not. Only rules with a place can be `partial`; GEN-05 is the one exception, and its `partial` counts 0.5.
+- A rule with places has the share of its counted places that pass, a `partial` place counts 0.5. It is shown as `partial` when some pass and some do not. Only rules with a place can be `partial`; GEN-05 is the one exception, and its `partial` counts 0.5.
 - A test of the whole CV or of a whole section inside a rule with places makes the whole rule `fail`: the order of the skills in GEN-12, the total of STYLE-01, the position of the section in SKILL-01.
 - Where asking the candidate satisfies the Check of a card (EXP-04, GAP-01, GEN-13), a recorded question is a `pass`, whatever the answer.
-- Only places with `fail` go back to the writer. `not_asked` is shown to the candidate as a question with the report and does not stop the run. `missing_fact` goes nowhere: rewriting cannot fix it.
+- Only places with `fail` and keywords with `partial` go back to the writer; a `partial` the writer answers with "does not read naturally" stays and is not sent again. `not_asked` is shown to the candidate as a question with the report and does not stop the run. `missing_fact` goes nowhere: rewriting cannot fix it.
 - An override covers the places that cite its `refs` or, without refs, the places the agent matches to its `subject`. The rest of the rule is judged as usual.
 - The candidate's skipped questions are recorded, also those about the profile, each with its date and the unit or field it asked for. `confirmation.json` gets these items in #58.
 

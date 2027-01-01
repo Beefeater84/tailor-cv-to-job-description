@@ -253,7 +253,7 @@ function failuresOf({ rules, unbacked }: Pick<CvReport, "rules" | "unbacked">): 
  */
 function brokenEdits(edits: NonNullable<CvReport["edits"]>, before: CvReport, now: Pick<CvReport, "rules" | "unbacked">): Map<string, string> {
   const old = failuresOf(before);
-  const passed = new Map<string, string>(before.rules.flatMap(({ rule, places }) => (places ?? []).flatMap(({ place, result, quote }) => (result === "pass" && quote !== null ? [[`${rule} ${place}`, quote] as const] : []))));
+  const passed = new Map<string, string>(before.rules.flatMap(({ rule, places }) => (places ?? []).flatMap(({ place, result, quote }) => ((result === "pass" || result === "partial") && quote !== null ? [[`${rule} ${place}`, quote] as const] : []))));
   const broken = new Map<string, string>();
   for (const [key, { places, quote, reason }] of failuresOf(now)) {
     if (old.has(key)) continue;

@@ -22,7 +22,7 @@ When a unit in `left_out` is needed for a requirement or a problem, do not write
 `cv.json` is the current CV. `findings.json` lists places in it that break a rule, each with the reason. Fix these places and leave the rest: code applies only your changes.
 
 - `changes`: each with a `place`, a JSON pointer as in the findings, and the new `value` in the shape that place has in `cv.json`, whole: the text with its `units` and `requirements`. A place under a named one is allowed; any other is refused. To change the order of a list or to add an entry, give the whole list, when the finding names the list. `null` takes an entry out of its list.
-- `unchanged`: each finding you cannot fix without a fact the profile does not have, with its `id` and `place` and the reason. One entry answers one finding, also when several name the same place. Never fill the hole with an invention, and do not hide it.
+- `unchanged`: each finding you cannot fix without a fact the profile does not have, with its `id` and `place` and the reason. A finding about the exact wording of a keyword goes here too when the word would not read naturally anywhere. One entry answers one finding, also when several name the same place. Never fill the hole with an invention, and do not hide it.
 - Every finding is answered by a change or in `unchanged`.
 - A new text follows all the rules below, not only the one that failed, and does not repeat what another place already says.
 {{/revision}}
@@ -53,7 +53,7 @@ and not:
 > Leveraged expertise in scalable data pipelines to drive efficiency. (the vacancy's phrases, no fact)
 > Faster nightly import: 6 h to 40 min. (copied from the profile, says nothing of what was done)
 
-- Say it in new words: neither the sentences of the profile nor those of the vacancies. Take the vacancy's **terms** where the profile has the same thing under another name, and put them inside the description of the work.
+- Say it in new words: neither the sentences of the profile nor those of the vacancies. Take the vacancy's **terms** where the profile has the same thing under another name, and put them inside the description of the work. Use each term once in the exact wording of the vacancy ("evaluations", not only "evals"): some filters match nothing else.
 - Every must-have skill that is covered is used in at least one bullet or project, where the work with it is described. Do not add a tail of technologies to a bullet to get there ("... using React, TypeScript and Jest"): name one where it explains how the thing was done.
 - Not every bullet needs a number. A fact without one is said concretely: what was built, for whom, what became possible.
 - A duty that has no result in the profile is worth a bullet only when a wanted requirement has nothing better; then name the object and the scale.

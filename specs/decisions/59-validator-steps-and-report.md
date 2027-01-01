@@ -20,6 +20,7 @@ ADR 43 decided the results, the score, who runs which check and the order of the
 ### Which verdicts are kept
 
 - A verdict holds while its text, its cited units, the card and the inputs of the CV are the same, wherever the text stands.
+- The agent never gives `partial`: it says that a keyword is there in another form (`pass`), and code makes it `partial` with the exact word to add (#96).
 - For a check whether something is there (GEN-09 keyword, GEN-12 context, GEN-13, SUM-02), a `pass` holds while its quote stands in the CV, and `not_applicable` holds in any case.
 - When the candidate is asked more questions, only `not_asked` and `missing_fact` are judged again.
 

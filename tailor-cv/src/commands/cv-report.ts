@@ -30,6 +30,7 @@ export function printReport(root: string, groupId: string): void {
   const places = [...rules].sort((a, b) => b.weight - a.weight).flatMap(({ rule, places: own }) => (own ?? []).map((place) => ({ rule, place })));
   const having = (...results: string[]): string[] => places.filter(({ place }) => results.includes(place.result)).map(({ rule, place }) => line(rule, place));
   print("Fails", having("fail"));
+  print("Only in part", having("partial"));
   if (excess) console.log(`Too long: ${excess.lines} lines (${excess.height_mm} mm) after the last allowed page.`);
   print("Questions for the candidate", having("not_asked"));
   print("Missing facts the candidate was asked for", having("missing_fact"));
