@@ -312,6 +312,9 @@ export interface TailoredCv {
 /** The result of one check (ADR 43). */
 export type CheckResult = "pass" | "fail" | "missing_fact" | "not_asked" | "not_applicable" | "overridden" | "pending";
 
+/** The result of a place. partial: a keyword stands in the CV only in another form (GEN-09); code gives it, not the agent. */
+export type PlaceResult = CheckResult | "partial";
+
 export interface ReportPlace {
   /** A JSON pointer into cv.json, or a name such as "keyword:TypeScript". */
   place: string;
@@ -319,7 +322,7 @@ export interface ReportPlace {
   at: string[] | null;
   /** A test of the whole CV or of a section: when it fails, the rule fails. */
   whole: boolean;
-  result: CheckResult;
+  result: PlaceResult;
   checked_by: "code" | "agent" | "pdf";
   quote: string | null;
   reason: string | null;

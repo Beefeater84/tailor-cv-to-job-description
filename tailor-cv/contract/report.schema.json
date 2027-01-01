@@ -320,6 +320,19 @@
       ],
       "description": "Result of a check, ADR 43."
     },
+    "place_result": {
+      "enum": [
+        "pass",
+        "partial",
+        "fail",
+        "missing_fact",
+        "not_asked",
+        "not_applicable",
+        "overridden",
+        "pending"
+      ],
+      "description": "Result of a place. partial: a keyword stands in the CV only in another form (GEN-09)."
+    },
     "checked_by": {
       "enum": [
         "code",
@@ -352,7 +365,7 @@
           "description": "True for a test of the whole CV or of a section: when it fails, the rule fails."
         },
         "result": {
-          "$ref": "#/definitions/result",
+          "$ref": "#/definitions/place_result",
           "description": "Result of this check."
         },
         "checked_by": {

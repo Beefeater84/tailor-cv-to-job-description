@@ -170,7 +170,7 @@ export const RULE_CHECKS: Record<string, RuleCheck> = {
 
   "GEN-09": {
     judge:
-      "For a keyword code did not find: does the CV say it in another form or language, as a reader and an ATS would still recognise it (pass, quote it)? When it is absent: fail when the profile has work behind it, `not_applicable` when the profile does not back it. For `lines`: is a line outside the competencies and the skills only a pile of keywords?",
+      "For a keyword code did not find: does the CV say it in another form or language, as a reader would still recognise it (pass, quote it; code counts it as a partial pass)? When it is absent: fail when the profile has work behind it, `not_applicable` when the profile does not back it. For `lines`: is a line outside the competencies and the skills only a pile of keywords?",
     places(context) {
       const { requirements, cv } = context;
       const texts = allTexts(context);
@@ -182,7 +182,7 @@ export const RULE_CHECKS: Record<string, RuleCheck> = {
           if (texts.some((text) => hasTerm(text, term))) return { ...base, code: PASS };
           if (ids.length > 0 && ids.every((id) => matchOf(context, id)?.status === "gap")) return { ...base, code: skip("The profile does not back it.") };
           const units = [...new Set(ids.flatMap((id) => matchOf(context, id)?.units ?? []))];
-          return { ...base, units, ask: { scope: texts, exists: true, allow: ["not_applicable", ...DATA_GAPS], hint: "Code did not find it word for word." } };
+          return { ...base, units, exact: term, ask: { scope: texts, exists: true, allow: ["not_applicable", ...DATA_GAPS], hint: "Code did not find it word for word." } };
         }),
         whole("lines", null, { at: ["/experience"], ask: { scope: [cv.summary, cv.experience, cv.projects].map(printed) } }),
       ];

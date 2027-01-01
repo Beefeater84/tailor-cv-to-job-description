@@ -1,5 +1,5 @@
 // One check of a rule: what code has found, what the agent has to judge, what waits for the PDF (ADR 43).
-import type { CandidateProfile, CheckResult, CvDraft, GroupMatch, GroupRequirements, ProfileQuestion, Vacancy, VacancyAnalysis } from "../contract/index.ts";
+import type { CandidateProfile, CheckResult, CvDraft, GroupMatch, GroupRequirements, PlaceResult, ProfileQuestion, Vacancy, VacancyAnalysis } from "../contract/index.ts";
 import type { ComputedFacts } from "../profile/computed.ts";
 import type { PdfReport } from "../storage/index.ts";
 import type { Thresholds } from "../writer/cards.ts";
@@ -63,6 +63,8 @@ export interface Check {
    * agent found; what code fails, code has seen in the profile, but for the checks with "also_code".
    */
   factual: boolean | "also_code";
+  /** The word code did not find: when the agent finds it in another form, the place passes only in part (GEN-09). */
+  exact?: string;
 }
 
 export const PASS: Outcome = { result: "pass", quote: null, reason: null };
@@ -86,8 +88,8 @@ export function lacking(asked: ProfileQuestion[], about: Parameters<typeof asked
 }
 
 /** Which of several results of one place holds: a failure beats every other one. */
-const ORDER: CheckResult[] = ["fail", "not_asked", "missing_fact", "pending", "overridden", "pass", "not_applicable"];
+const ORDER: PlaceResult[] = ["fail", "not_asked", "missing_fact", "pending", "overridden", "partial", "pass", "not_applicable"];
 
-export function worst<T extends { result: CheckResult }>(outcomes: T[]): T | undefined {
+export function worst<T extends { result: PlaceResult }>(outcomes: T[]): T | undefined {
   return [...outcomes].sort((a, b) => ORDER.indexOf(a.result) - ORDER.indexOf(b.result))[0];
 }

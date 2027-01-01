@@ -156,6 +156,7 @@ What the validator found in one `cv.json`. The decisions are `specs/decisions/43
 | `rounds`, `edits`, `reverted`, `declined`, `verdicts` | the state of the repairs and the kept verdicts of the agent |
 
 - **`place`** is a JSON pointer, one with a number (`/summary/2#12%`), or a name: `keyword:<term>`, `keyword:<term>@<pointer>`, `context:<requirement>`, `problem:<id>`, `skill:<requirement>`, `language:<name>`, `industry:<name>`, `market:<name>`, `gap:<start>..<end>`. Use `at` to find the text, not `place`.
+- **`partial`** at a place: the CV has the keyword only in another form, `reason` names the exact wording to add.
 - **Questions for the candidate** are the places with `not_asked`, `missing_fact` those they were asked before.
 - **Stale:** when the bytes of `cv.json` are not those of `cv_sha256`, when the PDF in the folder is not the one of the report (new, replaced or gone), when the candidate was asked more, or while `edits` wait for a check. An older report stays in place until the next check: compare `cv_sha256` before you show it.
 - The report is moved to the history together with its CV.

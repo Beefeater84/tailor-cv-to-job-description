@@ -15,6 +15,7 @@
 // - a title nobody backs and a skill the profile has cannot be declined; one answer is about one finding;
 // - a PDF that is gone or replaced is made again; a question asked during a check is not lost;
 // - only the edits a failure is about are taken back;
+// - a keyword in another form passes in part, and the writer is asked for the exact one until it declines;
 // - numbers, copied words, regions, time zones.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -22,7 +23,7 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { cvDraft } from "../contract/index.ts";
-import type { CvReport, TailoredCv } from "../contract/index.ts";
+import type { CvDraft, CvReport, TailoredCv } from "../contract/index.ts";
 import { currentInputs, groupStatus, hashOf, readCv, readReport, recordProfileQuestions } from "../storage/index.ts";
 import { GROUP, exampleRoot } from "../storage/testing.ts";
 import type { Loose } from "../storage/testing.ts";
@@ -30,7 +31,7 @@ import { ruleCards } from "../writer/cards.ts";
 import { acceptCvRevision, nextStep, prepareCv, writerStepOf } from "../writer/index.ts";
 import { planChecks } from "./evaluate.ts";
 import { RULE_CHECKS, acceptCheck, acceptHumanize, prepareCheck, prepareHumanize } from "./index.ts";
-import { checkName, declinedAt } from "./repairs.ts";
+import { checkName, declinedAt, nextRepair } from "./repairs.ts";
 import { NOT_CHECKED } from "./rules.ts";
 import { answer, changeCv, check, input, verdicts } from "./testing.ts";
 import type { Planted } from "./testing.ts";
@@ -469,6 +470,35 @@ test("one answer of the writer is about one finding", async (t) => {
   answer(dir, { changes: [], unchanged: input(dir, "findings.json").map(({ id, place }: Loose) => ({ id, place, reason: "No such work." })) });
   await acceptCvRevision(root, dir);
   for (const { check: name } of found) assert.equal(placeOf(readReport(root, GROUP), "SKILL-01", name).result, "fail");
+});
+
+test("a keyword in another form passes in part, and the writer is asked once for the exact word", async (t) => {
+  const root = exampleRoot(t);
+  const place = "keyword:A/B testing";
+  changeCv(root, (d) => (d.skills.find((skill: Loose) => skill.text === "A/B testing").text = "A/B tests"));
+  const other: Planted = { rule: "GEN-09", place, result: "pass", quote: "A/B tests", reason: "The same thing." };
+  const report = await check(root, [other]);
+  const found = placeOf(report, "GEN-09", place);
+  assert.deepEqual([found.result, found.quote, found.checked_by], ["partial", "A/B tests", "agent"]);
+  assert.match(found.reason, /exact wording "A\/B testing"/);
+  const { result, value, places } = rule(report, "GEN-09");
+  const counted = places?.filter((entry) => !entry.whole && entry.result !== "not_applicable").length ?? 0;
+  assert.deepEqual([result, value], ["partial", Math.round((100 * (counted - 0.5)) / counted) / 100]);
+  // The agent's own verdict stays a pass.
+  assert.equal(report.verdicts?.find(({ key }) => key === `GEN-09 ${place}`)?.result, "pass");
+
+  const sent = (from: CvReport) => {
+    const repair = nextRepair(from, cvOf(root) as CvDraft);
+    return repair.step === "rewrite" ? repair.findings.filter(({ check: name }) => name === place) : [];
+  };
+  const [finding] = sent(report);
+  assert.ok(finding?.place.startsWith("/skills/"), finding?.place);
+  const dir = dirOf(await prepareCv(root, GROUP, { fromReport: true }));
+  answer(dir, { changes: [], unchanged: input(dir, "findings.json").map(({ id, place: at }: Loose) => ({ id, place: at, reason: "Does not read naturally." })) });
+  await acceptCvRevision(root, dir);
+  const after = readReport(root, GROUP) as CvReport;
+  assert.equal(placeOf(after, "GEN-09", place).result, "partial");
+  assert.deepEqual(sent({ ...after, rounds: { ...after.rounds, writer: 0 } }), []);
 });
 
 test("a decline of one judged check leaves the others open", async (t) => {
